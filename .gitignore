@@ -1,0 +1,19 @@
+# Local / generated
+.vault-pw
+*.qcow2
+*.iso
+tmp/
+plans/
+inventory/*/generated/
+roles/configure-tempxe/container/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

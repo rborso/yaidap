@@ -1,0 +1,29 @@
+# YAIDAP agent context
+
+Yet Another Inventory-Driven Ansible Provisioner (Apache-2.0).
+
+## Product scope (v1)
+
+Inventory-driven **host provisioning** with multi-NIC/VLAN bridges, optional bonding,
+firewalld from uplink schema, **tempxe**, and **VM create/destroy** (libvirt-first).
+
+In scope roles: `configure-common`, `configure-hypervisor`, `configure-provisioning`,
+`configure-tempxe`.
+
+Out of scope for this repo: Kubernetes, addons, OpenWrt router role, live personal inventory/vault.
+
+## Read first
+
+- `README.md`
+- `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
+- `docs/getting-started.md` — tags and playbooks
+- `docs/testing-strategy.md` — how to test (VM-first, fake BM PXE, lab VLAN safety)
+
+## Conventions
+
+- Tag-gated roles (`never` + explicit tags). Do not remove that safety model lightly.
+- Example inventory lives under `inventory/example/` (sanitized).
+- Do not commit secrets, `.vault-pw`, or personal host keys.
+- Prefer extending inventory schema + roles over one-off playbooks.
+- `playbooks/validate-all.yml` must import only `tasks_from: validate.yml` (never attach
+  role-level `tags: [validate]` to the whole role — that can run prepare on localhost).

@@ -1,0 +1,7 @@
+---
+- name: Discover host hardware details into generated inventory fragments
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+  roles:
+    - configure-common

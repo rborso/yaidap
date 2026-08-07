@@ -1,0 +1,20 @@
+{% set pve = proxmox_ai | default({}) %}
+{% set discovery = tempxe_discovery | default({}) %}
+{% set openwrt_ztp = tempxe_openwrt_ztp | default({}) %}
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set is_discovery = discovery.enabled | default(false) %}
+{% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
+{% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
+host {{ inventory_hostname }} {
+    hardware ethernet {{ interfaces[0]['mac_address'] }};
+    fixed-address {{ ansible_host }};
+    option host-name {{ inventory_hostname }};
+    option domain-name "{{ domain }}";
+{% if is_proxmox_ai %}
+    filename "boot-{{ inventory_hostname }}.ipxe";
+    option proxmox-auto-installer-url "{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}";
+{% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
+    option proxmox-auto-installer-cert-fingerprint "{{ pve.cert_fingerprint }}";
+{% endif %}
+{% endif %}
+}

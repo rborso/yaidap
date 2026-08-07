@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+
+changed=0
+bridge_ifname="{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+bridge_conn="bridge-${bridge_ifname}"
+vlan_conn="vlan-{{ item.ifname }}-{{ item.tag }}-to-${bridge_ifname}"
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${bridge_conn}"; then
+  nmcli c add type bridge con-name "${bridge_conn}" ifname "${bridge_ifname}"
+  changed=1
+fi
+
+{% if item.ip is defined and item.ip | string | length > 0 %}
+{% if item.default_route | default(true) | bool %}
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway {{ item.gw | ansible.utils.ipmath(0) }} ipv4.never-default false ipv4.method manual ipv6.method ignore connection.autoconnect true
+{% else %}
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway "" ipv4.never-default true ipv4.method manual ipv6.method ignore connection.autoconnect true
+{% endif %}
+{% else %}
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.method disabled ipv6.method ignore connection.autoconnect true
+{% endif %}
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${vlan_conn}"; then
+  nmcli c add type vlan con-name "${vlan_conn}" ifname {{ item.ifname }}.{{ item.tag }} dev {{ item.ifname }} id {{ item.tag }} master "${bridge_ifname}" slave-type bridge
+  changed=1
+else
+  nmcli c modify "${vlan_conn}" connection.interface-name {{ item.ifname }}.{{ item.tag }} vlan.parent {{ item.ifname }} vlan.id {{ item.tag }} connection.master "${bridge_ifname}" connection.slave-type bridge
+fi
+
+active_names="$(nmcli -t -f NAME connection show --active || true)"
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then
+  nmcli c up "${bridge_conn}" || true
+fi
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${vlan_conn}"; then
+  nmcli c up "${vlan_conn}" || true
+fi
+
+if [ "${changed}" -eq 1 ]; then
+  echo "CHANGED"
+fi

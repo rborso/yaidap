@@ -1,0 +1,34 @@
+---
+allow_management_nic_rewire: false
+validate_hypervisor_vm_network_uplinks: true
+validate_hypervisor_vm_network_unique_ips: true
+
+gpu_passthrough_host:
+  enabled: false
+  reboot_allowed: true
+  disable_nvidia_host_driver: true
+  auto_detect: true
+  auto_detect_vendor_regex: "(NVIDIA|AMD|ATI)"
+  include_audio_function: true
+  kernel_args:
+    - intel_iommu=on
+    - iommu=pt
+  pci_devices: []
+  vfio_device_ids: []
+
+libvirt_machines_dir: /var/kvm/machines
+libvirt_images_dir: "/var/kvm/images"
+images:
+  - name: rocky-9
+    url: https://download.rockylinux.org/pub/rocky/9.3/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2
+#  - name: redhat-9
+#    url: url_here
+disks:
+  - name: bootdisk
+    disk: sda
+    bootdisk: True
+    device: 0
+    format: qcow2
+    size: 10
+    storage: local_ssd
+interfaces: []

@@ -1,0 +1,45 @@
+#cloud-config
+{% set openwrt_cfg = tempxe_openwrt_ztp | default({}) %}
+{% set openwrt_mode = (openwrt_cfg.mode | default('baremetal') | lower) %}
+{% set is_openwrt = ((os | default('') | lower).startswith('openwrt')) or ((openwrt_cfg.enabled | default(false)) and (vm_location is defined) and (openwrt_mode in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit'])) %}
+{% if is_openwrt %}
+users:
+  - name: root
+    ssh_authorized_keys:
+      - {{ ssh_pubkey }}
+write_files:
+  - path: /etc/uci-defaults/99-ztp-network
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      uci batch <<'EOF_UCI'
+      set network.lan.proto='{{ (tempxe_openwrt_ztp.lan.proto | default("static")) }}'
+      set network.lan.ipaddr='{{ (tempxe_openwrt_ztp.lan.ipaddr | default(ansible_host)) }}'
+      set network.lan.netmask='{{ (tempxe_openwrt_ztp.lan.netmask | default("255.255.255.0")) }}'
+{% if (tempxe_openwrt_ztp.lan.gateway | default('')) | length > 0 %}
+      set network.lan.gateway='{{ tempxe_openwrt_ztp.lan.gateway }}'
+{% endif %}
+{% if (tempxe_openwrt_ztp.lan.dns | default('')) | length > 0 %}
+      add_list network.lan.dns='{{ tempxe_openwrt_ztp.lan.dns }}'
+{% endif %}
+      set network.wan.proto='{{ (tempxe_openwrt_ztp.wan.proto | default("dhcp")) }}'
+{% if (tempxe_openwrt_ztp.wan.proto | default("dhcp")) == "pppoe" %}
+      set network.wan.username='{{ tempxe_openwrt_ztp.wan.pppoe_username }}'
+      set network.wan.password='{{ tempxe_openwrt_ztp.wan.pppoe_password | string }}'
+{% endif %}
+      commit network
+      EOF_UCI
+      /etc/init.d/network restart || true
+      rm -f /etc/uci-defaults/99-ztp-network
+runcmd:
+  - [ sh, /etc/uci-defaults/99-ztp-network ]
+{% else %}
+users:
+  - default
+  - name: {{ cloudinit_user }}
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    groups: sudo
+    plain_text_passwd: '{{ cloudinit_password }}'
+    ssh_authorized_keys:
+      - {{ ssh_pubkey }}
+{% endif %}

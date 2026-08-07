@@ -1,0 +1,8 @@
+#!ipxe
+#INSTALL_START
+set base http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
+kernel ${base}/{{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+initrd ${base}/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img
+boot
+#INSTALL_END
+sanboot --no-describe --drive 0x80 || exit

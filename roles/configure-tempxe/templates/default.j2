@@ -1,0 +1,103 @@
+{% set pve = proxmox_ai | default({}) %}
+{% set discovery = tempxe_discovery | default({}) %}
+{% set openwrt_ztp = tempxe_openwrt_ztp | default({}) %}
+{% set openwrt_mode = (openwrt_ztp.mode | default('baremetal') | lower) %}
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set install_enabled = install_os | default(false) | bool %}
+{% set is_discovery = discovery.enabled | default(false) %}
+{% set is_openwrt_ztp = (openwrt_ztp.enabled | default(false)) and (openwrt_mode not in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit']) %}
+{% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
+{% if legacy %}
+{% if is_openwrt_ztp %}
+{% if install_enabled %}
+default openwrt-ztp
+{% else %}
+default local
+{% endif %}
+prompt 0
+timeout 10
+{% elif is_discovery %}
+{% if install_enabled %}
+default discovery
+{% else %}
+default local
+{% endif %}
+prompt 0
+timeout 10
+{% else %}
+default vesamenu.c32
+prompt 1
+timeout 60
+{% endif %}
+
+#INSTALL_START
+{% if install_enabled %}
+{% if is_discovery %}
+label discovery
+  menu label ^Discover Hardware (no install)
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+{% elif is_openwrt_ztp %}
+label openwrt-ztp
+  menu label ^Install OpenWrt (ZTP)
+  menu default
+  kernel openwrt/{{ inventory_hostname }}/vmlinuz
+  append initrd=openwrt/{{ inventory_hostname }}/initramfs.cpio.gz ip=dhcp console=tty0 console=ttyS0,115200n8
+{% elif is_proxmox_ai %}
+label proxmox-auto
+  menu label ^Install {{ os }} (auto)
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+{% else %}
+label linux
+  menu label ^Install {{ os }}
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg
+{% endif %}
+{% endif %}
+#INSTALL_END
+label local
+  menu label Boot from ^local drive
+  localboot 0xffff
+{% if not is_proxmox_ai and not is_discovery and not is_openwrt_ztp %}
+label rescue
+  menu label ^Rescue installed system
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img rescue
+{% endif %}
+{% else %}
+set timeout=5
+#INSTALL_START
+{% if install_enabled %}
+{% if is_discovery %}
+menuentry 'discover hardware (no install)' {
+    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+    initrdefi {{ os }}/initrd.img
+}
+{% elif is_openwrt_ztp %}
+menuentry 'install openwrt (ztp)' {
+    linuxefi openwrt/{{ inventory_hostname }}/vmlinuz ip=dhcp console=tty0 console=ttyS0,115200n8
+    initrdefi openwrt/{{ inventory_hostname }}/initramfs.cpio.gz
+}
+{% elif is_proxmox_ai %}
+menuentry 'install {{ os }} (auto)' {
+    linuxefi {{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+    initrdefi {{ os }}/initrd.img
+}
+{% else %}
+menuentry 'install {{ os }}' {
+    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg
+    initrdefi {{ os }}/initrd.img
+}
+{% endif %}
+{% endif %}
+#INSTALL_END
+menuentry 'Local disk' {
+    insmod chain
+    search --set=root --file /EFI/{{ os.split('-') | first }}/grubx64.efi
+    chainloader /EFI/{{ os.split('-') | first }}/grubx64.efi
+}
+{% endif %}

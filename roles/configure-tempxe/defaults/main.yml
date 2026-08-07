@@ -1,0 +1,40 @@
+---
+tempxe_server_ip: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
+tempxe_api_port: 18080
+tempxe_podman_root: "/home/{{ lookup('env', 'USER') }}/.podman-tempxe-root"
+tempxe_podman_runroot: "/tmp/podman-tempxe-runroot"
+tempxe_dhcp_mode: server
+# server: tempxe serves DHCP leases and PXE
+# proxy: tempxe injects PXE options only (router stays DHCP server)
+tempxe_proxy_enable_all_hosts: false
+
+proxmox_ai:
+  enabled: false
+  answer_url: ""
+  network_source: from-dhcp
+
+tempxe_discovery:
+  enabled: false
+  post_url: ""
+  reboot_delay_seconds: 2
+
+tempxe_openwrt_ztp:
+  enabled: false
+  mode: baremetal
+  image_url: https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/openwrt-23.05.5-x86-64-generic-ext4-combined-efi.img.gz
+  virtualized_image_url: ""
+  kernel_url: ""
+  rootfs_tar_url: ""
+  install_disk: ""
+  reboot_delay_seconds: 2
+  lan:
+    proto: static
+    ipaddr: ""
+    netmask: 255.255.255.0
+    gateway: ""
+    dns: ""
+  wan:
+    proto: dhcp
+    pppoe_username: ""
+    pppoe_password: ""
+  root_authorized_keys: []

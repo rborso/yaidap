@@ -1,0 +1,7 @@
+---
+- name: Build and run temporary PXE / ZTP workflows
+  hosts: all
+  gather_facts: false
+  become: false
+  roles:
+    - configure-tempxe

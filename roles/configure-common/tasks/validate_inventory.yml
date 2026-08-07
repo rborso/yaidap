@@ -1,0 +1,94 @@
+---
+
+- name: validate network inventory definitions are unique
+  ansible.builtin.assert:
+    that:
+      - networks is sequence
+      - networks | map(attribute='network_name') | list | unique | length == networks | length
+    fail_msg: >-
+      The global networks list must be defined and every network_name must be
+      unique.
+  when: networks is defined
+  tags: [ always ]
+
+- name: validate network cidrs, gateways, and dhcp ranges
+  ansible.builtin.assert:
+    that:
+      - item.network_name | default('') | length > 0
+      - item.network_name | default('') | length <= 10
+      - item.physical_network | default('') | length > 0
+      - item.cidr | ansible.utils.ipaddr('net') | length > 0
+      - item.gw | default('') | length > 0
+      - item.cidr | ansible.utils.ipaddr('net') | length > 0 and (item.cidr | ansible.utils.network_in_usable(item.gw))
+      - >-
+        (
+          (item.dhcp_start | default('') | length == 0)
+          or
+          (
+            item.cidr | ansible.utils.ipaddr('net') | length > 0
+            and item.cidr | ansible.utils.network_in_usable(item.dhcp_start)
+          )
+        )
+      - >-
+        (
+          (item.dhcp_end | default('') | length == 0)
+          or
+          (
+            item.cidr | ansible.utils.ipaddr('net') | length > 0
+            and item.cidr | ansible.utils.network_in_usable(item.dhcp_end)
+          )
+        )
+      - >-
+        (
+          (item.dhcp_start | default('') | length == 0)
+          or
+          (item.dhcp_end | default('') | length == 0)
+          or
+          (
+            (item.dhcp_start | ansible.utils.ipaddr('int') | int)
+            <= (item.dhcp_end | ansible.utils.ipaddr('int') | int)
+          )
+        )
+    fail_msg: >-
+      Network {{ item.network_name | default('unknown') }} has invalid cidr,
+      gateway, or DHCP range values. The gateway and DHCP range must sit inside
+      the declared CIDR, and the start address must be less than or equal to
+      the end address.
+  loop: "{{ networks | default([]) }}"
+  when: networks is defined
+  tags: [ always ]
+
+- name: build list of known network names
+  ansible.builtin.set_fact:
+    configured_network_names: "{{ networks | default([]) | map(attribute='network_name') | list }}"
+  changed_when: false
+  when: networks is defined
+  tags: [ always ]
+
+- name: validate interface mappings
+  ansible.builtin.assert:
+    that:
+      - item.network_name | default('') | length > 0
+      - item.network_name in configured_network_names
+      - item.ip | default('') | length > 0
+      - selected_network_cidr | length > 0
+      - selected_network_cidr | ansible.utils.network_in_usable(item.ip)
+    fail_msg: >-
+      Interface {{ item.network_name | default('unknown') }} on
+      {{ inventory_hostname }} must point to a defined network and its IP must
+      be usable inside that network CIDR.
+  vars:
+    selected_network_cidr: >-
+      {{
+        networks
+        | selectattr('network_name', 'equalto', item.network_name | default(''))
+        | map(attribute='cidr')
+        | list
+        | first
+        | default('')
+      }}
+  loop: "{{ interfaces | default([]) }}"
+  when:
+    - interfaces is defined
+    - networks is defined
+  tags: [ always ]

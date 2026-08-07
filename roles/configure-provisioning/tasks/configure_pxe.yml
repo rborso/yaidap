@@ -1,0 +1,97 @@
+---
+
+- name: generate tftp config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "/var/lib/tftpboot/pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+  notify: restart provisioning pxe services
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  when:
+    - legacy
+    - "'configure_pxe' in (ansible_run_tags | default([]))"
+  tags: [never, configure_pxe]
+
+- name: generate uefi config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "/var/lib/tftpboot/grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+  notify: restart provisioning pxe services
+  when:
+    - not legacy
+    - "'configure_pxe' in (ansible_run_tags | default([]))"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: generate ks config
+  ansible.builtin.template:
+    src: ks.cfg.j2
+    dest: "/var/www/html/ks/{{ inventory_hostname }}.cfg"
+    mode: '0644'
+  notify: restart provisioning pxe services
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: generate hosts for dhcp
+  ansible.builtin.template:
+    src: hosts.cfg.j2
+    dest: "/etc/dhcp/hosts/{{ inventory_hostname }}.cfg"
+  notify: restart provisioning pxe services
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: Workaround for dhcpd to recursively add all files
+  ansible.builtin.find:
+    paths: /etc/dhcp/hosts/
+    patterns: '*.cfg'
+  register: dhcp_hostconfig
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: generate hosts for dhcp
+  ansible.builtin.template:
+    src: hosts.conf.j2
+    dest: "/etc/dhcp/hosts.conf"
+  notify: restart provisioning pxe services
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: ensure provisioning pxe services are enabled and running
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: yes
+  with_items:
+    - pxeboot-modifier
+    - httpd
+    - dhcpd
+    - tftp.socket
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  tags: [never, configure_pxe]
+
+- name: WOL server TODO virtualbcm
+  community.general.wakeonlan:
+    mac: "{{ interfaces[0].mac_address }}"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  when: configure_pxe_send_wol | bool
+  tags: [never, configure_pxe]
+
+#- name: Wait for system to become reachable
+#  ansible.builtin.wait_for:
+#    host: "{{ ansible_host }}"
+#    port: 22
+#    delay: 10
+#    sleep: 5
+#    timeout: 600
+#  delegate_to: "{{ groups['infras'][0] }}"
+#  delegate_facts: True
+
+#- name: Gather facts for first time
+#  ansible.builtin.setup:

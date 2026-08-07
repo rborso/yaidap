@@ -1,0 +1,70 @@
+---
+
+- name: make sure interfaces_dynamic is empty
+  ansible.builtin.set_fact:
+    interfaces_dynamic: []
+  changed_when: false
+
+- name: add interface name to interfaces with mac_address TODO try to create it one time only
+  ansible.builtin.set_fact:
+    interfaces_dynamic: "{{ interfaces_dynamic| default([]) + [ {'ip': ip, 'network_name': network_name,'vm_network': vm_network, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'tcp_open': tcp_open, 'udp_open': udp_open, 'cidr': cidr, 'gw':gw, 'dns':dns, 'domain':domain, 'tag':tag } ] }}"
+  loop: "{{ interfaces |flatten(levels=1)}}"
+  vars:
+    zone: "{{ item.zone }}"
+    model: "{{ item.model | default(omit) }}"
+    cloudinit: "{{ item.cloudinit }}"
+    pxe: "{{ item.pxe }}"
+    network_name: "{{ item.network_name }}"
+    vm_network: "{{ item.vm_network }}"
+    ip: "{{ item.ip }}"
+    tcp_open: "{{ item.tcp_open }}"
+    udp_open: "{{ item.udp_open }}"
+    cidr: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='cidr') | first }}"
+    gw: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='gw') | first }}"
+    dns: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='dns') | first }}"
+    domain: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='domain') | first }}"
+    tag: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='tag') | first }}"
+  changed_when: false
+
+- name: generate cloud init files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ item }}"
+  register: cloudinit_templates
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  loop:
+    - user-data
+    - meta-data
+    - network-config
+
+- name: check cloudinit iso status
+  ansible.builtin.stat:
+    path: "{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+  register: cloudinit_iso
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+
+- name: ensure genisoimage is installed on hypervisor for cloudinit iso
+  ansible.builtin.shell:
+    cmd: "rpm -q genisoimage >/dev/null 2>&1 || dnf -y install genisoimage"
+  changed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+
+- name: remove stale cloudinit iso when source files changed
+  ansible.builtin.file:
+    path: "{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+    state: absent
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - cloudinit_templates is changed
+    - cloudinit_iso.stat.exists
+
+- name: generate cloudinit iso
+  ansible.builtin.shell:
+    cmd: "genisoimage -output {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img -V cidata -r -J {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/user-data {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/meta-data {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/network-config"
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - (not cloudinit_iso.stat.exists) or (cloudinit_templates is changed)

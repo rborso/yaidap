@@ -1,0 +1,247 @@
+{% set owrt = tempxe_openwrt_ztp | default({}) %}
+{% set owrt_lan = owrt.lan | default({}) %}
+{% set owrt_wan = owrt.wan | default({}) %}
+{% set fallback_keys = [ssh_pubkey] if ssh_pubkey is defined else [] %}
+{% set openwrt_keys = owrt.root_authorized_keys | default(fallback_keys, true) %}
+{% set install_disk = owrt.install_disk | default(disks[0].disk | default(''), true) %}
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set inventory_lan_mac = (interfaces | selectattr('zone', 'defined') | selectattr('zone', 'equalto', 'lan') | map(attribute='mac_address') | first | default('')) %}
+{% set inventory_wan_mac = (interfaces | selectattr('zone', 'defined') | selectattr('zone', 'equalto', 'wan') | map(attribute='mac_address') | first | default('')) %}
+{% set owrt_lan_mac = (owrt_lan.mac_address | default(inventory_lan_mac, true) | string | lower) %}
+{% set owrt_wan_mac = (owrt_wan.mac_address | default(inventory_wan_mac, true) | string | lower) %}
+{% set runtime_image_url = owrt.runtime_image_url | default('http://' ~ pxe_server_ip ~ '/openwrt/' ~ inventory_hostname ~ '/openwrt.img.gz', true) %}
+#!/bin/sh
+set -eu
+
+exec >/dev/console 2>&1 </dev/console
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+echo "OpenWrt native ZTP initramfs bootstrap starting..."
+
+mount -t proc proc /proc || true
+mount -t sysfs sysfs /sys || true
+mount -t devtmpfs devtmpfs /dev || true
+mkdir -p /dev/pts /tmp /run /var/run
+mount -t devpts devpts /dev/pts || true
+mount -t tmpfs tmpfs /tmp || true
+
+pick_iface() {
+  for dev in /sys/class/net/*; do
+    iface="$(basename "${dev}")"
+    [ "${iface}" = "lo" ] && continue
+    echo "${iface}"
+    return 0
+  done
+  return 1
+}
+
+ensure_block_node() {
+  dev_name="$1"
+  dev_path="/dev/${dev_name}"
+  [ -b "${dev_path}" ] && return 0
+  if [ -r "/sys/class/block/${dev_name}/dev" ]; then
+    major_minor="$(cat "/sys/class/block/${dev_name}/dev")"
+    major="${major_minor%:*}"
+    minor="${major_minor#*:}"
+    mknod "${dev_path}" b "${major}" "${minor}" 2>/dev/null || true
+  fi
+  [ -b "${dev_path}" ]
+}
+
+IFACE="$(pick_iface || true)"
+if [ -n "${IFACE}" ]; then
+  ip link set "${IFACE}" up || true
+  if command -v udhcpc >/dev/null 2>&1; then
+    udhcpc -n -q -t 5 -T 3 -i "${IFACE}" || true
+  fi
+fi
+
+IMAGE_URL="{{ runtime_image_url }}"
+TARGET_DISK="{{ install_disk }}"
+IMAGE_FILE="/tmp/openwrt.img.gz"
+BUNDLED_IMAGE="/openwrt.img.gz"
+
+if [ -z "${TARGET_DISK}" ]; then
+  for disk in /sys/block/*; do
+    disk_name="$(basename "${disk}")"
+    case "${disk_name}" in
+      loop*|ram*|fd*)
+        continue
+        ;;
+    esac
+    if [ -f "${disk}/removable" ] && [ "$(cat "${disk}/removable")" = "1" ]; then
+      continue
+    fi
+    TARGET_DISK="${disk_name}"
+    break
+  done
+fi
+
+TARGET_DISK="${TARGET_DISK#/dev/}"
+TARGET_PATH="/dev/${TARGET_DISK}"
+
+ensure_block_node "${TARGET_DISK}" || true
+if [ ! -b "${TARGET_PATH}" ]; then
+  echo "OpenWrt ZTP: target disk not found: ${TARGET_PATH}" >&2
+  poweroff -f
+fi
+
+if [ -s "${BUNDLED_IMAGE}" ]; then
+  echo "OpenWrt ZTP: using bundled image from ${BUNDLED_IMAGE}"
+  cp "${BUNDLED_IMAGE}" "${IMAGE_FILE}"
+else
+  echo "OpenWrt ZTP: downloading image from ${IMAGE_URL}"
+  if command -v wget >/dev/null 2>&1; then
+    wget -q -O "${IMAGE_FILE}" "${IMAGE_URL}"
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL "${IMAGE_URL}" -o "${IMAGE_FILE}"
+  else
+    echo "OpenWrt ZTP: no downloader available (wget/curl)." >&2
+    poweroff -f
+  fi
+fi
+
+if [ ! -s "${IMAGE_FILE}" ]; then
+  echo "OpenWrt ZTP: image is empty after source selection." >&2
+  poweroff -f
+fi
+
+echo "OpenWrt ZTP: writing image to ${TARGET_PATH}"
+gzip -dc "${IMAGE_FILE}" | dd of="${TARGET_PATH}" bs=4M conv=fsync
+sync
+partprobe "${TARGET_PATH}" >/dev/null 2>&1 || true
+if [ -w "/sys/class/block/${TARGET_DISK}/device/rescan" ]; then
+  echo 1 > "/sys/class/block/${TARGET_DISK}/device/rescan" || true
+fi
+for _ in $(seq 1 20); do
+  if [ -r "/sys/class/block/${TARGET_DISK}p2/dev" ] || [ -r "/sys/class/block/${TARGET_DISK}2/dev" ]; then
+    break
+  fi
+  sleep 1
+done
+sleep 2
+
+ROOT_PART=""
+if ensure_block_node "${TARGET_DISK}p2"; then
+  ROOT_PART="${TARGET_PATH}p2"
+elif ensure_block_node "${TARGET_DISK}2"; then
+  ROOT_PART="${TARGET_PATH}2"
+fi
+
+MNT="/mnt/openwrt-root"
+mkdir -p "${MNT}"
+echo "OpenWrt ZTP: root partition candidate is '${ROOT_PART}'"
+if [ -n "${ROOT_PART}" ] && mount -t ext4 "${ROOT_PART}" "${MNT}"; then
+  echo "OpenWrt ZTP: mounted ${ROOT_PART} on ${MNT}"
+  mkdir -p "${MNT}/etc/uci-defaults"
+  cat > "${MNT}/etc/uci-defaults/99-ztp-network" <<'EOF_ZTP'
+#!/bin/sh
+set -e
+
+LAN_MAC='{{ owrt_lan_mac }}'
+WAN_MAC='{{ owrt_wan_mac }}'
+
+find_iface_by_mac() {
+  target_mac="$(echo "$1" | tr '[:upper:]' '[:lower:]')"
+  [ -n "${target_mac}" ] || return 1
+  for dev in /sys/class/net/*; do
+    ifname="$(basename "${dev}")"
+    [ "${ifname}" = "lo" ] && continue
+    [ -r "${dev}/address" ] || continue
+    current_mac="$(cat "${dev}/address" | tr '[:upper:]' '[:lower:]')"
+    if [ "${current_mac}" = "${target_mac}" ]; then
+      echo "${ifname}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+LAN_IF="$(find_iface_by_mac "${LAN_MAC}" || true)"
+WAN_IF="$(find_iface_by_mac "${WAN_MAC}" || true)"
+
+if [ -n "${LAN_IF}" ]; then
+  uci -q set network.lan.device="${LAN_IF}"
+  uci -q set network.lan.ifname="${LAN_IF}"
+fi
+if [ -n "${WAN_IF}" ]; then
+  uci -q set network.wan.device="${WAN_IF}"
+  uci -q set network.wan.ifname="${WAN_IF}"
+  if uci -q get network.wan6 >/dev/null 2>&1; then
+    uci -q set network.wan6.device="${WAN_IF}"
+    uci -q set network.wan6.ifname="${WAN_IF}"
+  fi
+fi
+
+uci set network.lan.proto='{{ owrt_lan.proto | default("static") }}'
+{% if owrt_lan.ipaddr is defined and owrt_lan.ipaddr %}
+uci set network.lan.ipaddr='{{ owrt_lan.ipaddr }}'
+{% else %}
+uci set network.lan.ipaddr='{{ ansible_host }}'
+{% endif %}
+uci set network.lan.netmask='{{ owrt_lan.netmask | default("255.255.255.0") }}'
+{% if owrt_lan.gateway is defined and owrt_lan.gateway %}
+uci set network.lan.gateway='{{ owrt_lan.gateway }}'
+{% endif %}
+{% if owrt_lan.dns is defined and owrt_lan.dns %}
+uci set network.lan.dns='{{ owrt_lan.dns }}'
+{% endif %}
+
+uci set network.wan.proto='{{ owrt_wan.proto | default("dhcp") }}'
+{% if (owrt_wan.proto | default("dhcp")) == "pppoe" %}
+{% if owrt_wan.pppoe_username is defined and owrt_wan.pppoe_username %}
+uci set network.wan.username='{{ owrt_wan.pppoe_username }}'
+{% endif %}
+{% if owrt_wan.pppoe_password is defined and owrt_wan.pppoe_password %}
+uci set network.wan.password='{{ owrt_wan.pppoe_password }}'
+{% endif %}
+{% endif %}
+
+uci commit network
+/etc/init.d/network restart || true
+EOF_ZTP
+  chmod +x "${MNT}/etc/uci-defaults/99-ztp-network"
+
+{% if openwrt_keys | length > 0 %}
+  mkdir -p "${MNT}/etc/dropbear"
+  cat > "${MNT}/etc/dropbear/authorized_keys" <<'EOF_KEYS'
+{% for key in openwrt_keys %}
+{{ key }}
+{% endfor %}
+EOF_KEYS
+  chmod 600 "${MNT}/etc/dropbear/authorized_keys"
+{% endif %}
+
+{% if owrt.root_password_hash is defined and owrt.root_password_hash %}
+  if [ -f "${MNT}/etc/shadow" ]; then
+    ROOT_HASH='{{ owrt.root_password_hash | replace("'", "'\"'\"'") }}'
+    sed -i "s#^root:[^:]*:#root:${ROOT_HASH}:#" "${MNT}/etc/shadow"
+  fi
+{% endif %}
+
+  sync
+  umount "${MNT}" || true
+else
+  echo "OpenWrt ZTP: unable to mount root partition, skipping offline config injection."
+fi
+
+echo "OpenWrt ZTP: notifying tempxe webhook to remove install entry."
+if command -v wget >/dev/null 2>&1; then
+{% if legacy %}
+  wget -qO- "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" >/dev/null 2>&1 || true
+  wget -qO- "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=pxelinux.cfg/default" >/dev/null 2>&1 || true
+{% else %}
+  wget -qO- "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" >/dev/null 2>&1 || true
+{% endif %}
+elif command -v curl >/dev/null 2>&1; then
+{% if legacy %}
+  curl -fsS "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" >/dev/null 2>&1 || true
+  curl -fsS "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=pxelinux.cfg/default" >/dev/null 2>&1 || true
+{% else %}
+  curl -fsS "http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook?path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" >/dev/null 2>&1 || true
+{% endif %}
+fi
+
+echo "OpenWrt ZTP: rebooting into installed image."
+sleep {{ owrt.reboot_delay_seconds | default(2) }}
+reboot -f

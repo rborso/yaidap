@@ -1,0 +1,294 @@
+---
+
+- name: install firewalld
+  ansible.builtin.package:
+    name: firewalld
+    state: present
+
+- name: install optional firewalld service definitions
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/lib/firewalld/services/{{ item | basename }}"
+    mode: '0644'
+  loop: "{{ firewalld_extra_service_files | default([]) }}"
+  when: (firewalld_extra_service_files | default([]) | length) > 0
+
+- name: enable and start firewalld
+  systemd:
+    name: firewalld
+    state: restarted
+    enabled: yes
+
+- name: create all zones for interfaces
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: present
+    permanent: yes
+  loop: "{{ interfaces_dynamic }}"
+
+- name: reload firewalld TODO
+  ansible.builtin.systemd:
+    name: firewalld
+    state: reloaded
+
+- name: set all zones to ACCEPT
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: present
+    permanent: yes
+    target: ACCEPT
+  loop: "{{ interfaces_dynamic }}"
+
+- name: reload firewalld TODO
+  ansible.builtin.systemd:
+    name: firewalld
+    state: reloaded
+
+- name: add interface to zone in firewalld TODO
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: enabled
+    interface: "{{ item.ifname }}"
+    permanent: yes
+  loop: "{{ interfaces_dynamic }}"
+  when:
+    - not (item.vm_network | default(false) | bool)
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+
+- name: add vm bridge interface to zone in firewalld
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: enabled
+    interface: "{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+    permanent: yes
+  loop: "{{ interfaces_dynamic }}"
+  when:
+    - item.vm_network | default(false) | bool
+    - (item.network_name | default('') | string | trim | length) > 0
+
+- name: discover active NM connection profile for non-vm interfaces
+  ansible.builtin.command: "nmcli -t -f GENERAL.CONNECTION device show {{ item.ifname }}"
+  register: nm_non_vm_connections
+  changed_when: false
+  failed_when: false
+  loop: "{{ interfaces_dynamic }}"
+  when:
+    - not (item.vm_network | default(false) | bool)
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+
+- name: Add interface to zone within NM when not vm_network TODO
+  community.general.nmcli:
+    conn_name: "{{ item.stdout | regex_replace('^GENERAL.CONNECTION:', '') | trim }}"
+    zone: "{{ item.item.zone }}"
+    state: present
+  loop: "{{ nm_non_vm_connections.results | default([]) }}"
+  when:
+    - not (item.skipped | default(false))
+    - item.rc | default(1) == 0
+    - (item.stdout | regex_replace('^GENERAL.CONNECTION:', '') | trim) not in ['', '--']
+
+- name: discover all NM connection names
+  ansible.builtin.command: "nmcli -t -f NAME connection show"
+  register: nm_all_connections
+  changed_when: false
+  failed_when: false
+
+- name: Add interface to zone when vm_network TODO
+  community.general.nmcli:
+    conn_name: >-
+      bridge-{{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+    zone: "{{ item.zone }}"
+    state: present
+  loop: "{{ interfaces_dynamic }}"
+  when:
+    - item.vm_network
+    - nm_all_connections.rc | default(1) == 0
+    - >-
+      (
+        "bridge-"
+        ~ (
+            item.bridge_name
+            | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+          )
+      ) in (nm_all_connections.stdout_lines | default([]))
+
+- name: discover configured firewalld zones
+  ansible.builtin.command:
+    cmd: "firewall-cmd --permanent --get-zones"
+  register: firewalld_zones
+  changed_when: false
+  failed_when: false
+
+- name: remove physical parent interfaces from all zones when vm_network is used
+  ansible.builtin.command:
+    cmd: "firewall-cmd --permanent --zone={{ item.0 }} --remove-interface={{ item.1.ifname }}"
+  loop: "{{ (firewalld_zones.stdout | default('') | split()) | product(interfaces_dynamic | default([])) | list }}"
+  changed_when: false
+  failed_when: false
+  when:
+    - firewalld_zones.rc | default(1) == 0
+    - item.1.vm_network | default(false) | bool
+    - item.1.ifname is defined
+    - (item.1.ifname | string | trim | length) > 0
+    - item.1.ifname != (item.1.bridge_name | default((item.1.uplink | string) ~ '_' ~ (item.1.network_name | string), true))
+
+- name: remove physical parent interfaces from runtime zones when vm_network is used
+  ansible.builtin.command:
+    cmd: "firewall-cmd --zone={{ item.0 }} --remove-interface={{ item.1.ifname }}"
+  loop: "{{ (firewalld_zones.stdout | default('') | split()) | product(interfaces_dynamic | default([])) | list }}"
+  changed_when: false
+  failed_when: false
+  when:
+    - firewalld_zones.rc | default(1) == 0
+    - item.1.vm_network | default(false) | bool
+    - item.1.ifname is defined
+    - (item.1.ifname | string | trim | length) > 0
+    - item.1.ifname != (item.1.bridge_name | default((item.1.uplink | string) ~ '_' ~ (item.1.network_name | string), true))
+
+- name: remove vm vlan subinterfaces from all zones
+  ansible.builtin.command:
+    cmd: "firewall-cmd --permanent --zone={{ item.0 }} --remove-interface={{ item.1.ifname }}.{{ item.1.tag }}"
+  loop: "{{ (firewalld_zones.stdout | default('') | split()) | product(interfaces_dynamic | default([])) | list }}"
+  changed_when: false
+  failed_when: false
+  when:
+    - firewalld_zones.rc | default(1) == 0
+    - item.1.vm_network | default(false) | bool
+    - item.1.ifname is defined
+    - (item.1.ifname | string | trim | length) > 0
+    - (item.1.tag | default('') | string | trim | length) > 0
+
+- name: remove vm vlan subinterfaces from runtime zones
+  ansible.builtin.command:
+    cmd: "firewall-cmd --zone={{ item.0 }} --remove-interface={{ item.1.ifname }}.{{ item.1.tag }}"
+  loop: "{{ (firewalld_zones.stdout | default('') | split()) | product(interfaces_dynamic | default([])) | list }}"
+  changed_when: false
+  failed_when: false
+  when:
+    - firewalld_zones.rc | default(1) == 0
+    - item.1.vm_network | default(false) | bool
+    - item.1.ifname is defined
+    - (item.1.ifname | string | trim | length) > 0
+    - (item.1.tag | default('') | string | trim | length) > 0
+
+- name: clear zone on parent NM connection profile for vm_network
+  community.general.nmcli:
+    conn_name: "{{ item.ifname }}"
+    zone: ""
+    state: present
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  failed_when: false
+  when:
+    - item.vm_network | default(false) | bool
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+
+- name: clear zone on vlan NM connection profile for vm_network
+  community.general.nmcli:
+    conn_name: "{{ item.ifname }}.{{ item.tag }}"
+    zone: ""
+    state: present
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  failed_when: false
+  when:
+    - item.vm_network | default(false) | bool
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+    - (item.tag | default('') | string | trim | length) > 0
+
+- name: clear zone on bridge-slave NM connection profile for vm_network
+  community.general.nmcli:
+    conn_name: "slave-{{ item.ifname }}-to-{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+    zone: ""
+    state: present
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  failed_when: false
+  when:
+    - item.vm_network | default(false) | bool
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+    - (item.tag | default('') | string | trim | length) == 0
+
+- name: clear zone on vlan-to-bridge NM connection profile for vm_network
+  community.general.nmcli:
+    conn_name: "vlan-{{ item.ifname }}-{{ item.tag }}-to-{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+    zone: ""
+    state: present
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  failed_when: false
+  when:
+    - item.vm_network | default(false) | bool
+    - item.ifname is defined
+    - (item.ifname | string | trim | length) > 0
+    - (item.tag | default('') | string | trim | length) > 0
+
+- name: set first interface as default zone
+  command: "firewall-cmd --set-default-zone={{ interfaces[0].zone }}"
+
+- name: set firewall rules for udp
+  ansible.posix.firewalld:
+    port: "{{ item.1 }}/udp"
+    permanent: yes
+    state: enabled
+    zone: "{{ item.0.zone }}"
+    immediate: yes
+  loop: "{{ interfaces_dynamic|subelements('udp_open') }}"
+
+- name: set firewall rules for tcp
+  ansible.posix.firewalld:
+    port: "{{ item.1 }}/tcp"
+    permanent: yes
+    state: enabled
+    zone: "{{ item.0.zone }}"
+    immediate: yes
+  loop: "{{ interfaces_dynamic|subelements('tcp_open') }}"
+
+- name: set firewall rules for services
+  ansible.posix.firewalld:
+    service: "{{ item.1 }}"
+    permanent: yes
+    state: enabled
+    zone: "{{ item.0.zone }}"
+    immediate: yes
+  loop: "{{ interfaces_dynamic|subelements('services_open') }}"
+
+- name: reload firewalld TODO
+  command:
+    cmd: "firewall-cmd --reload"
+
+- name: set all zone targets to DROP
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: present
+    permanent: yes
+    target: DROP
+  loop: "{{ interfaces_dynamic }}"
+
+- name: enable vrrp traffic
+  ansible.posix.firewalld:
+    zone: "{{ item.zone }}"
+    state: enabled
+    immediate: yes
+    permanent: true
+    protocol: vrrp
+  loop: "{{ interfaces_dynamic }}"
+  when: item.vrrp
+
+#- name: enable vrrp with rich rule
+#  ansible.posix.firewalld:
+#    zone: "{{ item.zone }}"
+#    state: enabled
+#    immediate: yes
+#    permanent: true
+#    rich_rule: 'rule protocol value="vrrp" accept'
+#  loop: "{{ interfaces_dynamic }}"
+#  when: item.vrrp
+
+- name: reload firewalld TODO
+  command:
+    cmd: "firewall-cmd --reload"

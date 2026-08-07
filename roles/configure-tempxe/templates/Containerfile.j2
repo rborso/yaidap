@@ -1,0 +1,69 @@
+# Use Rocky Linux 9
+FROM rockylinux:9
+
+ENV TEMPXE_API_PORT={{ tempxe_api_port }}
+ENV TEMPXE_DHCP_MODE={{ tempxe_dhcp_mode | default('server') }}
+
+# Install dhcpd (dhcp-server), TFTP and syslinux
+RUN dnf install -y \
+      wget \
+      cpio \
+      dhcp-server \
+      dnsmasq \
+      tftp-server \
+      syslinux \
+      httpd \
+      syslinux-tftpboot \
+      shim-x64 \
+      grub2-efi-x64 \
+      python3 \
+    && dnf clean all
+
+# Create dir for PXE image
+RUN mkdir /var/pxe && mkdir /var/rpm && mkdir /var/lib/tftpboot/pxelinux.cfg && mkdir /var/lib/tftpboot/openwrt && mkdir /var/www/html/ks && mkdir /var/www/html/openwrt && mkdir /var/www/html/openwrt-ks && mkdir /var/www/html/discovery-ks && mkdir /var/www/html/discovery-data && mkdir /var/www/html/answers && mkdir /var/www/html/proxmox && mkdir /etc/dhcp/hosts
+
+# RUN wget https://mirror.karneval.cz/pub/linux/rockylinux/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso -O /mnt/rocky-9.iso
+
+# RUN mount -o loop,ro -t iso9660 /mnt/rocky-9.iso /var/pxe/rocky-9 
+
+RUN cp ./boot/efi/EFI/BOOT/BOOTX64.EFI /var/lib/tftpboot/
+RUN cp ./boot/efi/EFI/rocky/grubx64.efi /var/lib/tftpboot/
+RUN chmod 644 /var/lib/tftpboot/{BOOTX64.EFI,grubx64.efi}
+
+{% for iso in tempxe_effective_isos | default(isos) %}
+RUN mkdir /var/lib/tftpboot/{{ iso.name }}
+COPY {{ iso.name }}/{{ iso.kernel_path | default('images/pxeboot/vmlinuz') }} /var/lib/tftpboot/{{ iso.name }}/vmlinuz
+COPY {{ iso.name }}/{{ iso.initrd_path | default('images/pxeboot/initrd.img') }} /var/lib/tftpboot/{{ iso.name }}/initrd.img
+{% endfor %}
+
+COPY dhcpd.conf /etc/dhcp/dhcpd.conf
+COPY hosts.conf /etc/dhcp/hosts.conf
+COPY dnsmasq.conf /etc/dnsmasq.d/tempxe-proxy.conf
+COPY pxeboot.conf /etc/httpd/conf.d/pxeboot.conf
+COPY pxeboot_modifier.py /opt/pxeboot_modifier.py
+
+COPY hosts/ /etc/dhcp/hosts/
+COPY ks/ /var/www/html/ks/ 
+COPY openwrt-ks/ /var/www/html/openwrt-ks/
+COPY discovery-ks/ /var/www/html/discovery-ks/
+COPY answers/ /var/www/html/answers/
+COPY tftpboot/ /var/lib/tftpboot/
+COPY openwrt/ /var/lib/tftpboot/openwrt/
+COPY openwrt/ /var/www/html/openwrt/
+COPY proxmox/ /var/www/html/proxmox/
+
+RUN cp /usr/share/syslinux/{menu.c32,vesamenu.c32,ldlinux.c32,libcom32.c32,libutil.c32} /var/lib/tftpboot/
+
+RUN cp /usr/share/syslinux/pxelinux.0 /var/lib/tftpboot/
+
+
+# Copy in our DHCP config and start script
+# COPY dhcpd.conf /etc/dhcp/dhcpd.conf
+COPY start.sh    /start.sh
+RUN chmod +x /start.sh
+
+# Leases directory (persisted by bind-mount)
+# VOLUME [ "/var/lib/dhcpd" ]
+
+# Start both services
+CMD [ "/start.sh" ]

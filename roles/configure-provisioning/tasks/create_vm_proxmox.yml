@@ -1,0 +1,227 @@
+---
+
+- name: validate proxmox provisioning input
+  ansible.builtin.assert:
+    that:
+      - vm_location is defined
+      - interfaces | length > 0
+      - disks | length > 0
+    fail_msg: "Proxmox provisioning requires vm_location, interfaces, and disks."
+
+- name: set proxmox provider runtime facts
+  ansible.builtin.set_fact:
+    proxmox_node_effective: "{{ proxmox_node | default(hostvars[vm_location].proxmox_node | default(vm_location), true) }}"
+    proxmox_bridge_map_effective: >-
+      {{
+        proxmox_bridge_map
+        if proxmox_bridge_map is defined
+        else (hostvars[vm_location].proxmox_bridge_map | default({}))
+      }}
+  changed_when: false
+
+- name: validate proxmox bridge map type
+  ansible.builtin.assert:
+    that:
+      - proxmox_bridge_map_effective is mapping
+    fail_msg: "proxmox_bridge_map must be a dictionary mapping inventory network_name to Proxmox bridge (for example homelab_nw: vmbr1)."
+
+- name: validate proxmox interface bridge mapping
+  ansible.builtin.assert:
+    that:
+      - item.network_name is defined
+      - (item.bridge | default('') | string | length > 0) or (proxmox_bridge_map_effective.get(item.network_name, '') | string | length > 0)
+    fail_msg: "Missing Proxmox bridge mapping for interface network_name='{{ item.network_name | default('undefined') }}'."
+  loop: "{{ interfaces }}"
+
+- name: lookup existing proxmox vmid by vm name
+  ansible.builtin.shell:
+    cmd: "qm list | awk '$2==\"{{ inventory_hostname }}\" {print $1; exit}'"
+  register: proxmox_existing_vmid
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: allocate next free proxmox vmid when needed
+  ansible.builtin.command:
+    cmd: "pvesh get /cluster/nextid"
+  register: proxmox_nextid
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_vm_id is not defined or proxmox_vm_id is none or (proxmox_vm_id | string | trim | length) == 0
+    - (proxmox_existing_vmid.stdout | default('') | trim | length) == 0
+
+- name: set effective proxmox vmid
+  ansible.builtin.set_fact:
+    proxmox_vmid_effective: >-
+      {{
+        (proxmox_vm_id | string | trim)
+        if (proxmox_vm_id is defined and proxmox_vm_id is not none and (proxmox_vm_id | string | trim | length) > 0)
+        else (
+          (proxmox_existing_vmid.stdout | trim)
+          if (proxmox_existing_vmid.stdout | default('') | trim | length) > 0
+          else (proxmox_nextid.stdout | default('') | trim)
+        )
+      }}
+  changed_when: false
+
+- name: validate effective proxmox vmid
+  ansible.builtin.assert:
+    that:
+      - proxmox_vmid_effective | string | length > 0
+    fail_msg: "Could not determine Proxmox VMID for {{ inventory_hostname }}."
+
+- name: check proxmox vm state by vmid
+  ansible.builtin.command:
+    cmd: "qm status {{ proxmox_vmid_effective }}"
+  register: proxmox_vm_status
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: create proxmox vm when undefined
+  ansible.builtin.command:
+    argv:
+      - qm
+      - create
+      - "{{ proxmox_vmid_effective }}"
+      - --name
+      - "{{ inventory_hostname }}"
+      - --memory
+      - "{{ memory | int | string }}"
+      - --cores
+      - "{{ cores | int | string }}"
+      - --ostype
+      - l26
+      - --agent
+      - enabled=1
+      - --onboot
+      - "{{ 1 if (proxmox_onboot | default(true) | bool) else 0 }}"
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_vm_status.rc != 0
+
+- name: apply proxmox cpu and memory settings
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --memory
+      - "{{ memory | int | string }}"
+      - --cores
+      - "{{ cores | int | string }}"
+      - --onboot
+      - "{{ 1 if (proxmox_onboot | default(true) | bool) else 0 }}"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: read proxmox vm config
+  ansible.builtin.command:
+    cmd: "qm config {{ proxmox_vmid_effective }}"
+  register: proxmox_vm_config
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: configure proxmox vm disks
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - "--{{ proxmox_disk_bus | default('virtio') }}{{ index }}"
+      - "{{ item.storage }}:{{ item.size | int }}"
+  loop: "{{ disks }}"
+  loop_control:
+    index_var: index
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^' ~ (proxmox_disk_bus | default('virtio')) ~ (index | string) ~ ':')
+
+- name: configure proxmox vm interfaces
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - "--net{{ index }}"
+      - "{{ proxmox_net_parameter }}"
+  vars:
+    proxmox_interface_bridge: "{{ item.bridge | default(proxmox_bridge_map_effective.get(item.network_name, ''), true) }}"
+    proxmox_interface_tag: >-
+      {{
+        item.tag
+        | default(
+          (
+            networks
+            | selectattr('network_name', 'equalto', item.network_name)
+            | map(attribute='tag')
+            | first
+            | default('')
+          ),
+          true
+        )
+      }}
+    proxmox_interface_model: "{{ item.model | default('virtio') }}"
+    proxmox_interface_mac: "{{ item.mac_address | default('') }}"
+    proxmox_net_parameter: >-
+      {{ proxmox_interface_model }}{% if proxmox_interface_mac | length > 0 %}={{ proxmox_interface_mac }}{% endif %},bridge={{ proxmox_interface_bridge }}{% if proxmox_interface_tag | string | length > 0 %},tag={{ proxmox_interface_tag }}{% endif %}
+  loop: "{{ interfaces }}"
+  loop_control:
+    index_var: index
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: set proxmox boot order to network-first for pxe-enabled vm
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --boot
+      - "order=net0;{{ proxmox_disk_bus | default('virtio') }}0"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - (proxmox_boot_order_network_first | default(true) | bool)
+    - (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0
+
+- name: set proxmox boot order to disk-first
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --boot
+      - "order={{ proxmox_disk_bus | default('virtio') }}0"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - not ((proxmox_boot_order_network_first | default(true) | bool and (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0))
+
+- name: check proxmox vm runtime state
+  ansible.builtin.command:
+    cmd: "qm status {{ proxmox_vmid_effective }}"
+  register: proxmox_runtime_status
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: start proxmox vm
+  ansible.builtin.command:
+    cmd: "qm start {{ proxmox_vmid_effective }}"
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_runtime_status.rc == 0
+    - "'running' not in (proxmox_runtime_status.stdout | lower)"

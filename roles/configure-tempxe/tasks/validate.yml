@@ -1,0 +1,20 @@
+---
+
+- name: validate tempxe mode
+  ansible.builtin.assert:
+    that:
+      - (tempxe_mode | default('server')) in ['server', 'proxy']
+    fail_msg: "tempxe_mode must be 'server' or 'proxy'."
+
+- name: validate tempxe server address when proxy mode is enabled
+  ansible.builtin.assert:
+    that:
+      - (tempxe_mode | default('server')) != 'proxy' or (tempxe_server_ip | default('') | string | trim | length) > 0
+    fail_msg: "tempxe_server_ip must be set when tempxe_mode=proxy."
+
+- name: validate tempxe install/discovery host lists shape
+  ansible.builtin.assert:
+    that:
+      - tempxe_install_hosts | default([]) is sequence
+      - tempxe_discovery_hosts | default([]) is sequence
+    fail_msg: "tempxe_install_hosts and tempxe_discovery_hosts must be lists when defined."

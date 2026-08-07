@@ -1,0 +1,68 @@
+---
+# Shared YAIDAP inventory defaults (example lab — replace with your values).
+memory: 3072
+cores: 2
+domain: example.lab
+configure_ntp: false
+configure_firewalld: true
+tempxe_server_ip: "{{ hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1') }}"
+tempxe_dhcp_mode: server
+proxmox_ai:
+  enabled: false
+  network_source: from-dhcp
+tempxe_discovery:
+  enabled: false
+  reboot_delay_seconds: 2
+tempxe_openwrt_ztp:
+  enabled: false
+  install_disk: ""
+  reboot_delay_seconds: 2
+check_host_details_inventory_group: hypervisors
+raid: false
+legacy: true
+dns: 8.8.8.8
+libvirt_dir: "/opt/local"
+alphabet: abcdefghijklmnopqrstuvwxyz
+ssh_pubkey: "ssh-ed25519 AAAA... replace-me"
+
+storages:
+  - name: local
+    type: local
+    shared: false
+    path: /opt/local
+
+networks:
+  - network_name: mgmt_nw
+    cidr: 192.168.1.0/24
+    gw: 192.168.1.1
+    dhcp_start: 192.168.1.200
+    dhcp_end: 192.168.1.240
+    dns: 192.168.1.1
+    domain: example.lab
+    tag: ""
+    physical_network: default_l2
+    default_route: true
+  - network_name: lab_nw
+    cidr: 172.16.10.0/24
+    gw: 172.16.10.1
+    dhcp_start: 172.16.10.100
+    dhcp_end: 172.16.10.199
+    dns: 172.16.10.1
+    domain: example.lab
+    tag: "10"
+    physical_network: default_l2
+    default_route: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+common_packages:
+  - bash-completion
+  - vim
+  - wget

@@ -1,0 +1,26 @@
+---
+
+- name: validate provisioning provider
+  ansible.builtin.assert:
+    that:
+      - (provisioning_provider | default('libvirt') | lower) in ['libvirt', 'proxmox']
+    fail_msg: >-
+      Unsupported provisioning_provider='{{ provisioning_provider | default('libvirt') }}'.
+      Supported: libvirt, proxmox.
+
+- name: validate provisioning uplinks shape
+  ansible.builtin.assert:
+    that:
+      - uplinks | default([]) is sequence
+      - uplinks | default([]) is not string
+    fail_msg: "uplinks must be a list when defined."
+
+- name: reject nested network uplink override inside uplinks
+  ansible.builtin.assert:
+    that:
+      - item.1.uplink is not defined
+    fail_msg: >-
+      Host {{ inventory_hostname }} defines uplinks[].networks[].uplink, which is
+      not allowed. The uplink is inherited from uplinks[].name.
+  loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
+  when: (uplinks | default([]) | length) > 0

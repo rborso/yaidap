@@ -1,0 +1,75 @@
+---
+
+- name: initialize tempxe file state collection
+  ansible.builtin.set_fact:
+    tempxe_file_states: []
+  connection: local
+  run_once: true
+
+- name: inspect generated tempxe boot files per host
+  ansible.builtin.set_fact:
+    tempxe_file_states: "{{ (tempxe_file_states | default([])) + [state_item] }}"
+  vars:
+    host_legacy: "{{ hostvars[item].legacy | default(false) | bool }}"
+    host_ip_hex: "{{ hostvars[item].ansible_host | ansible.utils.ip4_hex | upper }}"
+    host_cfg_path: >-
+      {{
+        playbook_dir ~ '/roles/configure-tempxe/container/tftpboot/' ~
+        ('pxelinux.cfg/' ~ host_ip_hex if host_legacy else 'grub.cfg-' ~ host_ip_hex)
+      }}
+    host_cfg_content: "{{ lookup('ansible.builtin.file', host_cfg_path, errors='ignore') }}"
+    host_cfg_lower: "{{ host_cfg_content | lower }}"
+    host_proxmox_ipxe_path: "{{ playbook_dir ~ '/roles/configure-tempxe/container/tftpboot/boot-' ~ item ~ '.ipxe' }}"
+    host_proxmox_ipxe_content: "{{ lookup('ansible.builtin.file', host_proxmox_ipxe_path, errors='ignore') }}"
+    host_proxmox_ipxe_lower: "{{ host_proxmox_ipxe_content | lower }}"
+    state_item:
+      host: "{{ item }}"
+      config_file: "{{ host_cfg_path | regex_replace('^' ~ playbook_dir ~ '/', '') }}"
+      proxmox_ipxe_file: "{{ host_proxmox_ipxe_path | regex_replace('^' ~ playbook_dir ~ '/', '') }}"
+      state: >-
+        {%- if host_cfg_content | length == 0 -%}
+        missing_boot_file
+        {%- elif 'discovery-ks/' in host_cfg_lower or 'discover hardware (no install)' in host_cfg_lower -%}
+        discovery_install
+        {%- elif 'openwrt-ztp' in host_cfg_lower or 'openwrt/' in host_cfg_lower -%}
+        openwrt_install
+        {%- elif 'proxmox-start-auto-installer' in host_cfg_lower or 'proxmox-start-auto-installer' in host_proxmox_ipxe_lower -%}
+        proxmox_install
+        {%- elif '/ks/' in host_cfg_lower and 'inst.ks=' in host_cfg_lower -%}
+        kickstart_install
+        {%- elif '#install_start' in host_cfg_lower and '#install_end' in host_cfg_lower -%}
+        local_boot_only
+        {%- else -%}
+        unknown
+        {%- endif -%}
+  loop: "{{ ansible_play_hosts_all }}"
+  connection: local
+  run_once: true
+
+- name: build tempxe state summary lists from generated files
+  ansible.builtin.set_fact:
+    tempxe_file_install_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'in', ['kickstart_install', 'discovery_install', 'openwrt_install', 'proxmox_install']) | map(attribute='host') | list }}"
+    tempxe_file_kickstart_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'kickstart_install') | map(attribute='host') | list }}"
+    tempxe_file_discovery_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'discovery_install') | map(attribute='host') | list }}"
+    tempxe_file_openwrt_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'openwrt_install') | map(attribute='host') | list }}"
+    tempxe_file_proxmox_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'proxmox_install') | map(attribute='host') | list }}"
+    tempxe_file_local_boot_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'local_boot_only') | map(attribute='host') | list }}"
+    tempxe_file_missing_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'missing_boot_file') | map(attribute='host') | list }}"
+    tempxe_file_unknown_hosts: "{{ (tempxe_file_states | default([])) | selectattr('state', 'equalto', 'unknown') | map(attribute='host') | list }}"
+  connection: local
+  run_once: true
+
+- name: print tempxe mode summary from generated files
+  ansible.builtin.debug:
+    msg:
+      - "TempXE install hosts (from files): {{ tempxe_file_install_hosts | default([]) | join(', ') if (tempxe_file_install_hosts | default([]) | length > 0) else 'none' }}"
+      - "  - Kickstart: {{ tempxe_file_kickstart_hosts | default([]) | join(', ') if (tempxe_file_kickstart_hosts | default([]) | length > 0) else 'none' }}"
+      - "  - Discovery: {{ tempxe_file_discovery_hosts | default([]) | join(', ') if (tempxe_file_discovery_hosts | default([]) | length > 0) else 'none' }}"
+      - "  - OpenWrt ZTP: {{ tempxe_file_openwrt_hosts | default([]) | join(', ') if (tempxe_file_openwrt_hosts | default([]) | length > 0) else 'none' }}"
+      - "  - Proxmox AI: {{ tempxe_file_proxmox_hosts | default([]) | join(', ') if (tempxe_file_proxmox_hosts | default([]) | length > 0) else 'none' }}"
+      - "TempXE local-boot-only hosts (from files): {{ tempxe_file_local_boot_hosts | default([]) | join(', ') if (tempxe_file_local_boot_hosts | default([]) | length > 0) else 'none' }}"
+      - "TempXE missing boot files: {{ tempxe_file_missing_hosts | default([]) | join(', ') if (tempxe_file_missing_hosts | default([]) | length > 0) else 'none' }}"
+      - "TempXE unknown file state: {{ tempxe_file_unknown_hosts | default([]) | join(', ') if (tempxe_file_unknown_hosts | default([]) | length > 0) else 'none' }}"
+      - "Per-host state: {{ (tempxe_file_states | default([])) | map(attribute='host') | zip((tempxe_file_states | default([])) | map(attribute='state')) | map('join', '=') | join(', ') }}"
+  connection: local
+  run_once: true

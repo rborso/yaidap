@@ -1,0 +1,120 @@
+---
+
+- name: validate provisioning role inputs
+  import_tasks: validate.yml
+  tags: [ never, validate ]
+
+- name: normalize host interfaces from uplinks when provided
+  ansible.builtin.set_fact:
+    interfaces_effective: >-
+      {%- set normalized = [] -%}
+      {%- if (uplinks | default([]) | length) > 0 -%}
+      {%- for uplink in (uplinks | default([])) -%}
+      {%- for nw in (uplink.networks | default([])) -%}
+      {%- set _ = normalized.append({
+        'physical_network': (uplink.physical_network | default('')),
+        'uplink_type': (uplink.type | default('physical')),
+        'uplink_members': (uplink.members | default([])),
+        'zone': (nw.zone | default(uplink.zone | default('external'))),
+        'model': (uplink.model | default('e1000')),
+        'cloudinit': (nw.cloudinit | default(false)),
+        'pxe': (nw.pxe | default(false)),
+        'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),
+        'network_name': (nw.network_name | default('')),
+        'uplink': (uplink.name | default('')),
+        'hypervisor_uplink': (nw.hypervisor_uplink | default(nw.host_uplink | default(nw.preferred_uplink | default(none)))),
+        'bridge_name': (nw.bridge_name | default(none)),
+        'vm_network': (nw.vm_network | default(false)),
+        'ip': (nw.ip | default(none)),
+        'tcp_open': (nw.tcp_open | default([])),
+        'udp_open': (nw.udp_open | default([])),
+        'services_open': (nw.services_open | default([])),
+        'infra_dhcp': (nw.infra_dhcp | default(false)),
+        'attach_mode': (nw.attach_mode | default('bridge')),
+        'ifname': (nw.ifname | default(uplink.ifname | default(none))),
+        'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
+      }) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ normalized }}
+      {%- else -%}
+      {{ interfaces | default([]) }}
+      {%- endif -%}
+  changed_when: false
+  tags: [ never, create, destroy, configure_pxe ]
+
+- name: reject nested network uplink override inside uplinks
+  ansible.builtin.assert:
+    that:
+      - item.1.uplink is not defined
+    fail_msg: >-
+      Host {{ inventory_hostname }} defines uplinks[].networks[].uplink, which is
+      not allowed. The uplink is inherited from uplinks[].name.
+  loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
+  when: (uplinks | default([]) | length) > 0
+  tags: [ never, create, destroy, configure_pxe ]
+
+- name: set interfaces to normalized effective list
+  ansible.builtin.set_fact:
+    interfaces: "{{ interfaces_effective }}"
+  changed_when: false
+  tags: [ never, create, destroy, configure_pxe ]
+
+- name: select provisioning provider
+  ansible.builtin.set_fact:
+    provisioning_provider_effective: "{{ provisioning_provider | default('libvirt') | lower }}"
+  changed_when: false
+  tags: [ never, create, destroy, configure_pxe ]
+
+- name: validate provisioning provider
+  ansible.builtin.assert:
+    that:
+      - provisioning_provider_effective in ['libvirt', 'proxmox']
+    fail_msg: "Unsupported provisioning_provider='{{ provisioning_provider_effective }}'. Supported: libvirt, proxmox."
+  tags: [ never, create, destroy, configure_pxe ]
+
+- name: make sure directory exists for machine TODO fix this for storage value
+  ansible.builtin.file:
+    path: "{{ libvirt_dir }}/{{ inventory_hostname }}"
+    state: directory
+    mode: '0755'
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when: provisioning_provider_effective == 'libvirt'
+  tags: [ never, create ]
+
+- name: destroy virtual machine on libvirt
+  import_tasks: destroy_vm.yml
+  when: provisioning_provider_effective == 'libvirt'
+  tags: [ never, destroy ]
+
+- name: destroy virtual machine on proxmox
+  import_tasks: destroy_vm_proxmox.yml
+  when: provisioning_provider_effective == 'proxmox'
+  tags: [ never, destroy ]
+
+- name: configure install option in pxe
+  import_tasks: configure_pxe.yml
+  tags: [ never, configure_pxe ]
+  when: "'configure_pxe' in (ansible_run_tags | default([]))"
+
+- name: configure cloud-init for virtual machine
+  import_tasks: configure_cloudinit.yml
+  when:
+    - provisioning_provider_effective == 'libvirt'
+    - (interfaces | selectattr('cloudinit', 'defined') | selectattr('cloudinit') | list | length) > 0
+  tags: [ never, create ]
+
+- name: create virtual machine on libvirt
+  import_tasks: create_vm.yml
+  when: provisioning_provider_effective == 'libvirt'
+  tags: [ never, create ]
+
+- name: create virtual machine on proxmox
+  import_tasks: create_vm_proxmox.yml
+  when: provisioning_provider_effective == 'proxmox'
+  tags: [ never, create ]
+
+#- name: wait for provisioning
+#  import_tasks: wait_for_provisioning.yml
+#  tags: [ never, create ]

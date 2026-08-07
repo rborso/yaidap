@@ -1,0 +1,36 @@
+---
+
+- name: validate common networks variable shape
+  ansible.builtin.assert:
+    that:
+      - networks | default([]) is sequence
+      - networks | default([]) is not string
+    fail_msg: "networks must be a list of network objects."
+
+- name: validate common uplinks variable shape
+  ansible.builtin.assert:
+    that:
+      - uplinks | default([]) is sequence
+      - uplinks | default([]) is not string
+    fail_msg: "uplinks must be a list of uplink objects when defined."
+
+- name: validate common interfaces variable shape
+  ansible.builtin.assert:
+    that:
+      - interfaces | default([]) is sequence
+      - interfaces | default([]) is not string
+    fail_msg: "interfaces must be a list of interface objects when defined."
+
+- name: validate common uplink entries
+  ansible.builtin.assert:
+    that:
+      - item.name | default('') | string | trim | length > 0
+      - item.networks | default([]) is sequence
+      - item.networks | default([]) is not string
+    fail_msg: >-
+      Invalid uplink entry for host {{ inventory_hostname }}:
+      {{ item | to_nice_json }}
+  loop: "{{ uplinks | default([]) }}"
+
+- name: validate inventory network mappings
+  import_tasks: validate_inventory.yml

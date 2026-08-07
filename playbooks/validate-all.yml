@@ -1,0 +1,49 @@
+---
+# Import only each role's validate.yml so role-level tags cannot activate prepare/create paths.
+- name: Validate configure-common
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tasks:
+    - name: validate configure-common
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: validate.yml
+      tags: [validate]
+
+- name: Validate configure-provisioning
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tasks:
+    - name: validate configure-provisioning
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: validate.yml
+      tags: [validate]
+
+- name: Validate configure-hypervisor
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tasks:
+    - name: validate configure-hypervisor
+      ansible.builtin.import_role:
+        name: configure-hypervisor
+        tasks_from: validate.yml
+      tags: [validate]
+
+- name: Validate configure-tempxe
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tasks:
+    - name: validate configure-tempxe
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: validate.yml
+      tags: [validate]

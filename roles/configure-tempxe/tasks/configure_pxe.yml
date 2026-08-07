@@ -1,0 +1,80 @@
+---
+
+- name: generate tftp config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "/var/lib/tftpboot/pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+  when: legacy
+
+- name: generate uefi config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "/var/lib/tftpboot/grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+  when: not legacy
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: generate ks config
+  ansible.builtin.template:
+    src: ks.cfg.j2
+    dest: "/var/www/html/ks/{{ inventory_hostname }}.cfg"
+    mode: '0644'
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: generate hosts for dhcp
+  ansible.builtin.template:
+    src: hosts.cfg.j2
+    dest: "/etc/dhcp/hosts/{{ inventory_hostname }}.cfg"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: Workaround for dhcpd to recursively add all files
+  ansible.builtin.find:
+    paths: /etc/dhcp/hosts/
+    patterns: '*.cfg'
+  register: dhcp_hostconfig
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: generate hosts for dhcp
+  ansible.builtin.template:
+    src: hosts.conf.j2
+    dest: "/etc/dhcp/hosts.conf"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: restart services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+    enabled: yes
+    daemon_reload: true
+  with_items:
+    - pxeboot-modifier
+    - httpd
+    - dhcpd
+    - tftp.socket
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+- name: WOL server TODO virtualbcm
+  community.general.wakeonlan:
+    mac: "{{ interfaces[0].mac_address }}"
+  delegate_to: "{{ groups['infras'][0] }}"
+  delegate_facts: True
+
+#- name: Wait for system to become reachable
+#  ansible.builtin.wait_for:
+#    host: "{{ ansible_host }}"
+#    port: 22
+#    delay: 10
+#    sleep: 5
+#    timeout: 600
+#  delegate_to: "{{ groups['infras'][0] }}"
+#  delegate_facts: True
+
+#- name: Gather facts for first time
+#  ansible.builtin.setup:

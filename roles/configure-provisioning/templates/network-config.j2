@@ -1,0 +1,23 @@
+network:
+  version: 1
+  config:
+{% for interface in interfaces_dynamic if interface.cloudinit == true %}
+    - type: physical
+{% if interface.ifname is defined %}
+      name: {{ interface.ifname }}
+{% else %}
+      name: eth{{ loop.index0 }}
+{% endif %}
+      subnets:
+        - type: static
+          address: {{ interface.ip }}/{{ interface.cidr | ansible.utils.ipaddr('prefix') }}
+          gateway: {{ interface.gw | ansible.utils.ipmath(0) }}
+{% if interface.dns is defined %}
+          dns_nameservers:
+            - {{ interface.dns }}
+{% endif %}
+{% if interface.domain is defined %}
+          dns_search:
+            - {{ interface.domain }}
+{% endif %}
+{% endfor %}

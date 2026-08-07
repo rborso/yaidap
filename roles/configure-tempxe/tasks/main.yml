@@ -1,0 +1,13 @@
+---
+
+- name: validate tempxe role inputs
+  import_tasks: validate.yml
+  tags: [ never, validate ]
+
+- name: configure install option in pxe
+  import_tasks: configure_tempxe.yml
+  tags: [ never, configure_tempxe ]
+
+- name: show tempxe mode summary only
+  import_tasks: tempxe_mode_summary.yml
+  tags: [ never, tempxe_mode_summary ]

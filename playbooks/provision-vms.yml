@@ -1,0 +1,7 @@
+---
+- name: Create or destroy inventory-defined VMs
+  hosts: guests
+  gather_facts: false
+  become: true
+  roles:
+    - configure-provisioning

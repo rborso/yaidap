@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+
+changed=0
+bridge_ifname="{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+bridge_conn="bridge-${bridge_ifname}"
+slave_conn="slave-{{ item.ifname }}-to-${bridge_ifname}"
+legacy_conn="System {{ item.ifname }}"
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${bridge_conn}"; then
+  nmcli connection add type bridge autoconnect yes con-name "${bridge_conn}" ifname "${bridge_ifname}"
+  changed=1
+fi
+
+{% if item.ip is defined and item.ip | string | length > 0 %}
+{% if item.default_route | default(true) | bool %}
+nmcli connection modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway {{ item.gw | ansible.utils.ipmath(0) }} ipv4.never-default false ipv4.method manual ipv6.method ignore connection.autoconnect yes ipv4.dns {{ item.dns }}
+{% else %}
+nmcli connection modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway "" ipv4.never-default true ipv4.method manual ipv6.method ignore connection.autoconnect yes ipv4.dns {{ item.dns }}
+{% endif %}
+{% else %}
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.method disabled ipv6.method ignore connection.autoconnect yes
+{% endif %}
+
+if nmcli -t -f NAME connection show | grep -Fxq "${legacy_conn}"; then
+  nmcli connection del "${legacy_conn}" || true
+  changed=1
+fi
+
+while IFS= read -r direct_conn; do
+  [ -n "${direct_conn}" ] || continue
+  [ "${direct_conn}" = "${slave_conn}" ] && continue
+  [ "${direct_conn}" = "${bridge_conn}" ] && continue
+  nmcli connection down "${direct_conn}" >/dev/null 2>&1 || true
+  nmcli connection del "${direct_conn}" >/dev/null 2>&1 || true
+  changed=1
+done < <(nmcli -t -f NAME,DEVICE,TYPE connection show | awk -F: -v dev="{{ item.ifname }}" '$2==dev && $3=="802-3-ethernet" {print $1}')
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
+  nmcli connection add type bridge-slave autoconnect yes con-name "${slave_conn}" ifname {{ item.ifname }} master "${bridge_ifname}"
+  changed=1
+else
+  nmcli connection modify "${slave_conn}" connection.interface-name {{ item.ifname }} connection.master "${bridge_ifname}" connection.slave-type bridge connection.autoconnect yes
+fi
+
+active_names="$(nmcli -t -f NAME connection show --active || true)"
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then
+  nmcli c up "${bridge_conn}" || true
+fi
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${slave_conn}"; then
+  nmcli c up "${slave_conn}" || true
+fi
+
+if [ "${changed}" -eq 1 ]; then
+  echo "CHANGED"
+fi

@@ -1,0 +1,56 @@
+{% set pve = proxmox_ai | default({}) %}
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set primary_if = interfaces[0] %}
+{% set network_cidr = networks | selectattr('network_name', 'search', primary_if.network_name | lower) | map(attribute='cidr') | first %}
+{% set network_gw = networks | selectattr('network_name', 'search', primary_if.network_name | lower) | map(attribute='gw') | first %}
+{% set network_dns = networks | selectattr('network_name', 'search', primary_if.network_name | lower) | map(attribute='dns') | first %}
+[global]
+keyboard = "{{ pve.keyboard | default('en-us') }}"
+country = "{{ pve.country | default('us') }}"
+fqdn = "{{ pve.fqdn | default(inventory_hostname ~ '.' ~ domain) }}"
+mailto = "{{ pve.mailto | default('root@' ~ domain) }}"
+timezone = "{{ pve.timezone | default('UTC') }}"
+{% if pve.root_password_hashed is defined %}
+root-password-hashed = "{{ pve.root_password_hashed }}"
+{% elif pve.root_password is defined %}
+root-password = "{{ pve.root_password }}"
+{% else %}
+root-password-hashed = "$2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYdqa1e"
+{% endif %}
+{% if pve.root_ssh_keys is defined and pve.root_ssh_keys | length > 0 %}
+root-ssh-keys = [{% for key in pve.root_ssh_keys %}"{{ key }}"{% if not loop.last %}, {% endif %}{% endfor %}]
+{% elif ssh_pubkey is defined %}
+root-ssh-keys = ["{{ ssh_pubkey }}"]
+{% endif %}
+
+[network]
+source = "{{ pve.network_source | default('from-dhcp') }}"
+{% if (pve.network_source | default('from-dhcp')) == 'from-answer' %}
+cidr = "{{ pve.cidr | default(primary_if.ip ~ '/' ~ (network_cidr | ansible.utils.ipaddr('prefix'))) }}"
+gateway = "{{ pve.gateway | default(network_gw | ansible.utils.ipaddr('address')) }}"
+dns = "{{ pve.dns | default(network_dns) }}"
+{% endif %}
+
+[disk-setup]
+filesystem = "{{ pve.filesystem | default('ext4') }}"
+disk-list = [{% for disk in pve.disk_list | default([disks[0].disk]) %}"{{ disk }}"{% if not loop.last %}, {% endif %}{% endfor %}]
+{% if pve.filesystem | default('ext4') == 'zfs' and pve.zfs_raid is defined %}
+zfs.raid = "{{ pve.zfs_raid }}"
+{% endif %}
+
+{% if pve.first_boot is defined %}
+[first-boot]
+source = "{{ pve.first_boot.source | default('from-iso') }}"
+{% if pve.first_boot.ordering is defined %}
+ordering = "{{ pve.first_boot.ordering }}"
+{% endif %}
+{% if pve.first_boot.package_repos is defined %}
+package-repos = [{% for repo in pve.first_boot.package_repos %}"{{ repo }}"{% if not loop.last %}, {% endif %}{% endfor %}]
+{% endif %}
+{% endif %}
+
+[post-installation-webhook]
+url = "{{ pve.post_installation_webhook.url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/webhook?path=boot-' ~ inventory_hostname ~ '.ipxe', true) }}"
+{% if pve.post_installation_webhook.cert_fingerprint is defined %}
+cert-fingerprint = "{{ pve.post_installation_webhook.cert_fingerprint }}"
+{% endif %}

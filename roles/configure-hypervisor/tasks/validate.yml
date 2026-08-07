@@ -1,0 +1,22 @@
+---
+
+- name: validate hypervisor interfaces_dynamic shape
+  ansible.builtin.assert:
+    that:
+      - interfaces_dynamic | default([]) is sequence
+      - interfaces_dynamic | default([]) is not string
+    fail_msg: "interfaces_dynamic must be a list when defined."
+
+- name: validate computed bridge interface name length
+  ansible.builtin.assert:
+    that:
+      - (item.bridge_name | default((item.uplink | default('') | string) ~ '_' ~ (item.network_name | default('') | string), true) | string | length) <= 15
+    fail_msg: >-
+      Bridge name is too long for Linux interface constraints (max 15 chars):
+      {{
+        item.bridge_name
+        | default((item.uplink | default('') | string) ~ '_' ~ (item.network_name | default('') | string), true)
+      }}
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  when:
+    - item.vm_network | default(false) | bool

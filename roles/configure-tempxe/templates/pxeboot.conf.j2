@@ -1,0 +1,10 @@
+{% set allowed_cidrs = (networks | default([]) | map(attribute='cidr') | list) %}
+{% for iso in tempxe_effective_isos | default(isos) %}
+Alias /{{ iso.name }} /var/pxe/{{ iso.name }}
+<Directory /var/pxe/{{ iso.name }}>
+    Options Indexes FollowSymLinks
+    # access permission
+    Require ip 127.0.0.1 {% if allowed_cidrs | length > 0 %}{{ allowed_cidrs | join(' ') }}{% endif %}
+
+</Directory>
+{% endfor %}
