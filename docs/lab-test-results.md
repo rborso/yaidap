@@ -1,0 +1,302 @@
+# YAIDAP lab test results (2026-08-07)
+
+Living notes for the VM-first lab on existing bare metal. **Reload this file after context compression.**
+
+## Policy (operator decisions)
+
+| Rule | Detail |
+|---|---|
+| BM prepare | **Do not** run YAIDAP `prepare` / firewalld rewrite on bare metal (treat current YAIDAP as unstable) |
+| Primary host | Prefer `192.168.1.210` (`virt02`) for ad-hoc libvirt VMs |
+| PXE network | **Only** `172.16.10.0/24` (VLAN 10 / lab). Never provider LAN for DHCP/PXE |
+| Path | Ad-hoc libvirt VMs → nested HV YAIDAP tests → later BM soak |
+| Physical BM PXE | Deferred to operator (manual) |
+| Docs | This file is intended to be committed |
+
+---
+
+## Lab topology (physical)
+
+| Host | Hostname | Provider IP | Lab IP | Role this run |
+|---|---|---|---|---|
+| BM A | `virt02.otthol.local` | `192.168.1.210` | `172.16.10.3` | Primary libvirt host for test VMs |
+| BM B | `virt01.otthol.local` | `192.168.1.225` | `172.16.10.2` | Ansible controller (this machine) |
+
+| L3 | CIDR | L2 | Gateway | Notes |
+|---|---|---|---|---|
+| Provider / mgmt | `192.168.1.0/24` | untagged | `192.168.1.1` | ISP / day-to-day SSH |
+| Lab / internal | `172.16.10.0/24` | **VLAN 10** | `172.16.10.1` | OpenWrt PPPoE PT LAN; **PXE only here** |
+
+### `virt02` (`192.168.1.210`) — leave BM bridges alone
+
+| Interface | Role | MAC | Address |
+|---|---|---|---|
+| `enp0s31f6` | Physical; slave of mgmt bridge | `80:e8:2c:9d:ab:99` | (bridged) |
+| `enp0s31f6.10` | VLAN 10; slave of lab bridge | same | (bridged) |
+| `n0p0_mgmt_nw` | Bridge (provider) | same | `192.168.1.210/24` |
+| `n0p0_homelab_nw` | Bridge (lab) | same | `172.16.10.3/24` |
+
+- Default route on virt02: via `172.16.10.1` (metric 100); mgmt on-link metric 500.
+- Nested virt enabled; 8 CPU / 30 GiB RAM; libvirt + qemu-kvm present.
+- User `linux`: passwordless sudo + SSH key from controller.
+- Storage: pools `boot`, `images`, `local` (`/opt/local`). Cloud image: `/var/lib/libvirt/images/Rocky-9-GenericCloud-Base.qcow2`.
+
+### `virt01` (`192.168.1.225`) controller
+
+Same YAIDAP-style bridges (`n0p0_mgmt_nw` / `n0p0_homelab_nw`). Wi‑Fi `wlp3s0` down.
+
+Controller SSH pubkey (also injected into guests):
+
+```text
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local
+```
+
+---
+
+## Host tweaks required for ad-hoc libvirt (not YAIDAP prepare)
+
+On **virt02**, QEMU bridge helper initially only allowed `virbr0`. Added:
+
+```text
+# /etc/qemu-kvm/bridge.conf and /etc/qemu/bridge.conf
+allow n0p0_mgmt_nw
+allow n0p0_homelab_nw
+allow virbr0
+```
+
+Lab artifacts on virt02: `/opt/local/yaidap-lab/` (disks, cloud-init ISOs). Nested HV disk later moved to `/var/lib/libvirt/images/yaidap-hv01.qcow2` (more reliable than `/opt/local` overlay for that guest).
+
+---
+
+## Ad-hoc VMs on virt02
+
+| VM | Purpose | NICs | IPs observed | Notes |
+|---|---|---|---|---|
+| `yaidap-smoke01` | Ad-hoc cloud-init smoke | mgmt + lab | `192.168.1.218`, `172.16.10.206` | **PASS** SSH as `linux` |
+| `yaidap-hv01` | Nested HV under YAIDAP test | mgmt + 2× lab | `192.168.1.215` (eth0), lab via bond/bridge | **PASS** nested `/dev/kvm` + VMX |
+| `yaidap-pxe01` | Fake BM PXE-first | **lab only** | (PXE until install) | MAC `52:54:00:7b:ca:6f`, boot network,hd |
+
+Nested HV NIC map (after cloud-init):
+
+| Guest NIC | Parent bridge | MAC | Role |
+|---|---|---|---|
+| eth0 | `n0p0_mgmt_nw` | `52:54:00:3c:12:6e` | SSH / mgmt (do not rewire) |
+| eth1 | `n0p0_homelab_nw` | `52:54:00:41:98:94` | Bond member |
+| eth2 | `n0p0_homelab_nw` | `52:54:00:e2:21:a6` | Bond member |
+
+**Lesson:** first `yaidap-hv01` overlay under `/opt/local/yaidap-lab` stayed ~393 KiB and never DHCP’d; recreate under `/var/lib/libvirt/images` worked. STP forward delay (~15s) also delays first DHCP.
+
+---
+
+## Inventory used for YAIDAP nested tests
+
+Path: `inventory/lab/` (committed lab inventory; DHCP guest IPs may drift — pin if needed).
+
+- Hypervisor: `nested-hv01` → `192.168.1.215`
+- Guest: `nested-vm01` → `172.16.10.150` on `n0p1_lab_nw`
+- Fake BM: `pxe-test01` → MAC of `yaidap-pxe01`, `install_os: true`
+- Nested networks use **empty VLAN tags** (parent already split VLANs into bridges)
+- Bond uplink `n0p1` mode `active-backup`, members `n0p1m0`/`n0p1m1` → eth1/eth2
+- `allow_management_nic_rewire: false`
+- `tempxe_dhcp_mode: proxy`, `tempxe_server_ip: 172.16.10.2` (controller lab IP)
+- Required extra var: `cloudinit_password` (template has no role default)
+
+Commands:
+
+```bash
+ansible-galaxy collection install -r requirements.yml
+ansible-playbook -i inventory/lab playbooks/validate-all.yml --tags validate
+ansible-playbook -i inventory/lab playbooks/configure-hypervisors.yml --tags prepare --limit nested-hv01
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags create --limit nested-vm01
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags destroy --limit nested-vm01
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags configure_tempxe --limit pxe-test01
+```
+
+---
+
+## Test matrix status
+
+| # | Case | Status | Result / notes |
+|---|---|---|---|
+| 0 | Discovery BM bridges / libvirt | **PASS** | Topology above |
+| 1 | Ad-hoc `yaidap-smoke01` + SSH | **PASS** | Retest 2026-08-07 afternoon |
+| 2 | Ad-hoc nested `yaidap-hv01` + SSH + nested KVM | **PASS** | Still up; prepare retest OK |
+| 3 | Ad-hoc `yaidap-pxe01` PXE-first lab NIC | **PASS** | Used for tempxe retest |
+| 4 | `validate-all --tags validate` | **PASS** | Retest |
+| 5 | Nested HV YAIDAP `prepare` | **PASS** | Retest: `failed=0`; bridge `n0p1`→`n0p1_lab_nw` healthy |
+| 6 | Nested NIC bonding + failover | **PASS** | eth1 down → eth2 active; lab GW OK |
+| 7 | YAIDAP guest `create` / `destroy` | **PASS** | create→SSH→destroy→recreate |
+| 8 | tempxe + fake-BM PXE on lab | **PASS** | SELinux Enforcing, `container_t`; kickstart + discovery |
+| 9 | BM `prepare` | **SKIPPED** | Policy |
+| 10 | Physical BM PXE | **DEFERRED** | Operator |
+
+### Full retest log (2026-08-07 ~15:00–15:30 CEST)
+
+| Step | Result |
+|---|---|
+| validate-all | PASS |
+| smoke SSH `.218` | PASS |
+| prepare `nested-hv01` | PASS (`ok=63 failed=0`) |
+| bond failover | PASS |
+| destroy / create / destroy / recreate `nested-vm01` | PASS (SSH `172.16.10.150`) |
+| tempxe build (system storage) | PASS |
+| tempxe start (Enforcing, `:Z` content dir) | PASS (`container_t`) |
+| tempxe kickstart | PASS (`172.16.10.151`) |
+| tempxe discovery | PASS (`20260807T132617Z__pxe-test01__5254007bca6f.tgz`) |
+
+---
+
+## Bugs / gaps found
+
+### 1. Rocky cloud image URL 404 (blocking `prepare` end)
+
+`roles/configure-hypervisor/defaults/main.yml` pointed at `/pub/rocky/9.3/images/...` → HTTP 404.
+
+**Fix applied:** use `/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2`.
+
+Workaround used in lab: copied parent’s GenericCloud qcow2 to nested `/opt/local/rocky-9.qcow2`.
+
+### 2. Bond uplink not correctly enslaved to bridge by prepare
+
+`nmcli_create_bridge.sh.j2` creates an ethernet `bridge-slave` profile for `ifname=n0p1` while a separate **bond** connection already owns `n0p1`. Result after prepare:
+
+- Bond `n0p1` UP with IP
+- Bridge `n0p1_lab_nw` DOWN / NO-CARRIER
+- `slave-n0p1-to-n0p1_lab_nw` inactive
+
+**Manual fix that worked:** set bond connection `n0p1` itself as `connection.master=n0p1_lab_nw` / `slave-type=bridge`, `ipv4.method=disabled`, put addressing on the bridge only.
+
+**YAIDAP should:** when `uplink_type=bond`, modify the bond NM connection to be the bridge port instead of adding a conflicting ethernet slave profile.
+
+### 3. `cloudinit_password` undefined
+
+`configure-provisioning/templates/user-data.j2` requires `cloudinit_password` but role defaults only set `cloudinit_user`. Create failed until set in lab inventory.
+
+### 4. tempxe `include_vars` path broken inside role
+
+`include_vars: ./roles/configure-tempxe/defaults/isos.yaml` fails (searched under role path).
+
+**Fix applied:** `{{ role_path }}/defaults/isos.yaml` (two places).
+
+### 5. tempxe does not auto-start container
+
+Role **builds** `tempxe:rocky9` and **prints** `podman run ...`; operator must start it. Use **proxy** mode when OpenWrt already serves DHCP on lab.
+
+### 6. firewalld zone pollution (observed)
+
+After prepare, `firewall-cmd --get-active-zones` showed `lab` containing `eth0 eth1 eth2 n0p1 n0p1_lab_nw` — broader than intended. Worth tightening later.
+
+### 7. tempxe writes under `playbooks/roles/...` (wrong tree)
+
+Tasks use `./roles/configure-tempxe/container/...`. With playbooks under `playbooks/`, Ansible CWD resolves that to **`playbooks/roles/configure-tempxe/container/`** (duplicate tree), not `roles/configure-tempxe/container/`. Added `playbooks/roles/` to `.gitignore`.
+
+### 8. Podman / SELinux for tempxe
+
+**Build failure under `$HOME` storage:** custom `--root ~/.podman-tempxe-root` labels layers `user_home_t` → `cannot apply additional memory protection` on libc. **Fix:** use Podman **system** storage (empty `tempxe_podman_root` / default `/var/lib/containers`). No `label=disable`.
+
+**ISO bind mount:** loop-mounted ISO is `iso9660_t` (read-only); `:Z` cannot relabel it and httpd in `container_t` gets **403**. **Fix:** copy ISO tree to a writable dir (lab: `/var/lib/yaidap-tempxe/rocky-9`), `semanage fcontext -t container_file_t`, `restorecon`, mount with `:ro,Z`. Container runs as `container_t` with SELinux **Enforcing**.
+
+### 9. Controller (virt01) Calico / multi-homed ProxyDHCP
+
+Earlier: tempxe `--net=host` on virt01 appeared to ignore lab DHCP Discovers. Root cause was **not Calico DROP rules** (host endpoint chains empty for DHCP) but **dnsmasq listening on all interfaces without a usable ProxyDHCP `pxe-service`**.
+
+**Fix (in role):** `tempxe_bind_interface` → `interface=` + `bind-interfaces` in `dnsmasq.conf.j2`, plus `pxe-service` for BIOS/UEFI. Lab sets `tempxe_bind_interface: n0p0_homelab_nw`.
+
+**Retest:** tempxe container on virt01 binds DHCP as `0.0.0.0%n0p0_homelab_nw:67`; fake-BM PXE install + discovery both succeeded against `172.16.10.2`.
+
+### 10. tempxe dnsmasq proxy template (fixed)
+
+Stock generated `dnsmasq.conf` previously lacked interface bind + `pxe-service`. Now emits both when `tempxe_bind_interface` is set. Also generates MAC-based `pxelinux.cfg/01-…` and `default` for BIOS clients.
+
+### 11. Rocky PXE stage2 needs large ramdisk / guest RAM
+
+With ~3 GiB guest RAM, Anaconda/dracut failed fetching `install.img` (~1.2 G): serial `No space left on device`. Discovery/install append already uses `ramdisk_size=16777216`; fake-BM guests still need enough RAM (lab used **8 GiB**). Install path in `default.j2` does not always pass `ramdisk_size` (discovery does).
+
+### 12. Large initrd over TFTP often fails
+
+Prefer iPXE chain to HTTP for kernel/initrd (lab: `boot.ipxe`).
+
+---
+
+## TempXE / fake-BM result (lab VLAN only)
+
+| Step | Result |
+|---|---|
+| ISO download + mount | PASS (`rocky-9.iso` ~2.6G) |
+| `podman build tempxe:rocky9` | **PASS** on system storage, SELinux Enforcing (no `label=disable`) |
+| ProxyDHCP on virt01 (Calico) | **PASS** after bind-iface + `pxe-service` (`0.0.0.0%n0p0_homelab_nw:67`) |
+| TFTP + HTTP (tempxe httpd) | **PASS** — content from `/var/lib/yaidap-tempxe/rocky-9:ro,Z` |
+| Anaconda start | **PASS** — serial installer via tempxe pxelinux |
+| Full kickstart (tempxe) | **PASS** — Rocky 9.8; SSH `linux@172.16.10.151`; SELinux Enforcing |
+| Discovery PXE (tempxe) | **PASS** — `20260807T132617Z__pxe-test01__5254007bca6f.tgz` in container |
+| Provider LAN DHCP | No PXE client traffic on `n0p0_mgmt_nw` for this MAC |
+
+Fake BM: domain `yaidap-pxe01`, MAC `52:54:00:7b:ca:6f`, bridge `n0p0_homelab_nw` only. Lab host uses `legacy: true` (SeaBIOS/pxelinux).
+
+### Kickstart / discovery notes
+
+- Guest needs **≥8 GiB** + `ramdisk_size=16777216` for Rocky `install.img`.
+- After ks `reboot`, network-first boot loops; stock ks posts webhook to disable pxelinux cfg (API). Lab also stopped container dnsmasq / switched boot to `hd`.
+- Discovery = same Anaconda + `discovery.ks.j2` `%pre` POST to `:18080/discovery`.
+- Artifact path fixed to `{{ role_path }}/container` (was CWD-relative `./roles/...`, which created empty `playbooks/roles/configure-tempxe` shadow role).
+
+Runtime used for SELinux-enforcing tempxe proof (virt01):
+
+```text
+# one-time: copy ISO tree off the loop mount and label for containers
+sudo rsync -a roles/configure-tempxe/container/rocky-9/ /var/lib/yaidap-tempxe/rocky-9/
+sudo semanage fcontext -a -t container_file_t '/var/lib/yaidap-tempxe(/.*)?'
+sudo restorecon -Rv /var/lib/yaidap-tempxe
+
+sudo podman run -d --replace --name pxe-server --net=host \
+  --cap-add=NET_ADMIN --cap-add=NET_RAW \
+  -v /var/lib/yaidap-tempxe/rocky-9:/var/pxe/rocky-9:ro,Z \
+  tempxe:rocky9
+# ProcessLabel=...:container_t:...  (Enforcing)
+```
+
+
+---
+
+## Nested HV desired steady state (after manual bond→bridge fix)
+
+```text
+eth0          192.168.1.215/24   # SSH / mgmt DHCP
+eth1, eth2    slaves of bond n0p1 (active-backup)
+n0p1          master of bridge n0p1_lab_nw (no IPv4)
+n0p1_lab_nw   172.16.10.105/24   # lab / VM bridge
+libvirtd      active
+```
+
+Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping `172.16.10.1` OK.
+
+---
+
+## Session log (abbreviated)
+
+1. Discovery of virt01/virt02 bridges; confirmed SSH + nested virt on virt02.
+2. Allowed QEMU bridges; created smoke / hv / pxe ad-hoc VMs.
+3. Installed collections; `validate-all` PASS.
+4. Built `inventory/lab`; ran prepare on `nested-hv01` → fail on image 404; bond created; bridge not carrying.
+5. Fixed bond→bridge manually; failover PASS.
+6. Fixed image URL default; copied image; create/destroy `nested-vm01` PASS.
+7. Tempxe build + ProxyDHCP workarounds; fake BM reached Anaconda over lab VLAN.
+8. Retest with lab stand-ins: iPXE+HTTP, 8 GiB RAM → full kickstart + discovery PASS.
+9. Fixed tempxe ProxyDHCP bind/`pxe-service`, artifact paths; SELinux via system storage + labeled content dir; **full matrix retest PASS** (prepare, bond, create/destroy, tempxe install+discovery).
+
+---
+
+## Next actions
+
+1. Optionally teach `configure-tempxe` to stage ISO content under a `container_file_t` path (instead of documenting the rsync by hand).
+2. Optionally auto-start tempxe container from the role (today it only prints `podman run`).
+3. Later: BM prepare soak on iron (out of scope until operator green-lights).
+
+---
+
+## Related
+
+- [testing-strategy.md](testing-strategy.md)
+- [inventory-model.md](inventory-model.md)
+- [getting-started.md](getting-started.md)
+- Lab inventory: `inventory/lab/`

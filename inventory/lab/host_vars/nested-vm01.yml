@@ -1,0 +1,32 @@
+---
+os: rocky-9
+legacy: false
+configure_firewalld: false
+vm_location: nested-hv01
+provisioning_provider: libvirt
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    interface: eth0
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

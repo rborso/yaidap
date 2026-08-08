@@ -7,7 +7,7 @@
   run_once: true
 
 - name: Bare include (free-form)
-  ansible.builtin.include_vars: ./roles/configure-tempxe/defaults/isos.yaml 
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
   run_once: true
 
 - name: normalize host interfaces from uplinks when provided
@@ -127,18 +127,18 @@
     state: directory
     mode: '0755'
   loop:
-    - ./roles/configure-tempxe/container
-    - ./roles/configure-tempxe/container/tftpboot
-    - ./roles/configure-tempxe/container/tftpboot/pxelinux.cfg
-    - ./roles/configure-tempxe/container/openwrt
-    - ./roles/configure-tempxe/container/openwrt-build
-    - ./roles/configure-tempxe/container/proxmox
-    - ./roles/configure-tempxe/container/proxmox-build
-    - ./roles/configure-tempxe/container/ks
-    - ./roles/configure-tempxe/container/openwrt-ks
-    - ./roles/configure-tempxe/container/discovery-ks
-    - ./roles/configure-tempxe/container/hosts
-    - ./roles/configure-tempxe/container/answers
+    - "{{ role_path }}/container"
+    - "{{ role_path }}/container/tftpboot"
+    - "{{ role_path }}/container/tftpboot/pxelinux.cfg"
+    - "{{ role_path }}/container/openwrt"
+    - "{{ role_path }}/container/openwrt-build"
+    - "{{ role_path }}/container/proxmox"
+    - "{{ role_path }}/container/proxmox-build"
+    - "{{ role_path }}/container/ks"
+    - "{{ role_path }}/container/openwrt-ks"
+    - "{{ role_path }}/container/discovery-ks"
+    - "{{ role_path }}/container/hosts"
+    - "{{ role_path }}/container/answers"
   connection: local
   delegate_facts: true
   run_once: true
@@ -161,7 +161,7 @@
 - name: generate pxeboot.conf isos
   ansible.builtin.template:
     src: pxeboot.conf.j2
-    dest: ./roles/configure-tempxe/container/pxeboot.conf
+    dest: "{{ role_path }}/container/pxeboot.conf"
   connection: local
   delegate_facts: True
   run_once: true
@@ -169,7 +169,7 @@
 - name: copy python script
   ansible.builtin.copy:
     src: pxeboot_modifier.py
-    dest: ./roles/configure-tempxe/container/pxeboot_modifier.py
+    dest: "{{ role_path }}/container/pxeboot_modifier.py"
   connection: local
   delegate_facts: True
   run_once: true
@@ -177,7 +177,7 @@
 - name: copy start.sh for container
   ansible.builtin.copy:
     src: start.sh
-    dest: ./roles/configure-tempxe/container/start.sh
+    dest: "{{ role_path }}/container/start.sh"
   connection: local
   delegate_facts: True
   run_once: true
@@ -185,7 +185,7 @@
 - name: generate Containerfile
   ansible.builtin.template:
     src: Containerfile.j2
-    dest: ./roles/configure-tempxe/container/Containerfile
+    dest: "{{ role_path }}/container/Containerfile"
   connection: local
   delegate_facts: True
   run_once: true
@@ -196,7 +196,7 @@
 - name: generate dhcpd.conf
   ansible.builtin.template:
     src: dhcpd.conf.j2
-    dest: "./roles/configure-tempxe/container/dhcpd.conf"
+    dest: "{{ role_path }}/container/dhcpd.conf"
   connection: local
   delegate_facts: True
   run_once: true
@@ -204,7 +204,7 @@
 - name: generate dnsmasq proxy-dhcp config
   ansible.builtin.template:
     src: dnsmasq.conf.j2
-    dest: "./roles/configure-tempxe/container/dnsmasq.conf"
+    dest: "{{ role_path }}/container/dnsmasq.conf"
   connection: local
   delegate_facts: true
   run_once: true
@@ -214,27 +214,41 @@
 - name: generate tftp config file for hosts
   ansible.builtin.template:
     src: default.j2
-    dest: "./roles/configure-tempxe/container/tftpboot/pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}"
   connection: local
   delegate_facts: True
   when:
     - legacy
     - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
 
-- name: generate fallback tftp default config for openwrt ztp
+- name: generate MAC-based tftp config for BIOS/iPXE clients
   ansible.builtin.template:
     src: default.j2
-    dest: "./roles/configure-tempxe/container/tftpboot/pxelinux.cfg/default"
+    dest: >-
+      {{ role_path }}/container/tftpboot/pxelinux.cfg/01-{{
+        (interfaces[0].mac_address | default('') | lower | regex_replace(':', '-'))
+      }}
   connection: local
   delegate_facts: true
   when:
     - legacy
-    - tempxe_is_openwrt_ztp
+    - (interfaces[0].mac_address | default('') | length) > 0
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
+
+- name: generate fallback tftp default config
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/default"
+  connection: local
+  delegate_facts: true
+  when:
+    - legacy
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
 
 - name: generate uefi config file for hosts
   ansible.builtin.template:
     src: default.j2
-    dest: "./roles/configure-tempxe/container/tftpboot/grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+    dest: "{{ role_path }}/container/tftpboot/grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}"
   when:
     - not legacy
     - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
@@ -244,7 +258,7 @@
 - name: generate ks config
   ansible.builtin.template:
     src: ks.cfg.j2
-    dest: "./roles/configure-tempxe/container/ks/{{ inventory_hostname }}.cfg"
+    dest: "{{ role_path }}/container/ks/{{ inventory_hostname }}.cfg"
     mode: '0644'
   connection: local
   delegate_facts: True
@@ -320,8 +334,8 @@
     state: directory
     mode: '0755'
   loop:
-    - "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}"
-    - "./roles/configure-tempxe/container/openwrt-build/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}"
   connection: local
   delegate_facts: true
   when: tempxe_is_openwrt_ztp
@@ -331,8 +345,8 @@
     path: "{{ item }}"
     state: absent
   loop:
-    - "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/rootfs.cpio.gz"
-    - "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/ztp-overlay.cpio.gz"
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.cpio.gz"
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/ztp-overlay.cpio.gz"
   connection: local
   delegate_facts: true
   when: tempxe_is_openwrt_ztp
@@ -348,7 +362,7 @@
 - name: generate openwrt native init script
   ansible.builtin.template:
     src: openwrt-ztp-init.sh.j2
-    dest: "./roles/configure-tempxe/container/openwrt-build/{{ inventory_hostname }}/init"
+    dest: "{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}/init"
     mode: '0755'
   register: openwrt_init_script
   connection: local
@@ -357,7 +371,7 @@
 
 - name: check for generated openwrt native initramfs image
   ansible.builtin.stat:
-    path: "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/initramfs.cpio.gz"
+    path: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/initramfs.cpio.gz"
   register: openwrt_initramfs_image
   connection: local
   delegate_facts: true
@@ -366,7 +380,7 @@
 - name: download openwrt native rootfs tarball
   ansible.builtin.get_url:
     url: "{{ tempxe_openwrt_rootfs_tar_url }}"
-    dest: "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz"
     mode: '0644'
     force: false
   register: openwrt_rootfs_tar
@@ -377,7 +391,7 @@
 - name: download openwrt install image for local http serving
   ansible.builtin.get_url:
     url: "{{ tempxe_openwrt_ztp.image_url }}"
-    dest: "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz"
     mode: '0644'
     force: false
   register: openwrt_install_image
@@ -389,13 +403,13 @@
   ansible.builtin.shell:
     cmd: >
       set -eu;
-      WORKDIR="./roles/configure-tempxe/container/openwrt-build/{{ inventory_hostname }}";
+      WORKDIR="{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}";
       ROOTFS_DIR="${WORKDIR}/rootfs";
       rm -rf "${ROOTFS_DIR}";
       mkdir -p "${ROOTFS_DIR}";
-      bsdtar -xzf ./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz -C "${ROOTFS_DIR}";
+      bsdtar -xzf {{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz -C "${ROOTFS_DIR}";
       install -m 0755 "${WORKDIR}/init" "${ROOTFS_DIR}/init";
-      install -m 0644 ./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz "${ROOTFS_DIR}/openwrt.img.gz";
+      install -m 0644 {{ role_path }}/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz "${ROOTFS_DIR}/openwrt.img.gz";
       cd "${ROOTFS_DIR}";
       bsdtar --format=newc -cf - .
       | gzip -9 > ../../../openwrt/{{ inventory_hostname }}/initramfs.cpio.gz
@@ -408,7 +422,7 @@
 - name: download openwrt native netboot kernel
   ansible.builtin.get_url:
     url: "{{ tempxe_openwrt_kernel_url }}"
-    dest: "./roles/configure-tempxe/container/openwrt/{{ inventory_hostname }}/vmlinuz"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/vmlinuz"
     mode: '0644'
     force: false
   connection: local
@@ -428,7 +442,7 @@
 - name: generate discovery profile
   ansible.builtin.template:
     src: discovery.ks.j2
-    dest: "./roles/configure-tempxe/container/discovery-ks/{{ inventory_hostname }}.cfg"
+    dest: "{{ role_path }}/container/discovery-ks/{{ inventory_hostname }}.cfg"
     mode: '0644'
   connection: local
   delegate_facts: true
@@ -447,7 +461,7 @@
 - name: generate proxmox answer config
   ansible.builtin.template:
     src: answer.toml.j2
-    dest: "./roles/configure-tempxe/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    dest: "{{ role_path }}/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
     mode: '0644'
   connection: local
   delegate_facts: true
@@ -456,7 +470,7 @@
 - name: generate proxmox iPXE boot script
   ansible.builtin.template:
     src: proxmox-boot.ipxe.j2
-    dest: "./roles/configure-tempxe/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
+    dest: "{{ role_path }}/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
     mode: '0644'
   connection: local
   delegate_facts: true
@@ -465,13 +479,13 @@
 - name: generate hosts for dhcp
   ansible.builtin.template:
     src: hosts.cfg.j2
-    dest: "./roles/configure-tempxe/container/hosts/{{ inventory_hostname }}.cfg"
+    dest: "{{ role_path }}/container/hosts/{{ inventory_hostname }}.cfg"
   connection: local
   delegate_facts: True
 
 - name: Workaround for dhcpd to recursively add all files
   ansible.builtin.find:
-    paths: ./roles/configure-tempxe/container/hosts/
+    paths: "{{ role_path }}/container/hosts/"
     patterns: '*.cfg'
   register: dhcp_hostconfig
   connection: local
@@ -481,14 +495,14 @@
 - name: generate hosts for dhcp
   ansible.builtin.template:
     src: hosts.conf.j2
-    dest: "./roles/configure-tempxe/container/hosts.conf"
+    dest: "{{ role_path }}/container/hosts.conf"
   connection: local
   delegate_facts: True
   run_once: true
 
 - name: create directories for ISO images in /var/pxe
   ansible.builtin.file:
-    path: "./roles/configure-tempxe/container/{{ item.name }}"
+    path: "{{ role_path }}/container/{{ item.name }}"
     state: directory
     mode: '0755'
   loop: "{{ tempxe_effective_isos }}"
@@ -498,8 +512,8 @@
 
 - name: TODO get_url always downloads, using shell for now
   ansible.builtin.shell:
-    cmd: "wget '{{ item.url }}' -O ./roles/configure-tempxe/container/{{ item.name }}.iso"
-    creates: "./roles/configure-tempxe/container/{{ item.name }}.iso"
+    cmd: "wget '{{ item.url }}' -O {{ role_path }}/container/{{ item.name }}.iso"
+    creates: "{{ role_path }}/container/{{ item.name }}.iso"
   loop: "{{ tempxe_effective_isos }}"
   connection: local
   delegate_facts: True
@@ -507,8 +521,8 @@
 
 - name: unmount ISOs
   ansible.posix.mount:
-    path: "./roles/configure-tempxe/container/{{ item.name }}"
-    src: "./roles/configure-tempxe/container/{{ item.name }}.iso"
+    path: "{{ role_path }}/container/{{ item.name }}"
+    src: "{{ role_path }}/container/{{ item.name }}.iso"
     fstype: iso9660
     opts: loop,ro
     state: unmounted
@@ -521,8 +535,8 @@
 
 - name: Mount ISOs
   ansible.posix.mount:
-    path: "./roles/configure-tempxe/container/{{ item.name }}"
-    src: "./roles/configure-tempxe/container/{{ item.name }}.iso"
+    path: "{{ role_path }}/container/{{ item.name }}"
+    src: "{{ role_path }}/container/{{ item.name }}.iso"
     fstype: iso9660
     opts: loop,ro
     state: ephemeral
@@ -556,8 +570,8 @@
     state: directory
     mode: '0755'
   loop:
-    - "./roles/configure-tempxe/container/proxmox/{{ inventory_hostname }}"
-    - "./roles/configure-tempxe/container/proxmox-build/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/proxmox/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}"
   connection: local
   delegate_facts: true
   when: tempxe_is_proxmox
@@ -565,7 +579,7 @@
 - name: generate proxmox auto-installer mode file
   ansible.builtin.template:
     src: proxmox-auto-installer-mode.toml.j2
-    dest: "./roles/configure-tempxe/container/proxmox-build/{{ inventory_hostname }}/auto-installer-mode.toml"
+    dest: "{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/auto-installer-mode.toml"
     mode: '0644'
   register: tempxe_proxmox_mode_file
   connection: local
@@ -574,7 +588,7 @@
 
 - name: check for generated proxmox embedded initrd image
   ansible.builtin.stat:
-    path: "./roles/configure-tempxe/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
+    path: "{{ role_path }}/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
   register: tempxe_proxmox_embedded_initrd
   connection: local
   delegate_facts: true
@@ -594,11 +608,11 @@
   ansible.builtin.shell:
     cmd: |
       set -euo pipefail
-      WORK="./roles/configure-tempxe/container/proxmox-build/{{ inventory_hostname }}"
+      WORK="{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}"
       ROOT="${WORK}/root"
-      ORIG_INITRD="./roles/configure-tempxe/container/{{ tempxe_proxmox_iso_entry.name }}/{{ tempxe_proxmox_iso_entry.initrd_path }}"
-      ISO_PATH="./roles/configure-tempxe/container/{{ tempxe_proxmox_iso_entry.name }}.iso"
-      OUT="./roles/configure-tempxe/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
+      ORIG_INITRD="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}/{{ tempxe_proxmox_iso_entry.initrd_path }}"
+      ISO_PATH="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}.iso"
+      OUT="{{ role_path }}/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
 
       rm -rf "${ROOT}"
       mkdir -p "${ROOT}"
@@ -611,7 +625,7 @@
       python3 - <<'PY'
       from pathlib import Path
 
-      init_file = Path("./roles/configure-tempxe/container/proxmox-build/{{ inventory_hostname }}/root/init")
+      init_file = Path("{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/root/init")
       content = init_file.read_text(encoding="utf-8")
       old = """    if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then
           debugsh_err_reboot "bind mount cdrom failed"
@@ -655,25 +669,28 @@
     path: "{{ item }}"
     state: directory
     mode: '0755'
-  loop:
-    - "{{ tempxe_podman_root }}"
-    - "{{ tempxe_podman_runroot }}"
+  loop: "{{ [tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list }}"
   become: true
   connection: local
   delegate_facts: true
   run_once: true
+  when: ([tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list | length) > 0
 
 - name: build image
   ansible.builtin.shell:
-    cmd: "podman --root {{ tempxe_podman_root }} --runroot {{ tempxe_podman_runroot }} build -t tempxe:rocky9 ./"
-    chdir: "./roles/configure-tempxe/container/"
+    cmd: >-
+      podman
+      {% if tempxe_podman_root | default('') | length > 0 %}--root {{ tempxe_podman_root }}{% endif %}
+      {% if tempxe_podman_runroot | default('') | length > 0 %}--runroot {{ tempxe_podman_runroot }}{% endif %}
+      build -t tempxe:rocky9 ./
+    chdir: "{{ role_path }}/container/"
   become: true
   connection: local
   delegate_facts: True
   run_once: true
 
 - name: show podman build command
-  ansible.builtin.include_vars: ./roles/configure-tempxe/defaults/isos.yaml
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
   run_once: true
 
 - name: summarize tempxe host modes
@@ -758,7 +775,14 @@
 
 - name: show podman build command debug
   ansible.builtin.debug:
-    msg: "sudo podman --root {{ tempxe_podman_root }} --runroot {{ tempxe_podman_runroot }} run -d --replace --name pxe-server --net=host --cap-add=NET_ADMIN --cap-add=NET_RAW {% for iso in tempxe_effective_isos %} -v ./roles/configure-tempxe/container/{{ iso.name }}:/var/pxe/{{ iso.name }}:ro {% endfor %} tempxe:rocky9"
+    msg: >-
+      sudo podman
+      {% if tempxe_podman_root | default('') | length > 0 %}--root {{ tempxe_podman_root }}{% endif %}
+      {% if tempxe_podman_runroot | default('') | length > 0 %}--runroot {{ tempxe_podman_runroot }}{% endif %}
+      run -d --replace --name pxe-server --net=host
+      --cap-add=NET_ADMIN --cap-add=NET_RAW
+      {% for iso in tempxe_effective_isos %}-v {{ role_path }}/container/{{ iso.name }}:/var/pxe/{{ iso.name }}:ro,Z {% endfor %}
+      tempxe:rocky9
   become: true
   connection: local
   delegate_facts: True

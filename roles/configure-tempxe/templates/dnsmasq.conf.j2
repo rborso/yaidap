@@ -1,6 +1,7 @@
 {% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
 {% set pxe_network_name = tempxe_network_name | default((interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='network_name') | first | default(interfaces[0].network_name)), true) %}
 {% set pxe_network = networks | selectattr('network_name', 'equalto', pxe_network_name) | first %}
+{% set bind_iface = tempxe_bind_interface | default('') %}
 
 # dnsmasq ProxyDHCP mode for PXE injection only.
 # Router/main DHCP server still assigns addresses.
@@ -8,10 +9,21 @@ port=0
 log-dhcp
 dhcp-no-override
 dhcp-authoritative
+{% if bind_iface | length > 0 %}
+# Bind only to the PXE/lab uplink. Required on multi-homed hosts (and
+# Calico/k8s nodes) so ProxyDHCP answers on the correct L2 segment.
+interface={{ bind_iface }}
+bind-interfaces
+{% endif %}
 dhcp-range={{ pxe_network.cidr | ansible.utils.ipaddr('network') }},proxy,{{ pxe_network.cidr | ansible.utils.ipaddr('netmask') }}
 
 # PXE client architecture detection (UEFI x86_64)
 dhcp-match=set:efi-x86_64,option:client-arch,7
+
+# ProxyDHCP must advertise a PXE service; dhcp-boot alone is not enough for
+# many BIOS/iPXE clients (libvirt undionly / SeaBIOS).
+pxe-service=tag:pxehost,x86PC,YAIDAP Netboot,pxelinux.0,{{ pxe_server_ip }}
+pxe-service=tag:pxehost,tag:efi-x86_64,X86-64_EFI,YAIDAP Netboot UEFI,BOOTX64.EFI,{{ pxe_server_ip }}
 
 # Only clients tagged with pxehost receive PXE boot payload
 dhcp-boot=tag:pxehost,tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}

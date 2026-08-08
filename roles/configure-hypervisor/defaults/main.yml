@@ -20,7 +20,7 @@ libvirt_machines_dir: /var/kvm/machines
 libvirt_images_dir: "/var/kvm/images"
 images:
   - name: rocky-9
-    url: https://download.rockylinux.org/pub/rocky/9.3/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2
+    url: https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2
 #  - name: redhat-9
 #    url: url_here
 disks:

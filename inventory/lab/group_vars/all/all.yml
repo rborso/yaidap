@@ -1,0 +1,75 @@
+---
+# Lab inventory defaults for nested-HV testing on virt02.
+# Parent already splits provider vs VLAN10 into separate bridges, so nested
+# network objects use empty VLAN tags (each virtio NIC is already on one L3).
+memory: 2048
+cores: 2
+domain: lab.local
+configure_ntp: false
+configure_firewalld: true
+allow_management_nic_rewire: false
+tempxe_dhcp_mode: proxy
+# Controller lab address (virt01). PXE only on 172.16.10.0/24.
+tempxe_server_ip: "172.16.10.2"
+# Bind ProxyDHCP to lab bridge (required with Calico / multi-homed virt01).
+tempxe_bind_interface: "n0p0_homelab_nw"
+tempxe_discovery:
+  enabled: false
+  reboot_delay_seconds: 2
+tempxe_openwrt_ztp:
+  enabled: false
+  install_disk: ""
+  reboot_delay_seconds: 2
+check_host_details_inventory_group: hypervisors
+raid: false
+legacy: false
+dns: 172.16.10.1
+libvirt_dir: "/opt/local"
+alphabet: abcdefghijklmnopqrstuvwxyz
+ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local"
+# Required by configure-provisioning user-data.j2 (no role default today).
+cloudinit_user: linux
+cloudinit_password: "yaidap-lab-only"
+
+storages:
+  - name: local
+    type: local
+    shared: false
+    path: /opt/local
+
+networks:
+  - network_name: mgmt_nw
+    cidr: 192.168.1.0/24
+    gw: 192.168.1.1
+    dhcp_start: 192.168.1.200
+    dhcp_end: 192.168.1.240
+    dns: 192.168.1.1
+    domain: lab.local
+    tag: ""
+    physical_network: default_l2
+    default_route: true
+  - network_name: lab_nw
+    cidr: 172.16.10.0/24
+    gw: 172.16.10.1
+    dhcp_start: 172.16.10.100
+    dhcp_end: 172.16.10.199
+    dns: 172.16.10.1
+    domain: lab.local
+    # Nested: parent already presents VLAN10 as untagged on n0p0_homelab_nw.
+    tag: ""
+    physical_network: default_l2
+    default_route: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+common_packages:
+  - bash-completion
+  - vim
+  - wget

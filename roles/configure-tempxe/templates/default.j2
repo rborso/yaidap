@@ -55,7 +55,7 @@ label linux
   menu label ^Install {{ os }}
   menu default
   kernel {{ os }}/vmlinuz
-  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
 {% endif %}
 {% endif %}
 #INSTALL_END
@@ -89,7 +89,7 @@ menuentry 'install {{ os }} (auto)' {
 }
 {% else %}
 menuentry 'install {{ os }}' {
-    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg
+    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
     initrdefi {{ os }}/initrd.img
 }
 {% endif %}

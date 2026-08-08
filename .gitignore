@@ -6,6 +6,8 @@ tmp/
 plans/
 inventory/*/generated/
 roles/configure-tempxe/container/
+# Accidental write target when tempxe uses CWD-relative ./roles/... from playbooks/
+playbooks/roles/
 
 # Python
 __pycache__/

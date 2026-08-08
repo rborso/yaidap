@@ -1,0 +1,49 @@
+---
+# Nested hypervisor under test (guest on virt02 / 192.168.1.210).
+# eth0 = mgmt SSH (do not rewire; allow_management_nic_rewire=false).
+# eth1+eth2 = lab bond members (both on parent n0p0_homelab_nw).
+os: rocky-9
+legacy: false
+configure_firewalld: true
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    size: 40
+    use_full_disk: true
+
+uplinks:
+  # Bond member stubs (no networks) — referenced by n0p1.members
+  - name: n0p1m0
+    interface: eth1
+    mac_address: "52:54:00:41:98:94"
+  - name: n0p1m1
+    interface: eth2
+    mac_address: "52:54:00:e2:21:a6"
+  - name: n0p1
+    type: bond
+    mode: active-backup
+    miimon: 100
+    members:
+      - n0p1m0
+      - n0p1m1
+    physical_network: default_l2
+    networks:
+      - zone: lab
+        model: virtio
+        cloudinit: false
+        pxe: true
+        network_name: lab_nw
+        vm_network: true
+        bridge_name: n0p1_lab_nw
+        ip: "172.16.10.105"
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open:
+          - 67
+          - 68
+          - 69
+        services_open: []
