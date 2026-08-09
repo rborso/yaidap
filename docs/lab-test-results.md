@@ -74,7 +74,8 @@ Lab artifacts on virt02: `/opt/local/yaidap-lab/` (disks, cloud-init ISOs). Nest
 |---|---|---|---|---|
 | `yaidap-smoke01` | Ad-hoc cloud-init smoke | mgmt + lab | `192.168.1.218`, `172.16.10.206` | **PASS** SSH as `linux` |
 | `yaidap-hv01` | Nested HV under YAIDAP test | mgmt + 2× lab | `192.168.1.215` (eth0), lab via bond/bridge | **PASS** nested `/dev/kvm` + VMX |
-| `yaidap-pxe01` | Fake BM PXE-first | **lab only** | (PXE until install) | MAC `52:54:00:7b:ca:6f`, boot network,hd |
+| `yaidap-pxe01` | Fake BM Rocky PXE | **lab only** | (PXE until install) | MAC `52:54:00:7b:ca:6f`, boot network,hd |
+| `yaidap-pve01` | Fake BM Proxmox PXE AI | **lab only** | `172.16.10.106` after install | MAC `52:54:00:a1:b2:c3`, PVE 8.4.0, nested `/dev/kvm` |
 
 Nested HV NIC map (after cloud-init):
 
@@ -283,6 +284,55 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 7. Tempxe build + ProxyDHCP workarounds; fake BM reached Anaconda over lab VLAN.
 8. Retest with lab stand-ins: iPXE+HTTP, 8 GiB RAM → full kickstart + discovery PASS.
 9. Fixed tempxe ProxyDHCP bind/`pxe-service`, artifact paths; SELinux via system storage + labeled content dir; **full matrix retest PASS** (prepare, bond, create/destroy, tempxe install+discovery).
+10. **Proxmox PXE AI + `provisioning_provider: proxmox` create/destroy PASS** (2026-08-09) — see below.
+
+---
+
+## Proxmox PXE + provider (2026-08-09)
+
+### What was tested
+
+| Step | Result |
+|---|---|
+| Tempxe build for `os: proxmox-8` / `proxmox_ai` | **PASS** — embedded `initrd.withiso.ai.img` (~1.5 GiB) |
+| ProxyDHCP → host iPXE script (not pxelinux) | **PASS** — `boot-pxe-pve01.ipxe` |
+| Kernel via TFTP + initrd via HTTP | **PASS** |
+| Automated install to fake BM `yaidap-pve01` | **PASS** — PVE 8.4.0, `vmbr0` @ `172.16.10.106` |
+| Post-install webhook strips install from iPXE | **PASS** — local `sanboot` only |
+| `provisioning_provider: proxmox` create `pve-guest01` | **PASS** — VMID 100, `local-lvm`, virtio NIC on `vmbr0` |
+| Destroy same guest | **PASS** |
+
+Inventory model unchanged: same `uplinks` / `disks` / `networks`; provider selected with `provisioning_provider: libvirt|proxmox` + `proxmox_bridge_map` on the HV.
+
+### Lab artifacts
+
+| Item | Detail |
+|---|---|
+| Domain | `yaidap-pve01` on virt02 (`n0p0_homelab_nw`, MAC `52:54:00:a1:b2:c3`) |
+| Inventory | `inventory/lab/host_vars/pxe-pve01.yml`, `pve-guest01.yml` |
+| HV IP after AI | DHCP `172.16.10.106` (OpenWrt); SSH `root` via `ssh_pubkey` |
+| Storage note | Directory `local` does **not** support VM images on this install; use `local-lvm` in guest `disks[].storage` |
+
+### Fixes landed this session
+
+- dnsmasq: `proxmoxai` tag + per-host `pxe-service`/`dhcp-boot` → `boot-<host>.ipxe`; exclude Proxmox from generic pxelinux service
+- `proxmox-boot.ipxe.j2`: TFTP kernel + HTTP embedded initrd (ISO path `/vmlinuz` does not exist on HTTP Alias)
+- ISO download: `curl -k` (Proxmox CDN cert/hostname mismatch under wget)
+- Embedded initrd build: `become: true` (cpio device nodes) + correct `init` patch whitespace; faster `zstd -10`
+- Unmount ISO before recreating mountpoint (RO remount idempotency)
+- Uplink normalize: prefer `networks[].model` over uplink default (`virtio`)
+
+### Operator run notes
+
+```bash
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags configure_tempxe --limit pxe-pve01
+# Proxmox kernel/initrd are baked into the image; no ISO :Z bind needed:
+sudo podman run -d --replace --name pxe-server --net=host \
+  --cap-add=NET_ADMIN --cap-add=NET_RAW tempxe:rocky9
+# Start fake BM (network boot), wait for install + webhook, then:
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags create --limit pve-guest01
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags destroy --limit pve-guest01
+```
 
 ---
 
@@ -291,6 +341,7 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 1. Optionally teach `configure-tempxe` to stage ISO content under a `container_file_t` path (instead of documenting the rsync by hand).
 2. Optionally auto-start tempxe container from the role (today it only prints `podman run`).
 3. Later: BM prepare soak on iron (out of scope until operator green-lights).
+4. Optionally pin `pxe-pve01` to a static lab IP in answer.toml (`network_source: from-answer`) so inventory `ansible_host` stays stable across reinstalls.
 
 ---
 

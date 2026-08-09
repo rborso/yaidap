@@ -8,3 +8,9 @@ guests:
       ansible_host: 172.16.10.151
       # Fake BM on virt02 lab bridge (yaidap-pxe01)
       vm_location: nested-hv01
+    pxe-pve01:
+      # Fake BM Proxmox VE on virt02 (yaidap-pve01); DHCP on lab after PXE AI
+      ansible_host: 172.16.10.106
+    pve-guest01:
+      ansible_host: 172.16.10.153
+      vm_location: pxe-pve01

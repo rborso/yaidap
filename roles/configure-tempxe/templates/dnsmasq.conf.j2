@@ -22,12 +22,14 @@ dhcp-match=set:efi-x86_64,option:client-arch,7
 
 # ProxyDHCP must advertise a PXE service; dhcp-boot alone is not enough for
 # many BIOS/iPXE clients (libvirt undionly / SeaBIOS).
-pxe-service=tag:pxehost,x86PC,YAIDAP Netboot,pxelinux.0,{{ pxe_server_ip }}
-pxe-service=tag:pxehost,tag:efi-x86_64,X86-64_EFI,YAIDAP Netboot UEFI,BOOTX64.EFI,{{ pxe_server_ip }}
+# Proxmox AI hosts use tag:proxmoxai and boot a host-specific iPXE script
+# (embedded ISO initrd is too large for TFTP/pxelinux).
+pxe-service=tag:pxehost,tag:!proxmoxai,x86PC,YAIDAP Netboot,pxelinux.0,{{ pxe_server_ip }}
+pxe-service=tag:pxehost,tag:!proxmoxai,tag:efi-x86_64,X86-64_EFI,YAIDAP Netboot UEFI,BOOTX64.EFI,{{ pxe_server_ip }}
 
 # Only clients tagged with pxehost receive PXE boot payload
-dhcp-boot=tag:pxehost,tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
-dhcp-boot=tag:pxehost,pxelinux.0,{{ pxe_server_ip }}
+dhcp-boot=tag:pxehost,tag:!proxmoxai,tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
+dhcp-boot=tag:pxehost,tag:!proxmoxai,pxelinux.0,{{ pxe_server_ip }}
 
 {% for host in ansible_play_hosts_all | sort %}
 {% set hv = hostvars[host] %}
@@ -45,7 +47,6 @@ dhcp-boot=tag:pxehost,pxelinux.0,{{ pxe_server_ip }}
 {% set mac = primary_iface.mac_address | default('') | lower %}
 {% if mac | length > 0 and ((tempxe_proxy_enable_all_hosts | bool) or (primary_iface.pxe | default(false))) %}
 {% set host_tag = ('host_' ~ host) | regex_replace('[^a-zA-Z0-9_]', '_') %}
-dhcp-host={{ mac }},set:pxehost,set:{{ host_tag }}
 {% set pve = hv.proxmox_ai | default({}) %}
 {% set discovery = hv.tempxe_discovery | default({}) %}
 {% set openwrt_ztp = hv.tempxe_openwrt_ztp | default({}) %}
@@ -53,11 +54,17 @@ dhcp-host={{ mac }},set:pxehost,set:{{ host_tag }}
 {% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((hv.os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
 {% if is_proxmox_ai %}
+dhcp-host={{ mac }},set:pxehost,set:proxmoxai,set:{{ host_tag }}
+# iPXE (libvirt undionly) executes #!ipxe scripts when used as the NBP.
+pxe-service=tag:{{ host_tag }},x86PC,YAIDAP Proxmox,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:efi-x86_64,X86-64_EFI,YAIDAP Proxmox UEFI,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
 dhcp-boot=tag:{{ host_tag }},boot-{{ host }}.ipxe,{{ pxe_server_ip }}
 dhcp-option=tag:{{ host_tag }},250,{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}
 {% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
 dhcp-option=tag:{{ host_tag }},251,{{ pve.cert_fingerprint }}
 {% endif %}
+{% else %}
+dhcp-host={{ mac }},set:pxehost,set:{{ host_tag }}
 {% endif %}
 {% endif %}
 {% endfor %}

@@ -41,7 +41,7 @@
         'uplink_type': (uplink.type | default('physical')),
         'uplink_members': (uplink.members | default([])),
         'zone': (nw.zone | default(uplink.zone | default('external'))),
-        'model': (uplink.model | default('e1000')),
+        'model': (nw.model | default(uplink.model | default('virtio'))),
         'cloudinit': (nw.cloudinit | default(false)),
         'pxe': (nw.pxe | default(false)),
         'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),

@@ -22,7 +22,7 @@
         'uplink_type': (uplink.type | default('physical')),
         'uplink_members': (uplink.members | default([])),
         'zone': (nw.zone | default(uplink.zone | default('external'))),
-        'model': (uplink.model | default('e1000')),
+        'model': (nw.model | default(uplink.model | default('virtio'))),
         'cloudinit': (nw.cloudinit | default(false)),
         'pxe': (nw.pxe | default(false)),
         'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),
@@ -500,26 +500,7 @@
   delegate_facts: True
   run_once: true
 
-- name: create directories for ISO images in /var/pxe
-  ansible.builtin.file:
-    path: "{{ role_path }}/container/{{ item.name }}"
-    state: directory
-    mode: '0755'
-  loop: "{{ tempxe_effective_isos }}"
-  connection: local
-  delegate_facts: True
-  run_once: true
-
-- name: TODO get_url always downloads, using shell for now
-  ansible.builtin.shell:
-    cmd: "wget '{{ item.url }}' -O {{ role_path }}/container/{{ item.name }}.iso"
-    creates: "{{ role_path }}/container/{{ item.name }}.iso"
-  loop: "{{ tempxe_effective_isos }}"
-  connection: local
-  delegate_facts: True
-  run_once: true
-
-- name: unmount ISOs
+- name: unmount ISOs before ensuring mountpoints
   ansible.posix.mount:
     path: "{{ role_path }}/container/{{ item.name }}"
     src: "{{ role_path }}/container/{{ item.name }}.iso"
@@ -532,6 +513,30 @@
   delegate_facts: True
   run_once: true
   become: true
+
+- name: create directories for ISO images in /var/pxe
+  ansible.builtin.file:
+    path: "{{ role_path }}/container/{{ item.name }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: TODO get_url always downloads, using shell for now
+  ansible.builtin.shell:
+    # Some ISO mirrors (notably download.proxmox.com) present cert/hostname
+    # mismatches under wget's default OpenSSL checks; curl -k is reliable here.
+    cmd: >-
+      curl -fL --retry 3 --retry-delay 2 -k
+      -o {{ role_path }}/container/{{ item.name }}.iso
+      '{{ item.url }}'
+    creates: "{{ role_path }}/container/{{ item.name }}.iso"
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
 
 - name: Mount ISOs
   ansible.posix.mount:
@@ -621,31 +626,34 @@
         cd "${ROOT}"
         zstd -dc "${ORIG_INITRD}" | cpio -id --quiet
       )
+      test -f "${ROOT}/init"
 
       python3 - <<'PY'
       from pathlib import Path
 
       init_file = Path("{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/root/init")
       content = init_file.read_text(encoding="utf-8")
-      old = """    if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then
-          debugsh_err_reboot "bind mount cdrom failed"
-      fi
-      """
-      new = """    if [ -f /auto-installer-mode.toml ]; then
-          mkdir -p /mnt/.workdir/cdrom-work /mnt/.workdir/cdrom-upper /mnt/.workdir/cdrom-overlay
-          if ! mount -t overlay -o lowerdir=/mnt,upperdir=/mnt/.workdir/cdrom-upper,workdir=/mnt/.workdir/cdrom-work none /mnt/.workdir/cdrom-overlay; then
-              debugsh_err_reboot "mount cdrom overlay failed"
-          fi
-          cp /auto-installer-mode.toml /mnt/.workdir/cdrom-overlay/auto-installer-mode.toml || debugsh_err_reboot "copy auto-installer mode file failed"
-          if ! mount --bind /mnt/.workdir/cdrom-overlay /mnt/.installer-mp/cdrom; then
-              debugsh_err_reboot "bind mount cdrom failed"
-          fi
-      else
-          if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then
-              debugsh_err_reboot "bind mount cdrom failed"
-          fi
-      fi
-      """
+      old = (
+          "    if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then\n"
+          "        debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "    fi\n"
+      )
+      new = (
+          "    if [ -f /auto-installer-mode.toml ]; then\n"
+          "        mkdir -p /mnt/.workdir/cdrom-work /mnt/.workdir/cdrom-upper /mnt/.workdir/cdrom-overlay\n"
+          "        if ! mount -t overlay -o lowerdir=/mnt,upperdir=/mnt/.workdir/cdrom-upper,workdir=/mnt/.workdir/cdrom-work none /mnt/.workdir/cdrom-overlay; then\n"
+          "            debugsh_err_reboot \"mount cdrom overlay failed\"\n"
+          "        fi\n"
+          "        cp /auto-installer-mode.toml /mnt/.workdir/cdrom-overlay/auto-installer-mode.toml || debugsh_err_reboot \"copy auto-installer mode file failed\"\n"
+          "        if ! mount --bind /mnt/.workdir/cdrom-overlay /mnt/.installer-mp/cdrom; then\n"
+          "            debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "        fi\n"
+          "    else\n"
+          "        if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then\n"
+          "            debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "        fi\n"
+          "    fi\n"
+      )
       if old not in content:
           raise SystemExit("could not patch proxmox init script for auto-installer mode overlay")
       init_file.write_text(content.replace(old, new, 1), encoding="utf-8")
@@ -656,8 +664,9 @@
 
       (
         cd "${ROOT}"
-        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -19 -T0 -o "${OUT}"
+        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T0 -o "${OUT}"
       )
+  become: true
   connection: local
   delegate_facts: true
   when:

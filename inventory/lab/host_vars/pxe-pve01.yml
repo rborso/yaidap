@@ -1,0 +1,58 @@
+---
+# Fake bare-metal Proxmox VE PXE target: libvirt domain yaidap-pve01 on virt02,
+# NIC only on n0p0_homelab_nw (lab / 172.16.10.0/24), boot network-first.
+# After install this host is also used as a Proxmox hypervisor for guest create.
+# ansible_host is the lab DHCP address observed after AI (OpenWrt); pin via
+# proxmox_ai.network_source=from-answer if a stable inventory IP is required.
+os: proxmox-8
+legacy: true
+install_os: true
+configure_firewalld: false
+ansible_user: root
+ansible_python_interpreter: /usr/bin/python3
+
+memory: 8192
+cores: 4
+
+proxmox_ai:
+  enabled: true
+  network_source: from-dhcp
+  root_password: "yaidap-lab-only"
+  disk_list:
+    - vda
+  fqdn: "pxe-pve01.lab.local"
+
+# After install: map YAIDAP network_name -> Proxmox bridge (default vmbr0).
+proxmox_bridge_map:
+  lab_nw: vmbr0
+  mgmt_nw: vmbr0
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 40
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    mac_address: "52:54:00:a1:b2:c3"
+    interface: eth0
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: false
+        pxe: true
+        vm_network: true
+        bridge_name: vmbr0
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+          - 8006
+          - 5900-5999
+        udp_open: []
+        services_open: []

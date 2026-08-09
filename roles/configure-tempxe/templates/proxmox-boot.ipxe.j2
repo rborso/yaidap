@@ -1,7 +1,10 @@
 #!ipxe
 #INSTALL_START
+# Kernel lives in TFTP (Containerfile renames ISO kernel_path -> vmlinuz).
+# Embedded initrd (ISO + auto-installer overlay) is too large for TFTP; use HTTP.
 set base http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
-kernel ${base}/{{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+set tftpserver tftp://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
+kernel ${tftpserver}/{{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
 initrd ${base}/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img
 boot
 #INSTALL_END

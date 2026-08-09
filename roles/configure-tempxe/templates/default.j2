@@ -45,8 +45,11 @@ label openwrt-ztp
   kernel openwrt/{{ inventory_hostname }}/vmlinuz
   append initrd=openwrt/{{ inventory_hostname }}/initramfs.cpio.gz ip=dhcp console=tty0 console=ttyS0,115200n8
 {% elif is_proxmox_ai %}
+# Proxmox AI requires the host-specific iPXE script (HTTP embedded initrd).
+# Prefer dnsmasq dhcp-boot/pxe-service -> boot-{{ inventory_hostname }}.ipxe.
+# This pxelinux entry cannot load the multi-GB embedded initrd over TFTP.
 label proxmox-auto
-  menu label ^Install {{ os }} (auto)
+  menu label ^Install {{ os }} (auto) — use iPXE boot-{{ inventory_hostname }}.ipxe
   menu default
   kernel {{ os }}/vmlinuz
   append initrd={{ os }}/initrd.img ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
