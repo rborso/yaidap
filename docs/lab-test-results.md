@@ -357,6 +357,43 @@ ansible-playbook -i inventory/lab playbooks/discover-hosts.yml \
 
 ---
 
+## Multi-disk / multi-NIC / bond — nested-hv01 (2026-08-10)
+
+Regression guest `nested-md-vm01` (`172.16.10.152` / secondary NIC `172.16.10.154`) on `nested-hv01`.
+
+| Step | Result |
+|---|---|
+| Host bond `n0p1` (eth1+eth2 active-backup) already prepared | **PASS** — both slaves up |
+| Bond failover (bring down active slave eth2 → eth1) | **PASS** — guests `.150`/`.152` stayed reachable |
+| Idempotent `prepare` on `nested-hv01` | **PASS** (`failed=0`) |
+| `create` multi-disk (`vda` 15G boot + `vdb` 8G data) | **PASS** |
+| `create` multi-NIC (2× virtio → `n0p1_lab_nw`, cloud-init static) | **PASS** — eth0=.152, eth1=.154 |
+| Format/mount data disk XFS in guest | **PASS** |
+| `destroy` + `create` recreate | **PASS** — both disks + both NICs restored |
+
+```bash
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml \
+  --tags create --limit nested-md-vm01
+# SSH: linux@172.16.10.152
+```
+
+Caveat: cloud-init emits a default gateway on **each** cloud-init NIC (dual defaults, metrics 100/101). Fine for same-L3 dual-homing tests; prefer one cloud-init NIC for production guests.
+
+---
+
+## Bare-metal Rocky libvirt GPU PT — lab-gpu01 (2026-08-10)
+
+Host reinstalled Rocky 9.8 via TempXE; libvirt prepare + VFIO; guest `gpu-pt-vm01` @ `192.168.1.180`.
+
+| Step | Result |
+|---|---|
+| TempXE Rocky BM install (legacy PXE) | **PASS** (after KS/cmdline fixes) |
+| `prepare` + `prepare_gpu_passthrough` (single-NIC bridge) | **PASS** — GPU on `vfio-pci` |
+| Libvirt create + `nvidia-smi` (driver 580.159.04, GTX 1650) | **PASS** |
+| Dual-NIC bond mid-prepare on BM | **FAIL** — SSH dropped before bridge IP; deferred to single-NIC |
+
+---
+
 ## Bare-metal GPU passthrough — lab-gpu01 (2026-08-09)
 
 Host: Rocky 9.8 ASRock H310CM-HDV / i5-8400 / GTX 1650 (`10de:1f82` + audio `10de:10fa`). SSH on `192.168.1.50` (`enp2s0`); do **not** bridge the management NIC.
@@ -397,7 +434,7 @@ ansible lab-gpu01 -i inventory/lab -b -m shell \
 2. Optionally auto-start tempxe container from the role (today it only prints `podman run`).
 3. Later: BM prepare soak on iron (out of scope until operator green-lights).
 4. Optionally pin `pxe-pve01` to a static lab IP in answer.toml (`network_source: from-answer`) so inventory `ansible_host` stays stable across reinstalls.
-5. Optionally destroy `gpu-pt-vm01` when finished; guest has no reachable IP off the isolated bridge.
+5. Optionally destroy finished regression guests (`nested-md-vm01`, older GPU PT guests) when no longer needed.
 
 ---
 

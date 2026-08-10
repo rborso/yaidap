@@ -4,6 +4,10 @@ guests:
     nested-vm01:
       ansible_host: 172.16.10.150
       vm_location: nested-hv01
+    nested-md-vm01:
+      # Multi-disk + multi-NIC create/destroy coverage on nested-hv01
+      ansible_host: 172.16.10.152
+      vm_location: nested-hv01
     pxe-test01:
       ansible_host: 172.16.10.151
       # Fake BM on virt02 lab bridge (yaidap-pxe01)
