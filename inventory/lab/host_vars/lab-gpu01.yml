@@ -1,19 +1,22 @@
 ---
-# Bare-metal GPU host (discovered as lab-gpu01).
-# Do not rewire enp2s0 into a YAIDAP bridge — SSH lives on this box's mgmt path.
-os: rocky-9
-legacy: false
+# Bare-metal Proxmox VE host (GPU passthrough lab).
+# Bond: enp2s0 + USB NIC → bond0 → vmbr0 @ ansible_host.
+os: proxmox-8
+legacy: true
+install_os: false
 configure_firewalld: false
 configure_ntp: false
+ansible_user: root
+ansible_python_interpreter: /usr/bin/python3
 allow_management_nic_rewire: false
 validate_hypervisor_vm_network_uplinks: false
 
-ansible_user: linux
-ansible_python_interpreter: /usr/bin/python3
+# Do not re-arm Proxmox AI after the successful install.
+proxmox_ai:
+  enabled: false
 
-# Physical NIC is UP at .229; .50 is also configured on umkim_br (DOWN).
-# Prefer the physical address for ansible after GPU/driver changes.
-# Override with -e ansible_host=192.168.1.50 if needed.
+proxmox_bridge_map:
+  mgmt_nw: vmbr0
 
 disks:
   - name: bootdisk
@@ -24,37 +27,34 @@ disks:
     use_full_disk: true
 
 uplinks:
-  # Management / SSH path — leave alone (no vm_network).
+  - name: n0p0m0
+    interface: enp2s0
+    mac_address: "70:85:c2:d4:5a:95"
+  - name: n0p0m1
+    interface: enp0s20f0u2
+    mac_address: "00:0e:c6:b5:aa:c9"
   - name: n0p0
+    type: bond
+    mode: active-backup
+    miimon: 100
+    members:
+      - n0p0m0
+      - n0p0m1
     physical_network: default_l2
     mac_address: "70:85:c2:d4:5a:95"
-    interface: enp2s0
     networks:
       - zone: external
-        network_name: mgmt_nw
         model: virtio
         cloudinit: false
         pxe: false
-        vm_network: false
+        network_name: mgmt_nw
+        vm_network: true
+        bridge_name: vmbr0
         ip: "{{ ansible_host }}"
         tcp_open:
           - 22
-        udp_open: []
-        services_open: []
-  # Isolated VM bridge via dummy NIC (created before prepare). Safe for GPU PT tests.
-  - name: n0p1
-    physical_network: default_l2
-    interface: yaidap-dummy0
-    networks:
-      - zone: lab
-        network_name: lab_nw
-        model: virtio
-        cloudinit: false
-        pxe: false
-        vm_network: true
-        bridge_name: yaidapbr0
-        ip: "172.16.10.50"
-        tcp_open: []
+          - 8006
+          - 5900-5999
         udp_open: []
         services_open: []
 

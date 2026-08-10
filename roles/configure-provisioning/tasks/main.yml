@@ -12,7 +12,7 @@
       {%- for uplink in (uplinks | default([])) -%}
       {%- for nw in (uplink.networks | default([])) -%}
       {%- set _ = normalized.append({
-        'physical_network': (uplink.physical_network | default('')),
+        'physical_network': (nw.physical_network | default(uplink.physical_network | default(''))),
         'uplink_type': (uplink.type | default('physical')),
         'uplink_members': (uplink.members | default([])),
         'zone': (nw.zone | default(uplink.zone | default('external'))),
@@ -31,6 +31,8 @@
         'services_open': (nw.services_open | default([])),
         'infra_dhcp': (nw.infra_dhcp | default(false)),
         'attach_mode': (nw.attach_mode | default('bridge')),
+        'tag_override': (nw.tag is defined),
+        'tag': (nw.tag if (nw.tag is defined) else ''),
         'ifname': (nw.ifname | default(uplink.ifname | default(none))),
         'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
       }) -%}

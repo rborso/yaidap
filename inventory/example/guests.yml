@@ -1,6 +1,19 @@
 ---
 guests:
   hosts:
+    # Getting-started guest on classic trunk HV (mgmt_nw).
     vm01:
       ansible_host: 192.168.1.50
       vm_location: hv01
+    # Pin lab_nw to the tagged trunk bridge on hv-dual-l1.
+    vm-lab-trunk:
+      ansible_host: 172.16.10.50
+      vm_location: hv-dual-l1
+    # Pin lab_nw to the untagged access bridge on hv-dual-l1.
+    vm-lab-access:
+      ansible_host: 172.16.10.51
+      vm_location: hv-dual-l1
+    # Lab guest on the bonded HV uplink.
+    vm-bond:
+      ansible_host: 172.16.10.52
+      vm_location: hv-bond

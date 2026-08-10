@@ -93,3 +93,46 @@
     - interfaces is defined
     - networks is defined
   tags: [ always ]
+
+- name: validate uplink network attachments are unique per uplink
+  ansible.builtin.assert:
+    that:
+      - uplink_network_pairs | length == (uplink_network_pairs | unique | length)
+    fail_msg: >-
+      Host {{ inventory_hostname }} has duplicate (uplink, network_name) attachments:
+      {{ uplink_network_pairs }}. Each network_name may appear at most once per uplink;
+      the same L3 network on different L1 paths must use different uplink names.
+  vars:
+    uplink_network_pairs: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for nw in (uplink.networks | default([])) -%}
+          {%- set _ = out.append((uplink.name | default('')) ~ '|' ~ (nw.network_name | default(''))) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  when: (uplinks | default([]) | length) > 0
+  tags: [ always ]
+
+- name: validate host IPs are unique per network_name
+  ansible.builtin.assert:
+    that:
+      - host_network_ips | length == (host_network_ips | unique | length)
+    fail_msg: >-
+      Host {{ inventory_hostname }} assigns the same IP more than once on a
+      network_name: {{ host_network_ips }}. Same L3 on multiple uplinks is
+      allowed, but each non-empty IP must be unique per network.
+  vars:
+    host_network_ips: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for nw in (uplink.networks | default([])) -%}
+          {%- set ip = (nw.ip | default('', true) | string | trim) -%}
+          {%- if ip | length > 0 and not (ip is regex('^\\s*\\{\\{')) -%}
+            {%- set _ = out.append((nw.network_name | default('')) ~ '|' ~ ip) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  when: (uplinks | default([]) | length) > 0
+  tags: [ always ]

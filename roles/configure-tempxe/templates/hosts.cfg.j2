@@ -5,16 +5,36 @@
 {% set is_discovery = discovery.enabled | default(false) %}
 {% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
-host {{ inventory_hostname }} {
-    hardware ethernet {{ interfaces[0]['mac_address'] }};
+{% set primary_mac = interfaces[0]['mac_address'] %}
+{% set bond_uplink = (uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({})) %}
+{% set ns = namespace(macs=[primary_mac]) %}
+{% for member_name in (bond_uplink.members | default([])) %}
+{% set member = (uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) %}
+{% set member_mac = member.mac_address | default('') %}
+{% if member_mac | length > 0 and (member_mac | lower) not in (ns.macs | map('lower') | list) %}
+{% set _ = ns.macs.append(member_mac) %}
+{% endif %}
+{% endfor %}
+{% for mac in ns.macs %}
+host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endif %} {
+    hardware ethernet {{ mac }};
     fixed-address {{ ansible_host }};
     option host-name {{ inventory_hostname }};
     option domain-name "{{ domain }}";
 {% if is_proxmox_ai %}
-    filename "boot-{{ inventory_hostname }}.ipxe";
+    # Stock PXE ROM cannot run #!ipxe scripts. Chain via iPXE NBP first;
+    # once iPXE re-DHCP's with user-class=iPXE, hand it the host script.
+    if exists user-class and option user-class = "iPXE" {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+    } elsif option architecture-type = 00:07 {
+        filename "ipxe.efi";
+    } else {
+        filename "undionly.kpxe";
+    }
     option proxmox-auto-installer-url "{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}";
 {% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
     option proxmox-auto-installer-cert-fingerprint "{{ pve.cert_fingerprint }}";
 {% endif %}
 {% endif %}
 }
+{% endfor %}

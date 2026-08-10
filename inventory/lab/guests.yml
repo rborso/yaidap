@@ -15,5 +15,5 @@ guests:
       ansible_host: 172.16.10.153
       vm_location: pxe-pve01
     gpu-pt-vm01:
-      ansible_host: 172.16.10.180
+      ansible_host: 192.168.1.180
       vm_location: lab-gpu01

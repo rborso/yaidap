@@ -16,9 +16,13 @@ Canonical L2/L3 networks referenced by name from host `uplinks`.
 | `gw` | Gateway address |
 | `dns` | DNS server |
 | `domain` | DNS suffix |
-| `tag` | VLAN tag; empty string means untagged |
-| `physical_network` | Logical fabric / trunk name |
+| `tag` | Default VLAN tag; empty string means untagged |
+| `physical_network` | Default logical fabric / trunk name |
 | `default_route` | Whether this network should own the default route |
+
+`tag` and `physical_network` on `networks[]` are **defaults**. An uplink attachment may
+override them (see below) so the same L3 object can be presented with different L1
+encoding on different NICs.
 
 ### `storages`
 
@@ -58,20 +62,70 @@ Important fields:
 | Field | Meaning |
 |---|---|
 | `uplinks[].name` | Uplink id; default bridge names derive from it |
+| `uplinks[].physical_network` | Fabric name for this NIC (used when attachment omits override) |
 | `mac_address` / `ifname` | How the physical NIC is selected |
 | `networks[].network_name` | Must exist in `networks` |
+| `networks[].tag` | Optional override of `networks[].tag` for this attachment only (`""` = untagged) |
+| `networks[].physical_network` | Optional override of fabric name for this attachment |
 | `networks[].vm_network` | Hypervisor creates a libvirt/bridge for guests |
 | `networks[].bridge_name` | Optional explicit bridge name |
 | `networks[].zone` | firewalld zone when `configure_firewalld` is true |
 | `tcp_open` / `udp_open` / `services_open` | firewalld openings for that interface |
 
+Effective L1 after normalize:
+
+```text
+effective_tag = attachment.tag if defined else networks[name].tag
+effective_physical_network = attachment.physical_network
+  if defined else uplink.physical_network
+```
+
 `configure-common` normalizes `uplinks` into `interfaces` / `interfaces_dynamic`
-before hypervisor, firewalld, and provisioning logic runs.
+before hypervisor, firewalld, and provisioning logic runs. The same
+`network_name` may appear on multiple uplinks (same L3, different L1); each
+`(uplink, network_name)` pair must be unique, and non-empty host IPs must be
+unique per `network_name`.
+
+### Same L3, different L1
+
+Example: trunk NIC carries `lab_nw` tagged; access NIC carries the same
+`lab_nw` untagged toward a dumb switch.
+
+```yaml
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    mac_address: "aa:bb:cc:dd:ee:01"
+    networks:
+      - network_name: lab_nw          # inherits networks[].tag (e.g. "10")
+        vm_network: true
+        bridge_name: n0p0_lab_nw
+        ip: "172.16.10.2"
+  - name: n0p1
+    physical_network: lab_access_l1
+    mac_address: "aa:bb:cc:dd:ee:02"
+    networks:
+      - network_name: lab_nw          # same L3 object
+        tag: ""                       # override: untagged on this NIC
+        vm_network: true
+        bridge_name: n0p1_lab_nw
+```
+
+Joining those L1s into one broadcast domain (e.g. OpenWrt as a VLAN converter)
+is outside YAIDAP scope.
+
+Concrete inventory copies live under `inventory/example/` (`hv-dual-l1`,
+`vm-lab-trunk`, `vm-lab-access`; also classic trunk `hv01` and bond `hv-bond`).
 
 ## VM placement
 
 Guests set `vm_location` to the inventory hostname of the hypervisor that should
 own the VM. `provisioning_provider` defaults to `libvirt` (`proxmox` also exists).
+
+When the hypervisor exposes the same `network_name` on more than one uplink,
+guests must set `hypervisor_uplink` (on the guest attachment) to pick the bridge
+path. Without it, create fails if more than one candidate matches the guest's
+effective `physical_network`.
 
 ## Discovery notes
 

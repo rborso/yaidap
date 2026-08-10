@@ -1,4 +1,6 @@
 ---
+# Getting-started guest: mgmt_nw on classic trunk HV (hv01).
+# Only one HV uplink offers mgmt_nw, so hypervisor_uplink is optional.
 os: rocky-9
 legacy: false
 configure_firewalld: true

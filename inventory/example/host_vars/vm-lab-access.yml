@@ -1,0 +1,36 @@
+---
+# lab_nw guest on the untagged access path of hv-dual-l1.
+# physical_network matches the access fabric; hypervisor_uplink pins the bridge.
+os: rocky-9
+legacy: false
+configure_firewalld: true
+vm_location: hv-dual-l1
+provisioning_provider: libvirt
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 20
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    interface: eth0
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        hypervisor_uplink: n0p1
+        bridge_name: n0p1_lab_nw
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

@@ -5,6 +5,8 @@ proxmox_vm_id: null
 proxmox_destroy_data: true
 proxmox_onboot: true
 proxmox_boot_order_network_first: true
+proxmox_cloud_image: true
+proxmox_cloudinit_storage: local-lvm
 raid: False
 cloudinit_user: linux
 install_os: false

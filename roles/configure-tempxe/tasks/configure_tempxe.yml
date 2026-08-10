@@ -18,7 +18,7 @@
       {%- for uplink in (uplinks | default([])) -%}
       {%- for nw in (uplink.networks | default([])) -%}
       {%- set _ = normalized.append({
-        'physical_network': (uplink.physical_network | default('')),
+        'physical_network': (nw.physical_network | default(uplink.physical_network | default(''))),
         'uplink_type': (uplink.type | default('physical')),
         'uplink_members': (uplink.members | default([])),
         'zone': (nw.zone | default(uplink.zone | default('external'))),
@@ -36,6 +36,8 @@
         'services_open': (nw.services_open | default([])),
         'infra_dhcp': (nw.infra_dhcp | default(false)),
         'attach_mode': (nw.attach_mode | default('bridge')),
+        'tag_override': (nw.tag is defined),
+        'tag': (nw.tag if (nw.tag is defined) else ''),
         'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
       }) -%}
       {%- endfor -%}
@@ -217,6 +219,110 @@
     dest: "{{ role_path }}/container/dnsmasq.conf"
   connection: local
   delegate_facts: true
+  run_once: true
+
+- name: decide whether Proxmox bare-metal iPXE NBPs are required
+  ansible.builtin.set_fact:
+    tempxe_needs_ipxe_nbp: >-
+      {{
+        (
+          ansible_play_hosts_all
+          | map('extract', hostvars)
+          | selectattr('proxmox_ai', 'defined')
+          | map(attribute='proxmox_ai')
+          | selectattr('enabled', 'defined')
+          | selectattr('enabled')
+          | list
+          | length
+        ) > 0
+        or
+        (
+          ansible_play_hosts_all
+          | map('extract', hostvars)
+          | map(attribute='os')
+          | select('defined')
+          | map('lower')
+          | select('match', '^proxmox')
+          | list
+          | length
+        ) > 0
+      }}
+    tempxe_ipxe_efi_src: >-
+      {{
+        (
+          [
+            '/usr/share/ipxe/ipxe-x86_64.efi',
+            '/usr/share/ipxe/ipxe-snponly-x86_64.efi',
+            '/usr/share/ipxe/ipxe-i386.efi',
+          ]
+          | select('file')
+          | list
+          | first
+          | default('')
+        )
+      }}
+    tempxe_ipxe_undionly_src: >-
+      {{
+        (
+          [
+            '/usr/share/ipxe/undionly.kpxe',
+            role_path ~ '/container/tftpboot/undionly.kpxe',
+          ]
+          | select('file')
+          | list
+          | first
+          | default('')
+        )
+      }}
+  run_once: true
+
+- name: ensure iPXE undionly NBP exists for BIOS Proxmox chainloading
+  ansible.builtin.copy:
+    src: "{{ tempxe_ipxe_undionly_src }}"
+    dest: "{{ role_path }}/container/tftpboot/undionly.kpxe"
+    mode: '0644'
+    remote_src: true
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_undionly_src | string | length) > 0
+
+- name: download iPXE undionly NBP when not available locally
+  ansible.builtin.get_url:
+    url: "https://boot.ipxe.org/undionly.kpxe"
+    dest: "{{ role_path }}/container/tftpboot/undionly.kpxe"
+    mode: '0644'
+    timeout: 60
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_undionly_src | string | length) == 0
+    - not ((role_path ~ '/container/tftpboot/undionly.kpxe') is file)
+
+- name: ensure iPXE EFI NBP exists for UEFI Proxmox chainloading
+  ansible.builtin.copy:
+    src: "{{ tempxe_ipxe_efi_src }}"
+    dest: "{{ role_path }}/container/tftpboot/ipxe.efi"
+    mode: '0644'
+    remote_src: true
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_efi_src | string | length) > 0
+
+- name: assert iPXE EFI NBP is available for Proxmox builds
+  ansible.builtin.assert:
+    that:
+      - (tempxe_ipxe_efi_src | string | length) > 0
+        or (role_path ~ '/container/tftpboot/ipxe.efi') is file
+    fail_msg: >-
+      Missing iPXE EFI binary for Proxmox bare-metal PXE.
+      Install ipxe-bootimgs-x86 (provides /usr/share/ipxe.efi) or place
+      ipxe.efi under roles/configure-tempxe/container/tftpboot/.
+  when: tempxe_needs_ipxe_nbp | bool
   run_once: true
 
 # from here the client side
@@ -478,6 +584,75 @@
   connection: local
   delegate_facts: true
   when: tempxe_is_proxmox
+
+- name: duplicate proxmox answer for bond member MACs
+  ansible.builtin.copy:
+    src: "{{ role_path }}/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    dest: "{{ role_path }}/container/answers/{{ item | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    mode: '0644'
+    remote_src: true
+  loop: "{{ proxmox_answer_extra_macs }}"
+  vars:
+    bond_uplink: "{{ uplinks | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({}) }}"
+    bond_member_names: "{{ bond_uplink.members | default([]) }}"
+    proxmox_answer_extra_macs: >-
+      {{
+        uplinks
+        | selectattr('name', 'defined')
+        | selectattr('name', 'in', bond_member_names)
+        | map(attribute='mac_address')
+        | list
+        | reject('equalto', interfaces[0].mac_address)
+        | list
+      }}
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - (bond_uplink | length) > 0
+    - (proxmox_answer_extra_macs | length) > 0
+
+- name: generate proxmox first-boot bond script
+  ansible.builtin.template:
+    src: proxmox-first-boot-bond.sh.j2
+    dest: "{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot.sh"
+    mode: '0755'
+  vars:
+    bond_uplink: "{{ uplinks | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({}) }}"
+    bond_member_names: "{{ bond_uplink.members | default([]) }}"
+    bond_members: >-
+      {%- set out = [] -%}
+      {%- for member_name in (bond_uplink.members | default([])) -%}
+        {%- set member = (uplinks | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
+        {%- if member -%}
+          {%- set _ = out.append(member) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    bond_primary_mac: "{{ (bond_members[0].mac_address if (bond_members | length) > 0 else interfaces[0].mac_address) }}"
+    bond_secondary_mac: "{{ (bond_members[1].mac_address if (bond_members | length) > 1 else '') }}"
+    bond_mode: "{{ bond_uplink.mode | default('active-backup') }}"
+    bond_miimon: "{{ bond_uplink.miimon | default(100) }}"
+    mgmt_cidr: >-
+      {{
+        (interfaces[0].ip | string)
+        ~ '/'
+        ~ (
+          networks
+          | selectattr('network_name', 'equalto', interfaces[0].network_name)
+          | map(attribute='cidr')
+          | first
+          | ansible.utils.ipaddr('prefix')
+        )
+      }}
+    mgmt_gw: "{{ networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | map(attribute='gw') | first }}"
+    mgmt_dns: "{{ networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | map(attribute='dns') | first }}"
+    bridge_name: "{{ interfaces[0].bridge_name | default('vmbr0') }}"
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - ((proxmox_ai | default({})).first_boot.configure_bond | default(false) | bool)
 
 - name: generate proxmox iPXE boot script
   ansible.builtin.template:

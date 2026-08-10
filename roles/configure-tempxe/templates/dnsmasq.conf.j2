@@ -19,6 +19,8 @@ dhcp-range={{ pxe_network.cidr | ansible.utils.ipaddr('network') }},proxy,{{ pxe
 
 # PXE client architecture detection (UEFI x86_64)
 dhcp-match=set:efi-x86_64,option:client-arch,7
+# iPXE sets option 175; used to hand the real #!ipxe script on the second DHCP.
+dhcp-match=set:ipxe,175
 
 # ProxyDHCP must advertise a PXE service; dhcp-boot alone is not enough for
 # many BIOS/iPXE clients (libvirt undionly / SeaBIOS).
@@ -55,10 +57,23 @@ dhcp-boot=tag:pxehost,tag:!proxmoxai,pxelinux.0,{{ pxe_server_ip }}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((hv.os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
 {% if is_proxmox_ai %}
 dhcp-host={{ mac }},set:pxehost,set:proxmoxai,set:{{ host_tag }}
-# iPXE (libvirt undionly) executes #!ipxe scripts when used as the NBP.
-pxe-service=tag:{{ host_tag }},x86PC,YAIDAP Proxmox,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
-pxe-service=tag:{{ host_tag }},tag:efi-x86_64,X86-64_EFI,YAIDAP Proxmox UEFI,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
-dhcp-boot=tag:{{ host_tag }},boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+{# Also arm bond member MACs so either NIC can PXE the same install. #}
+{% set bond_uplink = (hv.uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({})) %}
+{% for member_name in (bond_uplink.members | default([])) %}
+{% set member = (hv.uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) %}
+{% set member_mac = (member.mac_address | default('') | lower) %}
+{% if member_mac | length > 0 and member_mac != mac %}
+dhcp-host={{ member_mac }},set:pxehost,set:proxmoxai,set:{{ host_tag }}
+{% endif %}
+{% endfor %}
+# Bare-metal PXE ROM -> iPXE NBP -> host #!ipxe script (user-class=iPXE).
+pxe-service=tag:{{ host_tag }},tag:!ipxe,x86PC,YAIDAP iPXE,undionly.kpxe,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:!ipxe,tag:efi-x86_64,X86-64_EFI,YAIDAP iPXE UEFI,ipxe.efi,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:ipxe,x86PC,YAIDAP Proxmox,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:ipxe,tag:efi-x86_64,X86-64_EFI,YAIDAP Proxmox UEFI,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:ipxe,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,tag:efi-x86_64,ipxe.efi,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,undionly.kpxe,{{ pxe_server_ip }}
 dhcp-option=tag:{{ host_tag }},250,{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}
 {% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
 dhcp-option=tag:{{ host_tag }},251,{{ pve.cert_fingerprint }}

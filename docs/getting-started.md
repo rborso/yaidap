@@ -14,11 +14,12 @@ pip install -r python_requirements.txt
 
 ## Example inventory
 
-Copy and edit `inventory/example/`:
+Copy and edit `inventory/example/` (see `inventory/example/README.md` for
+classic trunk, same-L3/different-L1, and bond setups):
 
 1. Set real IPs in `hypervisors.yml` / `guests.yml`
 2. Set `ssh_pubkey` and domains in `group_vars/all/all.yml`
-3. Set hypervisor NIC `mac_address` (or `ifname`) in `host_vars/hv01.yml`
+3. Set hypervisor NIC `mac_address` (or `ifname`) in the relevant `host_vars/`
 
 ## Typical flow
 

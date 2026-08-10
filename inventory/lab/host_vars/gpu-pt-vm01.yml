@@ -1,13 +1,16 @@
 ---
-# Minimal guest to exercise GPU passthrough on lab-gpu01.
+# Rocky 9 guest with NVIDIA GTX 1650 passthrough on Proxmox lab-gpu01.
 os: rocky-9
 legacy: false
 install_os: false
 configure_firewalld: false
-provisioning_provider: libvirt
+provisioning_provider: proxmox
 vm_location: lab-gpu01
 memory: 4096
-cores: 2
+cores: 4
+proxmox_cloud_image: true
+proxmox_cloudinit_storage: local-lvm
+proxmox_disk_bus: scsi
 
 gpu_passthrough:
   enabled: true
@@ -19,27 +22,25 @@ gpu_passthrough:
 
 disks:
   - name: bootdisk
-    disk: vda
+    disk: scsi0
     bootdisk: true
     device: 0
     format: qcow2
-    size: 20
-    storage: local
+    size: 40
+    storage: local-lvm
 
 uplinks:
   - name: n0p0
     physical_network: default_l2
     mac_address: "52:54:00:60:00:01"
     networks:
-      - zone: lab
-        network_name: lab_nw
+      - zone: external
+        network_name: mgmt_nw
         model: virtio
         cloudinit: true
         pxe: false
         vm_network: false
-        hypervisor_uplink: n0p1
-        bridge_name: yaidapbr0
-        ip: "172.16.10.180"
+        ip: "{{ ansible_host }}"
         tcp_open:
           - 22
         udp_open: []

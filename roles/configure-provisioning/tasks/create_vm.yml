@@ -1,151 +1,7 @@
 ---
 
-- name: set gpu passthrough vm facts
-  ansible.builtin.set_fact:
-    gpu_passthrough_enabled: "{{ (gpu_passthrough.enabled | default(false)) | bool }}"
-    gpu_passthrough_auto_detect: "{{ (gpu_passthrough.auto_detect | default(true)) | bool }}"
-    gpu_passthrough_auto_detect_vendor_regex: "{{ gpu_passthrough.auto_detect_vendor_regex | default('(NVIDIA|AMD|ATI)') }}"
-    gpu_passthrough_include_audio_function: "{{ (gpu_passthrough.include_audio_function | default(true)) | bool }}"
-    gpu_passthrough_devices_manual: >-
-      {{
-        (
-          gpu_passthrough.pci_devices
-          if (gpu_passthrough.pci_devices | default([])) is sequence and (gpu_passthrough.pci_devices | default([])) is not string
-          else (
-            []
-            if (
-              (gpu_passthrough.pci_devices | default('') is string)
-              and ((gpu_passthrough.pci_devices | default('') | lower) == 'auto')
-            )
-            else ([gpu_passthrough.pci_devices] if ((gpu_passthrough.pci_devices | default('') | string | length) > 0) else [])
-          )
-        )
-        | map('lower') | list | unique
-      }}
-  changed_when: false
-
-- name: auto-detect gpu passthrough pci devices on hypervisor when not explicitly set
-  ansible.builtin.shell:
-    cmd: |
-      set -euo pipefail
-      regex='{{ gpu_passthrough_auto_detect_vendor_regex }}'
-
-      mapfile -t gpu_candidates < <(
-        lspci -Dnn \
-        | awk -v regex="${regex}" 'BEGIN{IGNORECASE=1} /VGA compatible controller|3D controller|Display controller/ && $0 ~ regex {print $1}'
-      )
-
-      candidate_count="$(printf '%s\n' "${gpu_candidates[@]}" | sed '/^$/d' | wc -l)"
-
-      if [ "${candidate_count}" -eq 0 ]; then
-        echo "No GPU candidates found matching regex '${regex}'." >&2
-        exit 10
-      fi
-      if [ "${candidate_count}" -gt 1 ]; then
-        echo "Multiple GPU candidates detected: ${gpu_candidates[*]}." >&2
-        exit 11
-      fi
-
-      primary="${gpu_candidates[0]}"
-      echo "${primary}"
-
-      if {{ 'true' if gpu_passthrough_include_audio_function else 'false' }}; then
-        audio="${primary%.*}.1"
-        if [ -r "/sys/bus/pci/devices/${audio}/class" ]; then
-          class_code="$(cat /sys/bus/pci/devices/${audio}/class)"
-          if [[ "${class_code}" == 0x04* ]]; then
-            echo "${audio}"
-          fi
-        fi
-      fi
-  register: gpu_passthrough_vm_auto_detect_result
-  changed_when: false
-  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: true
-  when:
-    - gpu_passthrough_enabled
-    - gpu_passthrough_auto_detect
-    - gpu_passthrough_devices_manual | length == 0
-
-- name: set effective gpu passthrough pci device list for vm
-  ansible.builtin.set_fact:
-    gpu_passthrough_devices_effective: >-
-      {{
-        (
-          gpu_passthrough_devices_manual
-          if (gpu_passthrough_devices_manual | length) > 0
-          else (gpu_passthrough_vm_auto_detect_result.stdout_lines | default([]))
-        )
-        | map('trim') | reject('equalto', '') | map('lower') | list | unique
-      }}
-  changed_when: false
-
-- name: validate gpu passthrough vm configuration
-  ansible.builtin.assert:
-    that:
-      - gpu_passthrough_devices_effective | length > 0
-    fail_msg: >-
-      gpu_passthrough.enabled=true but no PCI devices are configured.
-      Set gpu_passthrough.pci_devices, or allow auto-detection.
-  when: gpu_passthrough_enabled
-
-- name: validate gpu passthrough pci device format
-  ansible.builtin.assert:
-    that:
-      - item is match('^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]$')
-    fail_msg: >-
-      Invalid PCI address '{{ item }}'.
-      Expected format is '0000:01:00.0'.
-  loop: "{{ gpu_passthrough_devices_effective }}"
-  when: gpu_passthrough_enabled
-
-- name: validate requested gpu passthrough pci devices exist on hypervisor host
-  ansible.builtin.stat:
-    path: "/sys/bus/pci/devices/{{ item }}"
-  loop: "{{ gpu_passthrough_devices_effective }}"
-  register: gpu_passthrough_vm_device_stats
-  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: true
-  when: gpu_passthrough_enabled
-
-- name: fail when requested gpu passthrough pci device is missing on hypervisor
-  ansible.builtin.assert:
-    that:
-      - item.stat.exists
-      - item.stat.isdir or item.stat.islnk
-    fail_msg: >-
-      Requested PCI device {{ item.item }} is not present on hypervisor {{ vm_location }}
-      ({{ hostvars[vm_location]['ansible_host'] }}).
-  loop: "{{ gpu_passthrough_vm_device_stats.results | default([]) }}"
-  when: gpu_passthrough_enabled
-
-- name: validate requested gpu passthrough pci devices are bound to vfio-pci
-  ansible.builtin.shell:
-    cmd: |
-      set -euo pipefail
-      dev="{{ item }}"
-      if [ ! -L "/sys/bus/pci/devices/${dev}/driver" ]; then
-        echo "no-driver"
-        exit 0
-      fi
-      basename "$(readlink -f /sys/bus/pci/devices/${dev}/driver)"
-  loop: "{{ gpu_passthrough_devices_effective }}"
-  register: gpu_passthrough_vm_driver_checks
-  changed_when: false
-  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: true
-  when: gpu_passthrough_enabled
-
-- name: fail when requested gpu passthrough pci devices are not on vfio-pci
-  ansible.builtin.assert:
-    that:
-      - item.stdout | trim == 'vfio-pci'
-    fail_msg: >-
-      Requested PCI device {{ item.item }} is bound to '{{ item.stdout | trim }}'
-      on hypervisor {{ vm_location }}. Expected 'vfio-pci'.
-      Run tag prepare_gpu_passthrough on the hypervisor first.
-  loop: "{{ gpu_passthrough_vm_driver_checks.results | default([]) }}"
-  when: gpu_passthrough_enabled
+- name: prepare gpu passthrough for vm create
+  ansible.builtin.import_tasks: gpu_passthrough_vm.yml
 
 - name: set openwrt ztp provisioning facts
   ansible.builtin.set_fact:
@@ -183,17 +39,20 @@
       {{
         (networks | default([]) | selectattr('network_name', 'equalto', item.network_name | default('')) | list | first | default({}))
       }}
-    target_physical_network: "{{ target_network.physical_network | default('') }}"
+    guest_physical_network: "{{ item.physical_network | default(target_network.physical_network | default('')) }}"
     candidate_uplinks: >-
       {%- set out = [] -%}
+      {%- set req = (requested_uplink | string | trim) -%}
       {%- for upl in (hostvars[vm_location].uplinks | default([])) -%}
-        {%- if (upl.physical_network | default('')) == target_physical_network -%}
-          {%- for hnw in (upl.networks | default([])) -%}
-            {%- if (hnw.network_name | default('')) == (item.network_name | default('')) and (hnw.vm_network | default(false) | bool) -%}
+        {%- set upl_pn = (upl.physical_network | default('')) -%}
+        {%- for hnw in (upl.networks | default([])) -%}
+          {%- set hnw_pn = (hnw.physical_network | default(upl_pn)) -%}
+          {%- if (hnw.network_name | default('')) == (item.network_name | default('')) and (hnw.vm_network | default(false) | bool) -%}
+            {%- if (req | length > 0 and (upl.name | default('')) == req) or (req | length == 0 and hnw_pn == guest_physical_network) -%}
               {%- set _ = out.append(upl.name) -%}
             {%- endif -%}
-          {%- endfor -%}
-        {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
       {%- endfor -%}
       {{ out | unique }}
     selected_uplink: >-
@@ -245,32 +104,35 @@
   ansible.builtin.assert:
     that:
       - target_network | length > 0
-      - target_physical_network | string | trim | length > 0
+      - guest_physical_network | string | trim | length > 0
       - candidate_uplinks | length > 0
       - (requested_uplink | string | trim | length == 0) or (requested_uplink in candidate_uplinks)
       - (requested_uplink | string | trim | length > 0) or (candidate_uplinks | length == 1)
     fail_msg: >-
       Could not resolve unique hypervisor uplink for VM {{ inventory_hostname }}
       network '{{ item.network_name }}' on host {{ vm_location }}.
-      target physical_network='{{ target_physical_network }}', candidates={{ candidate_uplinks }}.
-      Set interface.hypervisor_uplink on the VM when multiple host uplinks match.
+      guest physical_network='{{ guest_physical_network }}', candidates={{ candidate_uplinks }}.
+      Set interface.hypervisor_uplink on the VM when multiple host uplinks offer the same network.
   vars:
     requested_uplink: "{{ item.hypervisor_uplink | default(item.host_uplink | default(item.preferred_uplink | default('')), true) }}"
     target_network: >-
       {{
         (networks | default([]) | selectattr('network_name', 'equalto', item.network_name | default('')) | list | first | default({}))
       }}
-    target_physical_network: "{{ target_network.physical_network | default('') }}"
+    guest_physical_network: "{{ item.physical_network | default(target_network.physical_network | default('')) }}"
     candidate_uplinks: >-
       {%- set out = [] -%}
+      {%- set req = (requested_uplink | string | trim) -%}
       {%- for upl in (hostvars[vm_location].uplinks | default([])) -%}
-        {%- if (upl.physical_network | default('')) == target_physical_network -%}
-          {%- for hnw in (upl.networks | default([])) -%}
-            {%- if (hnw.network_name | default('')) == (item.network_name | default('')) and (hnw.vm_network | default(false) | bool) -%}
+        {%- set upl_pn = (upl.physical_network | default('')) -%}
+        {%- for hnw in (upl.networks | default([])) -%}
+          {%- set hnw_pn = (hnw.physical_network | default(upl_pn)) -%}
+          {%- if (hnw.network_name | default('')) == (item.network_name | default('')) and (hnw.vm_network | default(false) | bool) -%}
+            {%- if (req | length > 0 and (upl.name | default('')) == req) or (req | length == 0 and hnw_pn == guest_physical_network) -%}
               {%- set _ = out.append(upl.name) -%}
             {%- endif -%}
-          {%- endfor -%}
-        {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
       {%- endfor -%}
       {{ out | unique }}
   loop: "{{ interfaces | default([]) }}"

@@ -1,0 +1,61 @@
+---
+# Bonded lab uplink: member stubs (no networks) + type: bond uplink.
+# n0p0 carries untagged mgmt; n0p1 (bond) carries tagged lab_nw.
+os: rocky-9
+legacy: false
+configure_firewalld: true
+
+disks:
+  - name: bootdisk
+    disk: nvme0n1
+    bootdisk: true
+    device: 0
+    size: 100
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    mac_address: "00:11:22:33:44:70"
+    networks:
+      - zone: external
+        model: e1000
+        cloudinit: false
+        pxe: true
+        network_name: mgmt_nw
+        vm_network: true
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+        udp_open:
+          - 53
+        services_open: []
+  # Bond members — referenced by n0p1.members; no networks of their own.
+  - name: n0p1m0
+    interface: eth1
+    mac_address: "00:11:22:33:44:71"
+  - name: n0p1m1
+    interface: eth2
+    mac_address: "00:11:22:33:44:72"
+  - name: n0p1
+    type: bond
+    mode: active-backup
+    miimon: 100
+    members:
+      - n0p1m0
+      - n0p1m1
+    physical_network: default_l2
+    networks:
+      - zone: lab
+        model: virtio
+        cloudinit: false
+        pxe: false
+        network_name: lab_nw
+        vm_network: true
+        bridge_name: n0p1_lab_nw
+        ip: "172.16.10.4"
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open: []
+        services_open: []

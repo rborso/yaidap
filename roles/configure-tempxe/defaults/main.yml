@@ -16,6 +16,8 @@ tempxe_dhcp_mode: server
 # server: tempxe serves DHCP leases and PXE
 # proxy: tempxe injects PXE options only (router stays DHCP server)
 tempxe_proxy_enable_all_hosts: false
+# When true (dhcpd server mode), only inventory-defined host MACs get leases.
+tempxe_dhcp_deny_unknown_clients: false
 # Host NIC/bridge for ProxyDHCP (e.g. n0p0_homelab_nw). Empty = all interfaces.
 # Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
 tempxe_bind_interface: ""

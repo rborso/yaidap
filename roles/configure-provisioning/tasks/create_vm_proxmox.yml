@@ -1,5 +1,8 @@
 ---
 
+- name: prepare gpu passthrough for vm create
+  ansible.builtin.import_tasks: gpu_passthrough_vm.yml
+
 - name: validate proxmox provisioning input
   ansible.builtin.assert:
     that:
@@ -17,6 +20,26 @@
         if proxmox_bridge_map is defined
         else (hostvars[vm_location].proxmox_bridge_map | default({}))
       }}
+    proxmox_cloud_image_enabled: >-
+      {{
+        (proxmox_cloud_image | default(true) | bool)
+        and (os is defined)
+        and ((os | string | length) > 0)
+        and (not (install_os | default(false) | bool))
+        and (not ((((proxmox_ai | default({})).enabled) | default(false)) or ((os | default('') | lower).startswith('proxmox'))))
+      }}
+    proxmox_cloud_image_src: >-
+      {{
+        proxmox_cloud_image_path
+        | default(libvirt_dir ~ '/' ~ os ~ '.qcow2', true)
+      }}
+    proxmox_cloud_image_dest: "/var/lib/vz/template/cache/{{ os }}.qcow2"
+    proxmox_disk_bus_effective: >-
+      {{
+        proxmox_disk_bus
+        | default('scsi' if ((proxmox_cloud_image | default(true) | bool) and (os is defined) and not (install_os | default(false) | bool)) else 'virtio', true)
+      }}
+    proxmox_gpu_enabled: "{{ (gpu_passthrough.enabled | default(false)) | bool }}"
   changed_when: false
 
 - name: validate proxmox bridge map type
@@ -83,22 +106,24 @@
 
 - name: create proxmox vm when undefined
   ansible.builtin.command:
-    argv:
-      - qm
-      - create
-      - "{{ proxmox_vmid_effective }}"
-      - --name
-      - "{{ inventory_hostname }}"
-      - --memory
-      - "{{ memory | int | string }}"
-      - --cores
-      - "{{ cores | int | string }}"
-      - --ostype
-      - l26
-      - --agent
-      - enabled=1
-      - --onboot
-      - "{{ 1 if (proxmox_onboot | default(true) | bool) else 0 }}"
+    argv: "{{ proxmox_create_argv }}"
+  vars:
+    proxmox_create_argv: >-
+      {{
+        [
+          'qm', 'create', (proxmox_vmid_effective | string),
+          '--name', inventory_hostname,
+          '--memory', (memory | int | string),
+          '--cores', (cores | int | string),
+          '--ostype', 'l26',
+          '--agent', 'enabled=1',
+          '--onboot', (1 if (proxmox_onboot | default(true) | bool) else 0) | string,
+          '--scsihw', 'virtio-scsi-single',
+          '--cpu', ('host,hidden=1,flags=+pcid' if proxmox_gpu_enabled else 'host'),
+          '--machine', ('q35' if proxmox_gpu_enabled else 'i440fx'),
+        ]
+        + (['--bios', 'ovmf'] if proxmox_gpu_enabled else [])
+      }}
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
   when: proxmox_vm_status.rc != 0
@@ -115,9 +140,26 @@
       - "{{ cores | int | string }}"
       - --onboot
       - "{{ 1 if (proxmox_onboot | default(true) | bool) else 0 }}"
+      - --cpu
+      - "{{ 'host,hidden=1,flags=+pcid' if proxmox_gpu_enabled else 'host' }}"
   changed_when: false
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
+
+- name: ensure q35 machine type for gpu passthrough guests
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --machine
+      - q35
+      - --bios
+      - ovmf
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_gpu_enabled
 
 - name: read proxmox vm config
   ansible.builtin.command:
@@ -127,13 +169,105 @@
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
 
-- name: configure proxmox vm disks
+- name: ensure cloud image directory exists on proxmox host
+  ansible.builtin.file:
+    path: /var/lib/vz/template/cache
+    state: directory
+    mode: '0755'
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: check cloud image present on controller
+  ansible.builtin.stat:
+    path: "{{ proxmox_cloud_image_src }}"
+  register: proxmox_cloud_image_controller_stat
+  delegate_to: localhost
+  become: false
+  when: proxmox_cloud_image_enabled
+
+- name: validate cloud image exists for import
+  ansible.builtin.assert:
+    that:
+      - proxmox_cloud_image_controller_stat.stat.exists
+    fail_msg: >-
+      Proxmox cloud image missing at {{ proxmox_cloud_image_src }} on the controller.
+      Place {{ os }}.qcow2 under {{ libvirt_dir }}/ or set proxmox_cloud_image_path.
+  when: proxmox_cloud_image_enabled
+
+- name: check cloud image present on proxmox host
+  ansible.builtin.stat:
+    path: "{{ proxmox_cloud_image_dest }}"
+  register: proxmox_cloud_image_host_stat
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: copy cloud image to proxmox host
+  ansible.builtin.copy:
+    src: "{{ proxmox_cloud_image_src }}"
+    dest: "{{ proxmox_cloud_image_dest }}"
+    mode: '0644'
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - not (proxmox_cloud_image_host_stat.stat.exists | default(false))
+
+- name: import cloud image disk into proxmox vm storage
+  ansible.builtin.command:
+    cmd: >-
+      qm disk import {{ proxmox_vmid_effective }} {{ proxmox_cloud_image_dest }}
+      {{ disks[0].storage }} --format qcow2
+  register: proxmox_disk_import
+  changed_when: true
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^' ~ (proxmox_disk_bus_effective | string) ~ '0:')
+
+- name: attach imported cloud image as boot disk
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      VOL="$(qm config {{ proxmox_vmid_effective }} | awk -F': ' '/^unused[0-9]+:/ {print $2; exit}')"
+      if [ -z "${VOL}" ]; then
+        VOL="$(qm config {{ proxmox_vmid_effective }} | awk -F': ' '/^{{ proxmox_disk_bus_effective }}0:/ {print $2; exit}' | cut -d, -f1)"
+      fi
+      test -n "${VOL}"
+      qm set {{ proxmox_vmid_effective }} --{{ proxmox_disk_bus_effective }}0 "${VOL}"
+    executable: /bin/bash
+  changed_when: true
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - proxmox_disk_import is changed
+
+- name: resize imported cloud image boot disk to inventory size
+  ansible.builtin.command:
+    argv:
+      - qm
+      - resize
+      - "{{ proxmox_vmid_effective }}"
+      - "{{ proxmox_disk_bus_effective }}0"
+      - "{{ disks[0].size | int }}G"
+  changed_when: true
+  failed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - (disks[0].size | default(0) | int) > 0
+
+- name: configure blank proxmox vm disks when not using cloud image
   ansible.builtin.command:
     argv:
       - qm
       - set
       - "{{ proxmox_vmid_effective }}"
-      - "--{{ proxmox_disk_bus | default('virtio') }}{{ index }}"
+      - "--{{ proxmox_disk_bus_effective }}{{ index }}"
       - "{{ item.storage }}:{{ item.size | int }}"
   loop: "{{ disks }}"
   loop_control:
@@ -142,7 +276,77 @@
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
   when:
-    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^' ~ (proxmox_disk_bus | default('virtio')) ~ (index | string) ~ ':')
+    - not proxmox_cloud_image_enabled
+    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^' ~ (proxmox_disk_bus_effective | string) ~ (index | string) ~ ':')
+
+- name: ensure efi disk for ovmf gpu guests
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --efidisk0
+      - "{{ disks[0].storage }}:1,efitype=4m,pre-enrolled-keys=0"
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_gpu_enabled
+    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^efidisk0:')
+
+- name: configure proxmox cloud-init drive and identity
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --ide2
+      - "{{ proxmox_ci_storage }}:cloudinit"
+      - --ciuser
+      - "{{ cloudinit_user }}"
+      - --cipassword
+      - "{{ cloudinit_password }}"
+      - --ipconfig0
+      - "ip={{ ansible_host }}/{{ proxmox_ci_prefix }},gw={{ proxmox_ci_gw }}"
+      - --nameserver
+      - "{{ proxmox_ci_dns }}"
+      - --searchdomain
+      - "{{ proxmox_ci_domain }}"
+  vars:
+    proxmox_ci_storage: "{{ proxmox_cloudinit_storage | default(disks[0].storage | default('local-lvm'), true) }}"
+    proxmox_ci_network: >-
+      {{
+        networks
+        | selectattr('network_name', 'equalto', interfaces[0].network_name)
+        | list
+        | first
+        | default({})
+      }}
+    proxmox_ci_prefix: "{{ proxmox_ci_network.cidr | ansible.utils.ipaddr('prefix') }}"
+    proxmox_ci_gw: "{{ proxmox_ci_network.gw | ansible.utils.ipaddr('address') }}"
+    proxmox_ci_dns: "{{ proxmox_ci_network.dns | default(dns | default('1.1.1.1')) }}"
+    proxmox_ci_domain: "{{ proxmox_ci_network.domain | default(domain | default('local')) }}"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: install ssh pubkey into proxmox cloud-init when available
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      TMP="$(mktemp)"
+      printf '%s\n' '{{ ssh_pubkey }}' > "${TMP}"
+      qm set {{ proxmox_vmid_effective }} --sshkeys "${TMP}"
+      rm -f "${TMP}"
+    executable: /bin/bash
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - (ssh_pubkey | default('') | string | length) > 0
 
 - name: configure proxmox vm interfaces
   ansible.builtin.command:
@@ -179,6 +383,30 @@
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
 
+- name: attach gpu passthrough hostpci devices
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - "--hostpci{{ index }}"
+      - "{{ proxmox_hostpci_value }}"
+  vars:
+    proxmox_pci_short: "{{ (item.split(':')[1] ~ ':' ~ item.split(':')[2]) if (item.split(':') | length) >= 3 else item }}"
+    proxmox_hostpci_value: >-
+      {{
+        proxmox_pci_short
+        ~ ',pcie=1'
+        ~ (',x-vga=1' if index == 0 else '')
+      }}
+  loop: "{{ gpu_passthrough_devices_effective | default([]) }}"
+  loop_control:
+    index_var: index
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_gpu_enabled
+
 - name: set proxmox boot order to network-first for pxe-enabled vm
   ansible.builtin.command:
     argv:
@@ -186,7 +414,7 @@
       - set
       - "{{ proxmox_vmid_effective }}"
       - --boot
-      - "order=net0;{{ proxmox_disk_bus | default('virtio') }}0"
+      - "order=net0;{{ proxmox_disk_bus_effective }}0"
   changed_when: false
   delegate_to: "{{ vm_location }}"
   delegate_facts: true
@@ -201,7 +429,7 @@
       - set
       - "{{ proxmox_vmid_effective }}"
       - --boot
-      - "order={{ proxmox_disk_bus | default('virtio') }}0"
+      - "order={{ proxmox_disk_bus_effective }}0"
   changed_when: false
   delegate_to: "{{ vm_location }}"
   delegate_facts: true

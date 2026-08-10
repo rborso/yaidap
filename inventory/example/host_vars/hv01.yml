@@ -1,5 +1,6 @@
 ---
-# Example hypervisor: multi-NIC style via two networks on one physical uplink.
+# Classic trunk: one physical NIC, two L3 networks.
+# mgmt_nw inherits tag "" (untagged); lab_nw inherits tag "10" from networks[].
 os: rocky-9
 legacy: false
 configure_firewalld: true
@@ -36,6 +37,7 @@ uplinks:
         pxe: false
         network_name: lab_nw
         vm_network: true
+        bridge_name: n0p0_lab_nw
         ip: "172.16.10.2"
         tcp_open:
           - 22
