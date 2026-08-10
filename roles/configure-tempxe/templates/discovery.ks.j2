@@ -24,71 +24,27 @@ mkdir -p "${DISCOVERY_DIR}"
 echo "{{ inventory_hostname }}" > "${DISCOVERY_DIR}/inventory_hostname"
 echo "{{ ansible_host }}" > "${DISCOVERY_DIR}/ansible_host"
 echo "{{ interfaces[0].mac_address | default('') }}" > "${DISCOVERY_DIR}/primary_mac"
-date -Is > "${DISCOVERY_DIR}/collected_at"
-uname -a > "${DISCOVERY_DIR}/uname.txt" || true
-cat /proc/cmdline > "${DISCOVERY_DIR}/kernel_cmdline.txt" || true
-cat /proc/meminfo > "${DISCOVERY_DIR}/meminfo.txt" || true
-lscpu > "${DISCOVERY_DIR}/lscpu.txt" || true
 
-for f in sys_vendor product_name product_version product_serial chassis_type bios_vendor bios_version; do
-  if [ -r "/sys/class/dmi/id/${f}" ]; then
-    cat "/sys/class/dmi/id/${f}" > "${DISCOVERY_DIR}/dmi_${f}.txt"
-  fi
-done
-
-ip -j link > "${DISCOVERY_DIR}/ip_link.json" || ip link > "${DISCOVERY_DIR}/ip_link.txt" || true
-ip -j addr > "${DISCOVERY_DIR}/ip_addr.json" || ip addr > "${DISCOVERY_DIR}/ip_addr.txt" || true
-lsblk -OJ > "${DISCOVERY_DIR}/lsblk.json" || lsblk > "${DISCOVERY_DIR}/lsblk.txt" || true
-ls -l /dev/disk/by-id > "${DISCOVERY_DIR}/disk_by_id.txt" || true
-ls -l /dev/disk/by-path > "${DISCOVERY_DIR}/disk_by_path.txt" || true
-dmidecode > "${DISCOVERY_DIR}/dmidecode.txt" || true
-
-if command -v lspci >/dev/null 2>&1; then
-  lspci -Dnn > "${DISCOVERY_DIR}/lspci.txt" || true
-  lspci -Dnnk > "${DISCOVERY_DIR}/lspci_nnk.txt" || true
-  lspci -Dnn | egrep -i '(VGA compatible controller|3D controller|Display controller|Audio device).*(NVIDIA|AMD|ATI|Intel)' > "${DISCOVERY_DIR}/gpu_pci_overview.txt" || true
-else
-  echo "lspci-not-found" > "${DISCOVERY_DIR}/lspci.txt"
+# Prefer the shared collector published by tempxe; fall back to embedded copy.
+COLLECTOR="/tmp/yaidap_discover.sh"
+if command -v curl >/dev/null 2>&1; then
+  curl -fsS --retry 2 --retry-delay 1 \
+    "http://{{ pxe_server_ip }}/discovery-helper/yaidap_discover.sh" \
+    -o "${COLLECTOR}" && chmod 0755 "${COLLECTOR}" || true
+fi
+if [ ! -x "${COLLECTOR}" ]; then
+  cat > "${COLLECTOR}" <<'DISCOVER_EOF'
+{{ yaidap_discover_script }}
+DISCOVER_EOF
+  chmod 0755 "${COLLECTOR}"
 fi
 
-lsmod > "${DISCOVERY_DIR}/lsmod.txt" || true
-lsmod | egrep '^(nvidia|nouveau|vfio|vfio_pci|vfio_iommu_type1)' > "${DISCOVERY_DIR}/gpu_related_modules.txt" || true
+"${COLLECTOR}" "${DISCOVERY_DIR}" || true
 
-if command -v nvidia-smi >/dev/null 2>&1; then
-  nvidia-smi -L > "${DISCOVERY_DIR}/nvidia_smi_list.txt" || true
-  nvidia-smi --query-gpu=name,pci.bus_id,driver_version,pstate,utilization.gpu,memory.used,memory.total --format=csv,noheader > "${DISCOVERY_DIR}/nvidia_smi_query.csv" || true
-fi
-
-if [ -d /sys/kernel/iommu_groups ]; then
-  find /sys/kernel/iommu_groups -mindepth 1 -maxdepth 1 -type d | sort > "${DISCOVERY_DIR}/iommu_groups.txt" || true
-  while IFS= read -r grp; do
-    grp_name="$(basename "${grp}")"
-    for dev_link in "${grp}"/devices/*; do
-      [ -e "${dev_link}" ] || continue
-      dev="$(basename "${dev_link}")"
-      desc="$(lspci -Dnn -s "${dev}" 2>/dev/null || true)"
-      printf 'group=%s device=%s desc=%s\n' "${grp_name}" "${dev}" "${desc}" >> "${DISCOVERY_DIR}/iommu_group_members.txt"
-    done
-  done < "${DISCOVERY_DIR}/iommu_groups.txt"
-fi
-
-for dev_path in /sys/bus/pci/devices/*; do
-  [ -e "${dev_path}" ] || continue
-  dev="$(basename "${dev_path}")"
-  vendor="$(cat "${dev_path}/vendor" 2>/dev/null || echo '')"
-  device="$(cat "${dev_path}/device" 2>/dev/null || echo '')"
-  driver="none"
-  if [ -L "${dev_path}/driver" ]; then
-    driver="$(basename "$(readlink -f "${dev_path}/driver")")"
-  fi
-  iommu_group="missing"
-  if [ -L "${dev_path}/iommu_group" ]; then
-    iommu_group="$(basename "$(readlink -f "${dev_path}/iommu_group")")"
-  fi
-  desc="$(lspci -Dnn -s "${dev}" 2>/dev/null || true)"
-  printf 'device=%s vendor=%s device_id=%s driver=%s iommu_group=%s desc=%s\n' \
-    "${dev}" "${vendor}" "${device}" "${driver}" "${iommu_group}" "${desc}" >> "${DISCOVERY_DIR}/pci_driver_state.txt"
-done
+# Ensure identity files remain present even if collector overwrites nothing.
+echo "{{ inventory_hostname }}" > "${DISCOVERY_DIR}/inventory_hostname"
+echo "{{ ansible_host }}" > "${DISCOVERY_DIR}/ansible_host"
+echo "{{ interfaces[0].mac_address | default('') }}" > "${DISCOVERY_DIR}/primary_mac"
 
 tar -czf "${ARCHIVE}" -C "${DISCOVERY_DIR}" . || true
 

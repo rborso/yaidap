@@ -1,0 +1,14 @@
+---
+# Hardware discovery for any reachable Linux host (generic distros).
+# Collects inventory draft fragments plus rich non-inventory `notes`
+# (motherboard, CPU, disk vendor/model/serial, GPUs, memory modules, …).
+#
+# Examples:
+#   ansible-playbook -i inventory/lab playbooks/discover-hosts.yml --tags check_host_details --limit nested-hv01
+#   ansible-playbook -i inventory/lab playbooks/discover-hosts.yml --tags check_host_details --limit pxe-pve01
+- name: Discover hardware details on Linux hosts
+  hosts: all
+  gather_facts: true
+  become: true
+  roles:
+    - configure-common

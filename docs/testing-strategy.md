@@ -84,12 +84,12 @@ Run from repo root with example or a private inventory clone.
 | Case | Playbook | Tags | Notes |
 |---|---|---|---|
 | Schema sanity | `playbooks/validate-all.yml` | `validate` | Must not apply host prep to controller |
-| Discover NICs/disks | `playbooks/check-host-details.yml` | `check_host_details` | |
+| Discover NICs/disks/notes | `playbooks/discover-hosts.yml` (any Linux) or `check-host-details.yml` | `check_host_details` | |
 | Bridges + packages + firewalld | `playbooks/configure-hypervisors.yml` | `prepare` | Limit to `hv01` |
 | firewalld only | same / `configure-hosts.yml` | `configure_firewalld` | |
 | Create guest | `playbooks/provision-vms.yml` | `create` | `--limit vm01` |
 | Destroy guest | `playbooks/provision-vms.yml` | `destroy` | |
-| Temp PXE | `playbooks/configure-tempxe.yml` | `configure_tempxe` | Prefer lab VLAN; fake BM VM |
+| Temp PXE | `playbooks/configure-tempxe.yml` | `configure_tempxe` then `tempxe_start` / `tempxe_stop` | Prefer lab VLAN; fake BM VM; always `tempxe_stop` when done |
 
 All operational tasks use `never` + explicit tags — nothing should run without tags.
 

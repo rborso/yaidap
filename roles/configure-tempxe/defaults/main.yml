@@ -5,6 +5,13 @@ tempxe_api_port: 18080
 # $HOME: layers stay user_home_t and break under SELinux enforcing.
 tempxe_podman_root: ""
 tempxe_podman_runroot: ""
+tempxe_container_name: pxe-server
+# Prefer this writable, SELinux-labeled content tree for ISO binds when present
+# (e.g. /var/lib/yaidap-tempxe/rocky-9). Falls back to role container/<iso>.
+tempxe_content_root: /var/lib/yaidap-tempxe
+# tempxe_start refuses when reinstall-armed hosts are in the play unless confirmed.
+tempxe_require_confirm: true
+tempxe_confirm: false
 tempxe_dhcp_mode: server
 # server: tempxe serves DHCP leases and PXE
 # proxy: tempxe injects PXE options only (router stays DHCP server)

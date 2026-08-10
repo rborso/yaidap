@@ -285,6 +285,9 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 8. Retest with lab stand-ins: iPXE+HTTP, 8 GiB RAM → full kickstart + discovery PASS.
 9. Fixed tempxe ProxyDHCP bind/`pxe-service`, artifact paths; SELinux via system storage + labeled content dir; **full matrix retest PASS** (prepare, bond, create/destroy, tempxe install+discovery).
 10. **Proxmox PXE AI + `provisioning_provider: proxmox` create/destroy PASS** (2026-08-09) — see below.
+11. **Discovery notes + generic Linux playbook PASS** (2026-08-09) — `discover-hosts.yml` on Rocky `nested-hv01` and Debian/Proxmox `pxe-pve01`; `notes` includes motherboard/CPU/disk vendor/GPU ids.
+12. **Bare-metal GPU passthrough PASS** (2026-08-09) — `lab-gpu01` prepare + create `gpu-pt-vm01` with GTX 1650 hostdevs.
+13. **TempXE lifecycle safety** (2026-08-10) — `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming report + container disarm; full lifecycle test PASS on `pxe-test01`.
 
 ---
 
@@ -336,12 +339,65 @@ ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags destroy --l
 
 ---
 
+## Discovery notes + generic Linux (2026-08-09)
+
+| Case | Result |
+|---|---|
+| Shared collector `yaidap_discover.sh` | **PASS** — writes `notes.json` (system/board/BIOS/CPU/memory/disks/gpus/nics) |
+| `playbooks/discover-hosts.yml --tags check_host_details` on Rocky 9 (`nested-hv01`) | **PASS** |
+| Same on Debian 12 / PVE (`pxe-pve01`) | **PASS** |
+| Generated `notes` (YAML + `*.notes.json`) | Motherboard/CPU/disk vendor (`0x1af4`)/GPU ids outside inventory schema |
+| Tempxe discovery KS | Embeds/fetches same collector; publishes under `/discovery-helper/` |
+
+```bash
+ansible-playbook -i inventory/lab playbooks/discover-hosts.yml \
+  --tags check_host_details --limit nested-hv01,pxe-pve01
+# Output: inventory/lab/generated/host_vars/<host>.yml (+ .notes.json)
+```
+
+---
+
+## Bare-metal GPU passthrough — lab-gpu01 (2026-08-09)
+
+Host: Rocky 9.8 ASRock H310CM-HDV / i5-8400 / GTX 1650 (`10de:1f82` + audio `10de:10fa`). SSH on `192.168.1.50` (`enp2s0`); do **not** bridge the management NIC.
+
+| Step | Result |
+|---|---|
+| Discovery → `inventory/lab/generated/host_vars/lab-gpu01.yml` | **PASS** |
+| `configure-hypervisors --tags prepare_gpu_passthrough` | **PASS** — `intel_iommu=on iommu=pt`; both funcs on `vfio-pci`; nouveau blacklisted |
+| `configure-hypervisors --tags prepare` | **PASS** — libvirt + isolated `yaidapbr0` @ `172.16.10.50` on `yaidap-dummy0` |
+| `provision-vms --tags create --limit gpu-pt-vm01` | **PASS** — domain running |
+| QEMU `info pci` shows `10de:1f82` / `10de:10fa` as `hostdev0`/`hostdev1` | **PASS** |
+| In-guest: sysfs `0000:00:06.0`=`10de:1f82` bound to `nouveau`; audio `10de:10fa` to `snd_hda_intel` | **PASS** (after bridge reachability) |
+| In-guest proprietary: `nvidia-smi` shows **GTX 1650** (driver 610.57.04, 4096 MiB) | **PASS** (CUDA repo + DKMS; rebuilt for running kernel) |
+
+### Fixes / inventory notes
+
+- Grubby kernel-arg apply must keep `--args=...` quoted (`shell`, not split `command`).
+- Blacklist **nouveau** as well as nvidia on hosts that use the open driver.
+- Interface IP validation allows empty IP (VM-only bridges without a host address).
+- Create resolves guest `bridge_name` from the selected hypervisor uplink when unset.
+- Guest stays on isolated `yaidapbr0` (no lab L3 reachability from the controller by design).
+
+```bash
+ansible-playbook -i inventory/lab playbooks/configure-hypervisors.yml \
+  --tags prepare_gpu_passthrough,prepare --limit lab-gpu01
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml \
+  --tags create --limit gpu-pt-vm01
+# Verify (become):
+ansible lab-gpu01 -i inventory/lab -b -m shell \
+  -a 'virsh list --all; virsh qemu-monitor-command gpu-pt-vm01 --hmp "info pci"'
+```
+
+---
+
 ## Next actions
 
 1. Optionally teach `configure-tempxe` to stage ISO content under a `container_file_t` path (instead of documenting the rsync by hand).
 2. Optionally auto-start tempxe container from the role (today it only prints `podman run`).
 3. Later: BM prepare soak on iron (out of scope until operator green-lights).
 4. Optionally pin `pxe-pve01` to a static lab IP in answer.toml (`network_source: from-answer`) so inventory `ansible_host` stays stable across reinstalls.
+5. Optionally destroy `gpu-pt-vm01` when finished; guest has no reachable IP off the isolated bridge.
 
 ---
 

@@ -3,11 +3,45 @@
 - name: skip check on non-Linux hosts
   ansible.builtin.debug:
     msg: "check_host_details skipped: host is {{ ansible_system | default('unknown') }}, only Linux is supported."
-  when: ansible_system != "Linux"
+  when: (ansible_system | default('')) != "Linux"
 
 - name: end host on non-Linux systems
   ansible.builtin.meta: end_host
-  when: ansible_system != "Linux"
+  when: (ansible_system | default('')) != "Linux"
+
+- name: ensure discovery work directory exists
+  ansible.builtin.file:
+    path: /tmp/yaidap-discovery
+    state: directory
+    mode: '0755'
+
+- name: install portable discovery collector
+  ansible.builtin.copy:
+    src: yaidap_discover.sh
+    dest: /tmp/yaidap_discover.sh
+    mode: '0755'
+
+- name: run portable discovery collector
+  ansible.builtin.command:
+    cmd: /tmp/yaidap_discover.sh /tmp/yaidap-discovery
+  register: check_discover_run
+  changed_when: false
+
+- name: read discovery notes.json
+  ansible.builtin.slurp:
+    src: /tmp/yaidap-discovery/notes.json
+  register: check_notes_slurp
+  failed_when: false
+
+- name: parse discovery notes
+  ansible.builtin.set_fact:
+    check_notes: >-
+      {{
+        (check_notes_slurp.content | b64decode | from_json)
+        if (check_notes_slurp.content is defined)
+        else {}
+      }}
+  changed_when: false
 
 - name: gather interface details from kernel
   ansible.builtin.command:
@@ -31,9 +65,17 @@
 
 - name: gather block device details
   ansible.builtin.command:
-    cmd: lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN
+    cmd: lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN,VENDOR,REV
   register: check_lsblk_raw
   changed_when: false
+  failed_when: false
+
+- name: gather block device details (compat without VENDOR)
+  ansible.builtin.command:
+    cmd: lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN
+  register: check_lsblk_raw_compat
+  changed_when: false
+  when: check_lsblk_raw.rc | default(0) != 0
 
 - name: gather /dev/disk/by-id entries
   ansible.builtin.shell:
@@ -51,7 +93,12 @@
 - name: parse kernel command outputs
   ansible.builtin.set_fact:
     check_ip_addr: "{{ check_ip_addr_raw.stdout | from_json }}"
-    check_lsblk: "{{ check_lsblk_raw.stdout | from_json }}"
+    check_lsblk: >-
+      {{
+        (check_lsblk_raw.stdout | from_json)
+        if (check_lsblk_raw.rc | default(1) == 0)
+        else (check_lsblk_raw_compat.stdout | default('{"blockdevices":[]}') | from_json)
+      }}
   changed_when: false
 
 - name: initialize expected and discovered values
@@ -134,18 +181,6 @@
       - "missing_disks={{ missing_disks | join(', ') if (missing_disks | length > 0) else 'none' }}"
   when: check_host_details_has_mismatch
 
-- name: gather gpu-related pci overview
-  ansible.builtin.shell:
-    cmd: |
-      if command -v lspci >/dev/null 2>&1; then
-        lspci -Dnn | egrep -i '(VGA compatible controller|3D controller|Display controller|Audio device).*(NVIDIA|AMD|ATI|Intel)' || true
-      else
-        echo "lspci-not-found"
-      fi
-  register: check_gpu_pci_overview
-  changed_when: false
-  failed_when: false
-
 - name: gather state of expected gpu passthrough pci devices
   ansible.builtin.shell:
     cmd: |
@@ -201,20 +236,21 @@
     generated_disks: []
     generated_host_inventory_path: "{{ check_host_details_output_dir }}/hosts/{{ inventory_hostname }}.yml"
     generated_host_vars_path: "{{ check_host_details_output_dir }}/host_vars/{{ inventory_hostname }}.yml"
+    generated_notes_path: "{{ check_host_details_output_dir }}/host_vars/{{ inventory_hostname }}.notes.json"
   changed_when: false
 
 - name: build generated interface values
   ansible.builtin.set_fact:
     generated_interfaces: "{{ generated_interfaces + [ {
       'zone': 'external',
-      'model': 'e1000',
+      'model': 'virtio',
       'cloudinit': false,
       'pxe': false,
       'vm_network': false,
       'mac_address': (item.address | upper),
       'network_name': 'CHANGE_ME',
       'uplink': 'CHANGE_ME',
-      'ip': (ansible_host if item.ifname == (ansible_default_ipv4.interface | default('')) else (iface_ipv4 if iface_ipv4 | length > 0 else 'CHANGE_ME')),
+      'ip': (iface_ipv4 if (iface_ipv4 | length) > 0 else 'CHANGE_ME'),
       'tcp_open': [22],
       'udp_open': [53],
       'services_open': [],
@@ -224,10 +260,12 @@
   changed_when: false
   vars:
     iface_ipv4: "{{ item.addr_info | default([]) | selectattr('family', 'equalto', 'inet') | map(attribute='local') | first | default('') }}"
+    physical_ifnames: "{{ check_physical_interfaces.stdout_lines | default([]) }}"
   loop: "{{ check_ip_addr }}"
   when:
     - item.ifname is defined
     - item.ifname != 'lo'
+    - item.ifname in physical_ifnames
     - item.address is defined
     - item.address | length > 0
     - item.address != '00:00:00:00:00:00'
@@ -243,13 +281,39 @@
       'use_full_disk': true,
       'discovered_path': (item.path | default('')),
       'discovered_model': (item.model | default('')),
-      'discovered_serial': (item.serial | default(''))
+      'discovered_serial': (item.serial | default('')),
+      'discovered_vendor': (item.vendor | default(''))
     } ] }}"
   changed_when: false
   vars:
     disk_index: "{{ generated_disks | length }}"
   loop: "{{ check_lsblk.blockdevices | default([]) }}"
   when: item.type == "disk"
+
+- name: compose notes for generated inventory (non-inventory extras)
+  ansible.builtin.set_fact:
+    notes: >-
+      {{
+        {
+          'collector': (check_notes.collector | default('yaidap_discover')),
+          'collected_at': (check_notes.collected_at | default(ansible_date_time.iso8601 | default('unknown'))),
+          'source_host': inventory_hostname,
+          'source_addr': (ansible_host | default('unknown')),
+          'distribution': ((ansible_distribution | default('linux')) ~ ' ' ~ (ansible_distribution_version | default(''))),
+          'kernel': (ansible_kernel | default(check_notes.uname | default(''))),
+          'system': (check_notes.system | default({})),
+          'motherboard': (check_notes.motherboard | default({})),
+          'bios': (check_notes.bios | default({})),
+          'cpu': (check_notes.cpu | default({})),
+          'memory': (check_notes.memory | default({})),
+          'disks': (check_notes.disks | default([])),
+          'gpus': (check_notes.gpus | default([])),
+          'nics': (check_notes.nics | default([])),
+          'gpu_passthrough_expected': expected_gpu_pci_devices,
+          'gpu_passthrough_states': gpu_device_state_lines
+        }
+      }}
+  changed_when: false
 
 - name: ensure generated inventory directories exist
   ansible.builtin.file:
@@ -282,23 +346,34 @@
   become: false
   when: check_host_details_export_inventory | bool
 
+- name: write notes.json alongside generated host vars
+  ansible.builtin.copy:
+    content: "{{ notes | to_nice_json }}\n"
+    dest: "{{ generated_notes_path }}"
+    mode: '0644'
+  delegate_to: localhost
+  become: false
+  when: check_host_details_export_inventory | bool
+
 - name: print host detail summary
   ansible.builtin.debug:
     msg:
       - "host={{ inventory_hostname }} fqdn={{ ansible_fqdn | default('n/a') }} os={{ ansible_distribution | default('n/a') }} {{ ansible_distribution_version | default('n/a') }} kernel={{ ansible_kernel | default('n/a') }}"
-      - "vendor={{ ansible_system_vendor | default('n/a') }} product={{ ansible_product_name | default('n/a') }} serial={{ ansible_product_serial | default('n/a') }}"
-      - "cpu_vcpus={{ ansible_processor_vcpus | default('n/a') }} memory_mb={{ ansible_memtotal_mb | default('n/a') }}"
+      - "system={{ (notes.system.vendor | default('n/a')) }} / {{ (notes.system.product_name | default('n/a')) }} serial={{ (notes.system.serial | default('n/a')) }}"
+      - "motherboard={{ (notes.motherboard.vendor | default('n/a')) }} {{ (notes.motherboard.name | default('n/a')) }} bios={{ (notes.bios.vendor | default('n/a')) }} {{ (notes.bios.version | default('n/a')) }}"
+      - "cpu={{ (notes.cpu.model | default('n/a')) }} vendor={{ (notes.cpu.vendor | default('n/a')) }} logical={{ (notes.cpu.logical_cpus | default(ansible_processor_vcpus | default('n/a'))) }} memory_kib={{ (notes.memory.total_kib | default(ansible_memtotal_mb | default('n/a'))) }}"
       - "physical_interfaces={{ check_physical_interfaces.stdout_lines | default([]) | join(', ') }}"
       - "all_interfaces={{ actual_interface_names | join(', ') }}"
       - "all_macs={{ actual_interface_macs | join(', ') }}"
       - "expected_macs={{ expected_interface_macs | join(', ') if (expected_interface_macs | length > 0) else 'none' }} missing_macs={{ missing_interface_macs | join(', ') if (missing_interface_macs | length > 0) else 'none' }}"
       - "host_disks={{ actual_disk_summary | join(', ') if (actual_disk_summary | length > 0) else 'none' }}"
+      - "disk_notes={{ (notes.disks | map(attribute='name') | list | join(', ')) if (notes.disks | default([]) | length > 0) else 'none' }}"
+      - "gpus={{ (notes.gpus | map(attribute='description') | list | join(' | ')) if (notes.gpus | default([]) | length > 0) else 'none' }}"
       - "expected_disks={{ expected_disks | join(', ') if (expected_disks | length > 0) else 'none' }} missing_disks={{ missing_disks | join(', ') if (missing_disks | length > 0) else 'none' }}"
-      - "gpu_pci_overview={{ check_gpu_pci_overview.stdout_lines | default([]) | join(' | ') if (check_gpu_pci_overview.stdout_lines | default([]) | length > 0) else 'none' }}"
       - "gpu_expected_pci={{ expected_gpu_pci_devices | join(', ') if (expected_gpu_pci_devices | length > 0) else 'none' }} missing_gpu_pci={{ missing_gpu_pci_devices | join(', ') if (missing_gpu_pci_devices | length > 0) else 'none' }} non_vfio_gpu_pci={{ gpu_not_vfio_devices | join(', ') if (gpu_not_vfio_devices | length > 0) else 'none' }}"
-      - "gpu_device_states={{ gpu_device_state_lines | join(' || ') if (gpu_device_state_lines | length > 0) else 'none' }}"
       - "disk_by_id_preview={{ (check_disk_by_id_raw.stdout_lines | default([]))[:20] | join(', ') }}"
       - "nm_active_connections={{ check_nmcli_active.stdout_lines | default([]) | join(', ') if (check_nmcli_active.stdout_lines | default([]) | length > 0) else 'none' }}"
       - "generated_inventory_file={{ generated_host_inventory_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
       - "generated_host_vars_file={{ generated_host_vars_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
-      - "result={{ 'mismatch_found' if check_host_details_has_mismatch else 'ok' }} (informational only, no failure)"
+      - "generated_notes_file={{ generated_notes_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
+      - "result={{ 'mismatch_found' if (check_host_details_has_mismatch | bool) else 'ok' }} (informational only, no failure)"

@@ -1,0 +1,46 @@
+---
+# Minimal guest to exercise GPU passthrough on lab-gpu01.
+os: rocky-9
+legacy: false
+install_os: false
+configure_firewalld: false
+provisioning_provider: libvirt
+vm_location: lab-gpu01
+memory: 4096
+cores: 2
+
+gpu_passthrough:
+  enabled: true
+  auto_detect: false
+  include_audio_function: true
+  pci_devices:
+    - "0000:01:00.0"
+    - "0000:01:00.1"
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 20
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    mac_address: "52:54:00:60:00:01"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        hypervisor_uplink: n0p1
+        bridge_name: yaidapbr0
+        ip: "172.16.10.180"
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

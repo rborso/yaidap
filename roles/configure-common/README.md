@@ -8,7 +8,7 @@ Shared host preparation for YAIDAP.
 - Validate inventory network mappings
 - Optional host prep: packages, hosts file, NTP, lid-switch handling
 - Optional firewalld configuration driven by uplink zones and port lists
-- Optional `check_host_details` hardware discovery export
+- Optional `check_host_details` hardware discovery export (`notes` + inventory draft)
 
 ## Main tags
 

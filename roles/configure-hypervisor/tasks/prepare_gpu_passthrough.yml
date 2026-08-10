@@ -27,11 +27,12 @@
     gpu_passthrough_host_kernel_args: "{{ gpu_passthrough_host.kernel_args | default(['intel_iommu=on', 'iommu=pt']) }}"
     gpu_passthrough_host_vfio_device_ids: "{{ gpu_passthrough_host.vfio_device_ids | default([]) | map('lower') | list | unique }}"
     gpu_passthrough_host_nvidia_blacklist_kernel_args:
+      - rd.driver.blacklist=nouveau
       - rd.driver.blacklist=nvidia
       - rd.driver.blacklist=nvidia_drm
       - rd.driver.blacklist=nvidia_modeset
       - rd.driver.blacklist=nvidia_uvm
-      - modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm
+      - modprobe.blacklist=nouveau,nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm
   changed_when: false
 
 - name: end host when gpu passthrough is disabled
@@ -159,15 +160,17 @@
       options vfio-pci ids={{ gpu_passthrough_host_vfio_ids_effective | join(',') }}
   register: gpu_passthrough_vfio_ids_cfg
 
-- name: ensure nvidia modules are blacklisted for passthrough
+- name: ensure host GPU modules are blacklisted for passthrough
   ansible.builtin.copy:
     dest: /etc/modprobe.d/blacklist-nvidia-tempxe.conf
     mode: '0644'
     content: |
+      blacklist nouveau
       blacklist nvidia
       blacklist nvidia_drm
       blacklist nvidia_modeset
       blacklist nvidia_uvm
+      options nouveau modeset=0
   register: gpu_passthrough_nvidia_blacklist_cfg
   when: gpu_passthrough_host_disable_nvidia
 
@@ -218,8 +221,10 @@
   changed_when: false
 
 - name: ensure required iommu kernel args are set
-  ansible.builtin.command:
-    cmd: "grubby --update-kernel=ALL --args={{ gpu_passthrough_missing_kernel_args | join(' ') }}"
+  ansible.builtin.shell:
+    cmd: >-
+      grubby --update-kernel=ALL
+      --args='{{ gpu_passthrough_missing_kernel_args | join(" ") }}'
   register: gpu_passthrough_grubby_args
   changed_when: true
   when: gpu_passthrough_missing_kernel_args | length > 0

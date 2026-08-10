@@ -1,0 +1,134 @@
+---
+# Resolve which ISO content dirs to bind-mount into the tempxe container.
+# Prefer tempxe_content_root/<iso> (writable + SELinux-labelable) over iso9660
+# mounts under role_path/container/<iso> (cannot use :Z).
+
+- name: load tempxe iso catalog
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
+  run_once: true
+
+- name: collect required iso names from play hosts
+  ansible.builtin.set_fact:
+    tempxe_required_iso_names: >-
+      {%- set out = [] -%}
+      {%- for h in ansible_play_hosts_all -%}
+        {%- set owrt = hostvars[h].tempxe_openwrt_ztp | default({}) -%}
+        {%- set openwrt_bare = (
+              (owrt.enabled | default(false) | bool)
+              and ((owrt.mode | default('baremetal') | lower) not in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit'])
+            ) -%}
+        {%- if not openwrt_bare -%}
+          {%- set os_name = hostvars[h].os | default('') -%}
+          {%- if os_name | length > 0 -%}
+            {%- set _ = out.append(os_name) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out | unique | list }}
+  run_once: true
+
+- name: set effective iso list for container binds
+  ansible.builtin.set_fact:
+    tempxe_effective_isos: >-
+      {{
+        isos
+        | selectattr('name', 'in', tempxe_required_iso_names | default([]))
+        | list
+      }}
+    tempxe_iso_bind_sources: []
+  run_once: true
+
+- name: stat preferred content-root iso dirs
+  ansible.builtin.stat:
+    path: "{{ (tempxe_content_root | default('')) }}/{{ item.name }}"
+  register: tempxe_content_iso_stats
+  loop: "{{ tempxe_effective_isos | default([]) }}"
+  when: (tempxe_content_root | default('') | string | trim | length) > 0
+  connection: local
+  run_once: true
+
+- name: stat role-path iso dirs
+  ansible.builtin.stat:
+    path: "{{ role_path }}/container/{{ item.name }}"
+  register: tempxe_role_iso_stats
+  loop: "{{ tempxe_effective_isos | default([]) }}"
+  connection: local
+  run_once: true
+
+- name: choose host path for each tempxe iso (content root preferred)
+  ansible.builtin.set_fact:
+    tempxe_iso_bind_sources: "{{ (tempxe_iso_bind_sources | default([])) + [chosen] }}"
+  vars:
+    content_path: "{{ (tempxe_content_root | default('')) }}/{{ item.name }}"
+    role_iso_path: "{{ role_path }}/container/{{ item.name }}"
+    content_hit: >-
+      {{
+        (
+          tempxe_content_iso_stats.results
+          | default([])
+          | selectattr('item.name', 'equalto', item.name)
+          | list
+          | first
+          | default({})
+        )
+      }}
+    role_hit: >-
+      {{
+        (
+          tempxe_role_iso_stats.results
+          | default([])
+          | selectattr('item.name', 'equalto', item.name)
+          | list
+          | first
+          | default({})
+        )
+      }}
+    use_content: "{{ (content_hit.stat.exists | default(false)) and (content_hit.stat.isdir | default(false)) }}"
+    use_role: "{{ (role_hit.stat.exists | default(false)) and (role_hit.stat.isdir | default(false)) }}"
+    chosen: >-
+      {{
+        {
+          'name': item.name,
+          'host_path': (content_path if (use_content | bool) else role_iso_path),
+          'source': ('content_root' if (use_content | bool) else 'role_container'),
+          'available': ((use_content | bool) or (use_role | bool))
+        }
+      }}
+  loop: "{{ tempxe_effective_isos | default([]) }}"
+  run_once: true
+
+- name: detect filesystem type for chosen tempxe iso binds
+  ansible.builtin.command:
+    cmd: findmnt -no FSTYPE -T {{ item.host_path }}
+  register: tempxe_iso_fs_types
+  changed_when: false
+  failed_when: false
+  loop: "{{ tempxe_iso_bind_sources | default([]) | selectattr('available') | list }}"
+  connection: local
+  run_once: true
+
+- name: set tempxe iso bind mount args
+  ansible.builtin.set_fact:
+    tempxe_iso_volume_args: >-
+      {%- set out = [] -%}
+      {%- for st in (tempxe_iso_fs_types.results | default([])) -%}
+        {%- set src = st.item -%}
+        {%- set fstype = (st.stdout | default('') | trim | lower) -%}
+        {%- if src.available | default(false) | bool -%}
+          {%- if fstype == 'iso9660' -%}
+            {%- set opts = 'ro' -%}
+          {%- else -%}
+            {%- set opts = 'ro,Z' -%}
+          {%- endif -%}
+          {%- set _ = out.append('-v ' ~ src.host_path ~ ':/var/pxe/' ~ src.name ~ ':' ~ opts) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  run_once: true
+
+- name: show tempxe iso bind choices
+  ansible.builtin.debug:
+    msg:
+      - "TempXE ISO binds: {{ tempxe_iso_volume_args | default([]) | join(' ') if (tempxe_iso_volume_args | default([]) | length > 0) else 'none' }}"
+      - "Sources: {{ tempxe_iso_bind_sources | default([]) | map(attribute='name') | zip(tempxe_iso_bind_sources | default([]) | map(attribute='source')) | map('join', '=') | join(', ') }}"
+  run_once: true

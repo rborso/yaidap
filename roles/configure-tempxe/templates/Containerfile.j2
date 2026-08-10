@@ -20,7 +20,7 @@ RUN dnf install -y \
     && dnf clean all
 
 # Create dir for PXE image
-RUN mkdir /var/pxe && mkdir /var/rpm && mkdir /var/lib/tftpboot/pxelinux.cfg && mkdir /var/lib/tftpboot/openwrt && mkdir /var/www/html/ks && mkdir /var/www/html/openwrt && mkdir /var/www/html/openwrt-ks && mkdir /var/www/html/discovery-ks && mkdir /var/www/html/discovery-data && mkdir /var/www/html/answers && mkdir /var/www/html/proxmox && mkdir /etc/dhcp/hosts
+RUN mkdir /var/pxe && mkdir /var/rpm && mkdir /var/lib/tftpboot/pxelinux.cfg && mkdir /var/lib/tftpboot/openwrt && mkdir /var/www/html/ks && mkdir /var/www/html/openwrt && mkdir /var/www/html/openwrt-ks && mkdir /var/www/html/discovery-ks && mkdir /var/www/html/discovery-helper && mkdir /var/www/html/discovery-data && mkdir /var/www/html/answers && mkdir /var/www/html/proxmox && mkdir /etc/dhcp/hosts
 
 # RUN wget https://mirror.karneval.cz/pub/linux/rockylinux/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso -O /mnt/rocky-9.iso
 
@@ -46,6 +46,7 @@ COPY hosts/ /etc/dhcp/hosts/
 COPY ks/ /var/www/html/ks/ 
 COPY openwrt-ks/ /var/www/html/openwrt-ks/
 COPY discovery-ks/ /var/www/html/discovery-ks/
+COPY discovery-helper/ /var/www/html/discovery-helper/
 COPY answers/ /var/www/html/answers/
 COPY tftpboot/ /var/lib/tftpboot/
 COPY openwrt/ /var/lib/tftpboot/openwrt/

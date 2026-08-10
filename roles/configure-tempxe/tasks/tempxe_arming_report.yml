@@ -1,0 +1,163 @@
+---
+# Build and print which hosts/MACs are armed for PXE install or discovery.
+# Expects normalized (or inventory) hostvars; safe to run_once on localhost.
+
+- name: initialize tempxe arming collections
+  ansible.builtin.set_fact:
+    tempxe_armed_rows: []
+    tempxe_armed_reinstall_hosts: []
+    tempxe_armed_discovery_hosts: []
+    tempxe_armed_local_boot_hosts: []
+    tempxe_armed_no_pxe_mac_hosts: []
+  run_once: true
+
+- name: collect per-host tempxe arming rows
+  ansible.builtin.set_fact:
+    tempxe_armed_rows: "{{ (tempxe_armed_rows | default([])) + [row] }}"
+  vars:
+    hv: "{{ hostvars[item] }}"
+    install_enabled: >-
+      {{
+        (
+          (hv.install_os)
+          if (hv.install_os is defined)
+          else (install_os if (install_os is defined) else false)
+        ) | bool
+      }}
+    discovery_enabled: "{{ (hv.tempxe_discovery | default({})).enabled | default(false) | bool }}"
+    openwrt_enabled: "{{ (hv.tempxe_openwrt_ztp | default({})).enabled | default(false) | bool }}"
+    proxmox_enabled: >-
+      {{
+        (
+          ((hv.proxmox_ai | default({})).enabled | default(false) | bool)
+          or ((hv.os | default('') | lower).startswith('proxmox'))
+        )
+      }}
+    pxe_macs: >-
+      {%- set out = [] -%}
+      {%- set ifaces = hv.interfaces | default([]) -%}
+      {%- if (ifaces | length) > 0 -%}
+        {%- for iface in ifaces -%}
+          {%- if (iface.pxe | default(false) | bool) -%}
+            {%- set mac = (iface.mac_address | default('') | string | trim) -%}
+            {%- if mac | length > 0 -%}
+              {%- set _ = out.append(mac | lower) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- else -%}
+        {%- for uplink in (hv.uplinks | default([])) -%}
+          {%- for nw in (uplink.networks | default([])) -%}
+            {%- if (nw.pxe | default(false) | bool) -%}
+              {%- set mac = (nw.mac_address | default(uplink.mac_address | default('')) | string | trim) -%}
+              {%- if mac | length > 0 -%}
+                {%- set _ = out.append(mac | lower) -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ out | unique }}
+    mode: >-
+      {%- if not install_enabled -%}
+      local_boot
+      {%- elif discovery_enabled -%}
+      discovery
+      {%- elif openwrt_enabled -%}
+      openwrt_ztp
+      {%- elif proxmox_enabled -%}
+      proxmox_ai
+      {%- else -%}
+      kickstart
+      {%- endif -%}
+    risk: >-
+      {%- if not install_enabled -%}
+      none
+      {%- elif (pxe_macs | length) == 0 -%}
+      no_pxe_mac
+      {%- elif discovery_enabled -%}
+      discovery_pxe
+      {%- else -%}
+      reinstall_pxe
+      {%- endif -%}
+    row:
+      host: "{{ item }}"
+      ansible_host: "{{ hv.ansible_host | default('') }}"
+      os: "{{ hv.os | default('') }}"
+      mode: "{{ mode }}"
+      risk: "{{ risk }}"
+      pxe_macs: "{{ pxe_macs }}"
+      line: >-
+        {{ item }} ip={{ hv.ansible_host | default('?') }}
+        mode={{ mode }} risk={{ risk }}
+        macs={{ (pxe_macs | join(', ')) if (pxe_macs | length > 0) else 'none' }}
+  loop: "{{ ansible_play_hosts_all }}"
+  run_once: true
+
+- name: summarize tempxe arming host lists
+  ansible.builtin.set_fact:
+    tempxe_armed_reinstall_hosts: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'reinstall_pxe')
+        | map(attribute='host')
+        | list
+      }}
+    tempxe_armed_discovery_hosts: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'discovery_pxe')
+        | map(attribute='host')
+        | list
+      }}
+    tempxe_armed_local_boot_hosts: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'none')
+        | map(attribute='host')
+        | list
+      }}
+    tempxe_armed_no_pxe_mac_hosts: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'no_pxe_mac')
+        | map(attribute='host')
+        | list
+      }}
+    tempxe_armed_reinstall_macs: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'reinstall_pxe')
+        | map(attribute='pxe_macs')
+        | flatten
+        | unique
+        | list
+      }}
+    tempxe_armed_discovery_macs: >-
+      {{
+        (tempxe_armed_rows | default([]))
+        | selectattr('risk', 'equalto', 'discovery_pxe')
+        | map(attribute='pxe_macs')
+        | flatten
+        | unique
+        | list
+      }}
+  run_once: true
+
+- name: print tempxe arming warning
+  ansible.builtin.debug:
+    msg:
+      - "============================================================"
+      - "TEMPXE ARMING REPORT — hosts that PXE-boot while the container runs"
+      - "============================================================"
+      - "REINSTALL on next PXE reboot (destructive): {{ tempxe_armed_reinstall_hosts | default([]) | join(', ') if (tempxe_armed_reinstall_hosts | default([]) | length > 0) else 'none' }}"
+      - "  MACs: {{ tempxe_armed_reinstall_macs | default([]) | join(', ') if (tempxe_armed_reinstall_macs | default([]) | length > 0) else 'none' }}"
+      - "DISCOVERY PXE (non-install wipe, still network-boots): {{ tempxe_armed_discovery_hosts | default([]) | join(', ') if (tempxe_armed_discovery_hosts | default([]) | length > 0) else 'none' }}"
+      - "  MACs: {{ tempxe_armed_discovery_macs | default([]) | join(', ') if (tempxe_armed_discovery_macs | default([]) | length > 0) else 'none' }}"
+      - "Local-boot only (install_os=false): {{ tempxe_armed_local_boot_hosts | default([]) | join(', ') if (tempxe_armed_local_boot_hosts | default([]) | length > 0) else 'none' }}"
+      - "install_os set but no pxe MAC: {{ tempxe_armed_no_pxe_mac_hosts | default([]) | join(', ') if (tempxe_armed_no_pxe_mac_hosts | default([]) | length > 0) else 'none' }}"
+      - "Per-host:"
+      - "{{ (tempxe_armed_rows | default([]) | map(attribute='line') | list) | join('\n') if (tempxe_armed_rows | default([]) | length > 0) else '  (no hosts in play)' }}"
+      - "Disarm when finished: ansible-playbook ... --tags tempxe_stop"
+      - "============================================================"
+  run_once: true

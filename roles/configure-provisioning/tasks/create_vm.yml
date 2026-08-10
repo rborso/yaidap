@@ -206,6 +206,18 @@
       {%- else -%}
       {{ '' }}
       {%- endif -%}
+    host_bridge_name: >-
+      {%- set ns = namespace(name='') -%}
+      {%- for upl in (hostvars[vm_location].uplinks | default([])) -%}
+        {%- if (upl.name | default('')) == (selected_uplink | string) -%}
+          {%- for hnw in (upl.networks | default([])) -%}
+            {%- if (hnw.network_name | default('')) == (item.network_name | default('')) -%}
+              {%- set ns.name = (hnw.bridge_name | default('')) -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.name }}
     resolved_interface: >-
       {{
         item
@@ -215,6 +227,7 @@
                 'selected_hypervisor_uplink': selected_uplink,
                 'bridge_name': (
                   item.bridge_name
+                  | default(host_bridge_name, true)
                   | default(((selected_uplink | string) ~ '_' ~ (item.network_name | string)), true)
                 ),
               }

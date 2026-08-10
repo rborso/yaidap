@@ -70,13 +70,14 @@
     that:
       - item.network_name | default('') | length > 0
       - item.network_name in configured_network_names
-      - item.ip | default('') | length > 0
       - selected_network_cidr | length > 0
-      - selected_network_cidr | ansible.utils.network_in_usable(item.ip)
+      - >
+          (item.ip | default('', true) | string | length) == 0
+          or selected_network_cidr | ansible.utils.network_in_usable(item.ip)
     fail_msg: >-
       Interface {{ item.network_name | default('unknown') }} on
-      {{ inventory_hostname }} must point to a defined network and its IP must
-      be usable inside that network CIDR.
+      {{ inventory_hostname }} must point to a defined network; when an IP is
+      set it must be usable inside that network CIDR.
   vars:
     selected_network_cidr: >-
       {{

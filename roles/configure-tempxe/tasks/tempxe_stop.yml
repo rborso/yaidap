@@ -1,0 +1,39 @@
+---
+# Stop and remove the tempxe PXE container (disarm runtime PXE).
+
+- name: load tempxe container facts
+  ansible.builtin.include_tasks: tempxe_container_facts.yml
+  run_once: true
+
+- name: stop tempxe pxe container when present
+  ansible.builtin.command:
+    cmd: "{{ tempxe_podman_cmd }} rm -f {{ tempxe_container_name_effective }}"
+  become: true
+  connection: local
+  run_once: true
+  register: tempxe_stop_result
+  changed_when: >-
+    (tempxe_container_status | default('absent')) != 'absent'
+    and (tempxe_stop_result.rc | default(1)) == 0
+  failed_when: false
+
+- name: refresh tempxe container status after stop
+  ansible.builtin.include_tasks: tempxe_container_facts.yml
+  run_once: true
+
+- name: confirm tempxe container is absent
+  ansible.builtin.assert:
+    that:
+      - tempxe_container_status == 'absent'
+    fail_msg: >-
+      Failed to remove TempXE container '{{ tempxe_container_name_effective }}'
+      (status={{ tempxe_container_status }}).
+  run_once: true
+
+- name: print tempxe disarmed message
+  ansible.builtin.debug:
+    msg:
+      - "TempXE container '{{ tempxe_container_name_effective }}' stopped/removed — PXE disarmed at runtime."
+      - "Boot files under roles/configure-tempxe/container/ are unchanged; rebuild if you need different arming."
+      - "Check inventory intent anytime with --tags tempxe_status"
+  run_once: true

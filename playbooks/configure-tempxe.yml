@@ -1,5 +1,5 @@
 ---
-- name: Build and run temporary PXE / ZTP workflows
+- name: Build temporary PXE / ZTP workflows (start/stop via dedicated tags)
   hosts: all
   gather_facts: false
   become: false

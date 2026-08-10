@@ -209,8 +209,10 @@
         if (hostvars[item.1].interfaces is defined and (hostvars[item.1].interfaces | length) > 0)
         else (
           hostvars[item.1].uplinks | default([])
+          | selectattr('networks', 'defined')
           | map(attribute='networks')
           | flatten
+          | list
         )
       }}
   when:

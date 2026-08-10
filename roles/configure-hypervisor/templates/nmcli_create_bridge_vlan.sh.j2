@@ -13,12 +13,22 @@ fi
 
 {% if item.ip is defined and item.ip | string | length > 0 %}
 {% if item.default_route | default(true) | bool %}
-nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway {{ item.gw | ansible.utils.ipmath(0) }} ipv4.never-default false ipv4.method manual ipv6.method ignore connection.autoconnect true
+desired_ipv4="{{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }}"
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses "${desired_ipv4}" ipv4.gateway {{ item.gw | ansible.utils.ipmath(0) }} ipv4.never-default false ipv4.method manual ipv6.method ignore connection.autoconnect true
 {% else %}
-nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses {{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }} ipv4.gateway "" ipv4.never-default true ipv4.method manual ipv6.method ignore connection.autoconnect true
+desired_ipv4="{{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }}"
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.addresses "${desired_ipv4}" ipv4.gateway "" ipv4.never-default true ipv4.method manual ipv6.method ignore connection.autoconnect true
 {% endif %}
+current_ipv4="$(nmcli -g IP4.ADDRESS device show "${bridge_ifname}" 2>/dev/null | head -n1 || true)"
+configured_ipv4="$(nmcli -g ipv4.addresses connection show "${bridge_conn}" 2>/dev/null | head -n1 || true)"
+if [ "${current_ipv4}" != "${desired_ipv4}" ] || [ "${configured_ipv4}" != "${desired_ipv4}" ]; then
+  changed=1
+fi
 {% else %}
 nmcli c modify "${bridge_conn}" bridge.stp no ipv4.method disabled ipv6.method ignore connection.autoconnect true
+if nmcli -g IP4.ADDRESS device show "${bridge_ifname}" 2>/dev/null | grep -q .; then
+  changed=1
+fi
 {% endif %}
 
 if ! nmcli -t -f NAME connection show | grep -Fxq "${vlan_conn}"; then

@@ -20,7 +20,9 @@ tempxe_openwrt_ztp:
   enabled: false
   install_disk: ""
   reboot_delay_seconds: 2
+check_host_details_export_inventory: true
 check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/lab/generated"
 raid: false
 legacy: false
 dns: 172.16.10.1

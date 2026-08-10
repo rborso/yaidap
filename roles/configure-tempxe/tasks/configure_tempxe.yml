@@ -137,8 +137,18 @@
     - "{{ role_path }}/container/ks"
     - "{{ role_path }}/container/openwrt-ks"
     - "{{ role_path }}/container/discovery-ks"
+    - "{{ role_path }}/container/discovery-helper"
     - "{{ role_path }}/container/hosts"
     - "{{ role_path }}/container/answers"
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: publish shared discovery collector into tempxe tree
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../roles/configure-common/files/yaidap_discover.sh"
+    dest: "{{ role_path }}/container/discovery-helper/yaidap_discover.sh"
+    mode: '0755'
   connection: local
   delegate_facts: true
   run_once: true
@@ -444,6 +454,8 @@
     src: discovery.ks.j2
     dest: "{{ role_path }}/container/discovery-ks/{{ inventory_hostname }}.cfg"
     mode: '0644'
+  vars:
+    yaidap_discover_script: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/configure-common/files/yaidap_discover.sh') }}"
   connection: local
   delegate_facts: true
   when: tempxe_is_discovery
@@ -702,97 +714,17 @@
   ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
   run_once: true
 
-- name: summarize tempxe host modes
-  ansible.builtin.set_fact:
-    tempxe_install_hosts: >-
-      {%- set out = [] -%}
-      {%- for h in ansible_play_hosts_all -%}
-      {%- set install_enabled = ((hostvars[h].install_os) if (hostvars[h].install_os is defined) else (install_os if (install_os is defined) else false)) | bool -%}
-      {%- set discovery_enabled = ((hostvars[h].tempxe_discovery | default({})).enabled | default(false)) -%}
-      {%- set openwrt_enabled = ((hostvars[h].tempxe_openwrt_ztp | default({})).enabled | default(false)) -%}
-      {%- set proxmox_enabled = (((hostvars[h].proxmox_ai | default({})).enabled | default(false)) or ((hostvars[h].os | default('') | lower).startswith('proxmox'))) -%}
-      {%- if install_enabled and (not discovery_enabled) and (not openwrt_enabled) and (not proxmox_enabled) -%}
-      {%- set _ = out.append(h) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-    tempxe_discovery_hosts: >-
-      {%- set out = [] -%}
-      {%- for h in ansible_play_hosts_all -%}
-      {%- set install_enabled = ((hostvars[h].install_os) if (hostvars[h].install_os is defined) else (install_os if (install_os is defined) else false)) | bool -%}
-      {%- set discovery_enabled = ((hostvars[h].tempxe_discovery | default({})).enabled | default(false)) -%}
-      {%- if install_enabled and discovery_enabled -%}
-      {%- set _ = out.append(h) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-    tempxe_openwrt_ztp_hosts: >-
-      {%- set out = [] -%}
-      {%- for h in ansible_play_hosts_all -%}
-      {%- set install_enabled = ((hostvars[h].install_os) if (hostvars[h].install_os is defined) else (install_os if (install_os is defined) else false)) | bool -%}
-      {%- set discovery_enabled = ((hostvars[h].tempxe_discovery | default({})).enabled | default(false)) -%}
-      {%- set openwrt_enabled = ((hostvars[h].tempxe_openwrt_ztp | default({})).enabled | default(false)) -%}
-      {%- if install_enabled and openwrt_enabled and (not discovery_enabled) -%}
-      {%- set _ = out.append(h) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-    tempxe_proxmox_ai_hosts: >-
-      {%- set out = [] -%}
-      {%- for h in ansible_play_hosts_all -%}
-      {%- set install_enabled = ((hostvars[h].install_os) if (hostvars[h].install_os is defined) else (install_os if (install_os is defined) else false)) | bool -%}
-      {%- set discovery_enabled = ((hostvars[h].tempxe_discovery | default({})).enabled | default(false)) -%}
-      {%- set openwrt_enabled = ((hostvars[h].tempxe_openwrt_ztp | default({})).enabled | default(false)) -%}
-      {%- set proxmox_enabled = (((hostvars[h].proxmox_ai | default({})).enabled | default(false)) or ((hostvars[h].os | default('') | lower).startswith('proxmox'))) -%}
-      {%- if install_enabled and proxmox_enabled and (not discovery_enabled) and (not openwrt_enabled) -%}
-      {%- set _ = out.append(h) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-    tempxe_local_boot_hosts: >-
-      {%- set out = [] -%}
-      {%- for h in ansible_play_hosts_all -%}
-      {%- set install_enabled = ((hostvars[h].install_os) if (hostvars[h].install_os is defined) else (install_os if (install_os is defined) else false)) | bool -%}
-      {%- if not install_enabled -%}
-      {%- set _ = out.append(h) -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out }}
-  connection: local
-  delegate_facts: true
+- name: print tempxe arming report after build
+  ansible.builtin.include_tasks: tempxe_arming_report.yml
   run_once: true
 
-- name: debug tempxe mode summary
+- name: remind operator to use lifecycle tags
   ansible.builtin.debug:
     msg:
-      - "TempXE install hosts (kickstart): {{ hostvars['localhost'].tempxe_install_hosts | default([]) | join(', ') if (hostvars['localhost'].tempxe_install_hosts | default([]) | length > 0) else 'none' }}"
-      - "TempXE discovery hosts: {{ hostvars['localhost'].tempxe_discovery_hosts | default([]) | join(', ') if (hostvars['localhost'].tempxe_discovery_hosts | default([]) | length > 0) else 'none' }}"
-      - "TempXE OpenWrt ZTP hosts: {{ hostvars['localhost'].tempxe_openwrt_ztp_hosts | default([]) | join(', ') if (hostvars['localhost'].tempxe_openwrt_ztp_hosts | default([]) | length > 0) else 'none' }}"
-      - "TempXE Proxmox AI hosts: {{ hostvars['localhost'].tempxe_proxmox_ai_hosts | default([]) | join(', ') if (hostvars['localhost'].tempxe_proxmox_ai_hosts | default([]) | length > 0) else 'none' }}"
-      - "TempXE local-boot-only hosts (install_os=false): {{ hostvars['localhost'].tempxe_local_boot_hosts | default([]) | join(', ') if (hostvars['localhost'].tempxe_local_boot_hosts | default([]) | length > 0) else 'none' }}"
-  connection: local
-  delegate_facts: true
-  run_once: true
-
-- name: show podman build command debug
-  ansible.builtin.debug:
-    msg: "Don't forget to tweak/disable your local firewall!"
-  become: true
-  connection: local
-  delegate_facts: True
-  run_once: true
-
-- name: show podman build command debug
-  ansible.builtin.debug:
-    msg: >-
-      sudo podman
-      {% if tempxe_podman_root | default('') | length > 0 %}--root {{ tempxe_podman_root }}{% endif %}
-      {% if tempxe_podman_runroot | default('') | length > 0 %}--runroot {{ tempxe_podman_runroot }}{% endif %}
-      run -d --replace --name pxe-server --net=host
-      --cap-add=NET_ADMIN --cap-add=NET_RAW
-      {% for iso in tempxe_effective_isos %}-v {{ role_path }}/container/{{ iso.name }}:/var/pxe/{{ iso.name }}:ro,Z {% endfor %}
-      tempxe:rocky9
-  become: true
-  connection: local
-  delegate_facts: True
+      - "TempXE image built (tempxe:rocky9). Container is NOT started by configure_tempxe."
+      - "Review the arming report above, then:"
+      - "  start:  ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_start --limit <hosts> -e tempxe_confirm=true"
+      - "  status: ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_status"
+      - "  stop:   ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_stop"
+      - "Don't forget to tweak/disable your local firewall on the PXE path if needed."
   run_once: true

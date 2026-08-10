@@ -28,8 +28,12 @@ Roles are tag-gated (`never` + explicit tags). Nothing runs unless you pass tags
 # 1) Prepare hypervisor bridges / packages / firewalld
 ansible-playbook playbooks/configure-hypervisors.yml --tags prepare
 
-# 2) Optional: temporary PXE / ZTP container workflow
-ansible-playbook playbooks/configure-tempxe.yml --tags configure_tempxe
+# 2) Optional: temporary PXE / ZTP (build → start → stop)
+ansible-playbook playbooks/configure-tempxe.yml --tags configure_tempxe --limit pxe-test01
+ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_status --limit pxe-test01
+ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start --limit pxe-test01 -e tempxe_confirm=true
+# ... PXE install ...
+ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_stop
 
 # 3) Create a guest VM from inventory
 ansible-playbook playbooks/provision-vms.yml --tags create --limit vm01
@@ -45,9 +49,15 @@ Useful tags:
 | `prepare` | Host prep (common + hypervisor bridges, firewalld when enabled) |
 | `configure_firewalld` | Firewalld-only path inside common |
 | `create` / `destroy` | VM lifecycle |
-| `configure_tempxe` | Build/run tempxe |
-| `check_host_details` | Hardware discovery export |
+| `configure_tempxe` | Build tempxe image/boot files (does not start container) |
+| `tempxe_status` / `tempxe_start` / `tempxe_stop` | Arming report; start PXE (confirm); stop/disarm |
+| `check_host_details` | Hardware discovery export (`notes` + inventory draft) |
 | `validate` | Role input validation |
+
+```bash
+# Discover any Linux host (Rocky, Debian/Proxmox, …); writes inventory/lab/generated/
+ansible-playbook -i inventory/lab playbooks/discover-hosts.yml --tags check_host_details --limit nested-hv01
+```
 
 ## firewalld
 

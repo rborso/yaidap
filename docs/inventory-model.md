@@ -72,3 +72,27 @@ before hypervisor, firewalld, and provisioning logic runs.
 
 Guests set `vm_location` to the inventory hostname of the hypervisor that should
 own the VM. `provisioning_provider` defaults to `libvirt` (`proxmox` also exists).
+
+## Discovery notes
+
+`playbooks/discover-hosts.yml` (tag `check_host_details`) and tempxe
+`tempxe_discovery` collect hardware into a generated host_vars draft.
+
+Generated `uplinks` / `notes.nics` include **physical NICs only** (sysfs
+`/sys/class/net/<if>` not under `devices/virtual`). Bridges, bonds, VLANs,
+dummy, and vnet taps are omitted so the draft describes the host, not the
+current runtime network stack.
+
+Inventory-shaped fields stay under `disks` / `uplinks`. Extra detail that is
+**not** consumed by prepare/create roles is stored under `notes`:
+
+| `notes` key | Contents |
+|---|---|
+| `system` / `motherboard` / `bios` | DMI product and board identity |
+| `cpu` | Vendor, model, topology, hypervisor |
+| `memory` | Total KiB + DIMM manufacturer/part/serial |
+| `disks` | Vendor, model, serial, WWN, transport (beyond inventory `disks[].disk`) |
+| `gpus` | PCI address, vendor name/id, device id, driver |
+| `nics` | ifname + MAC (informational) |
+
+A JSON twin is written next to the YAML as `*.notes.json`.
