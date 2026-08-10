@@ -1,8 +1,8 @@
 {% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
-#text --non-interactive
-# graphical
-text
-# reboot after installing
+{% set ks_password = cloudinit_password | default('yaidap-lab-only') %}
+{% set ks_password_hash = ks_password | password_hash('sha512') %}
+# Fully non-interactive: do not pause on errors (text mode waits for input).
+cmdline
 reboot
 
 # installation source (AppStream)
@@ -12,31 +12,58 @@ url --url="http://{{ pxe_server_ip }}/{{ os }}"
 
 # installation packages
 %packages
-#@^server-product-environment
 @^minimal-environment
 %end
 
 skipx
-# keyboard layouts
-keyboard --xlayouts='hu(standard)'
-
-# system locale
+keyboard --vckeymap=us --xlayouts='us'
 lang en_US.UTF-8
 
-# network settings
+# network settings — only the PXE/install NIC gets the inventory IP.
+# Extra bond-member NICs must stay down; assigning the same IP to both
+# breaks routing and stalls package download.
 {% set install_interfaces = interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list %}
 {% if install_interfaces | length == 0 and interfaces | length > 0 %}
 {% set install_interfaces = [interfaces[0]] %}
 {% endif %}
-{% for if in install_interfaces %} 
-network --hostname={{ inventory_hostname }}.{{ domain }} --bootproto=static --ip={{ if.ip }} --device={{ if.mac_address }} --netmask={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='cidr')| first | ansible.utils.ipaddr('netmask') }} --gateway={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='gw') | first | ansible.utils.ipmath(0) }} --nameserver={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='dns') | first }}
+{% set install_macs = install_interfaces | map(attribute='mac_address') | map('lower') | list %}
+{% for if in install_interfaces %}
+network --hostname={{ inventory_hostname }}.{{ domain }} --bootproto=static --ip={{ if.ip }} --device={{ if.mac_address }} --netmask={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='cidr')| first | ansible.utils.ipaddr('netmask') }} --gateway={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='gw') | first | ansible.utils.ipmath(0) }} --nameserver={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='dns') | first }} --activate
 {% endfor %}
-#--bootproto=static --ip={{ ansible_host }} 
-
-# enable first boot setup
-firstboot --enable
+{# Rocky/RHEL 9 Anaconda dropped --bootproto=none. Leave non-PXE bond
+   members unmentioned so they stay down during install (avoids duplicate IP). #}
 
 
+# Destroy leftover hypervisor LVM (e.g. Proxmox pve) before partitioning.
+# Soft wipefs alone fails while VGs are busy and leaves Anaconda unable
+# to allocate the kickstart scheme ("Installation Destination insufficient").
+%pre --interpreter=/bin/bash --log=/tmp/ks-pre.log
+set -x
+vgchange -an || true
+for vg in $(vgs --noheadings -o vg_name 2>/dev/null); do
+  lvremove -ff "$vg" || true
+  vgremove -ff "$vg" || true
+done
+pvremove -ff --select all || true
+dmsetup remove_all || true
+for d in /dev/sda /dev/nvme0n1 /dev/vda; do
+  [ -b "$d" ] || continue
+  for p in ${d}[0-9]* ${d}p[0-9]*; do
+    [ -b "$p" ] || continue
+    wipefs -af "$p" || true
+  done
+  sgdisk --zap-all "$d" || true
+  dd if=/dev/zero of="$d" bs=1M count=16 status=none || true
+  wipefs -af "$d" || true
+done
+partprobe || true
+udevadm settle || true
+%end
+
+firstboot --disable
+
+# Allow SSH into the installer for debugging hung installs.
+sshpw --username=root --iscrypted {{ ks_password_hash }}
 
 # initialize all partition tables
 {% if raid %}
@@ -48,15 +75,15 @@ ignoredisk --only-use={{ disks[0].disk }}
 zerombr
 clearpart --drives={{ disks[0].disk }} --all --initlabel
 {% endif %}
-# partitioning
-# for [/boot/efi], it needs only for UEFI clients
-# Separate bios and uefi boot
 
+# Partitioning
+# reqpart creates biosboot (BIOS/GPT) or EFI as required by firmware.
+# UEFI still needs an explicit /boot/efi when not using autopart.
 {% if raid %}
 part raid.01 --ondisk={{ disks[0].disk }} --size=1024
-part raid.02 --ondisk={{ disks[0].disk }} --size=30720
+part raid.02 --ondisk={{ disks[0].disk }} --size=4096 --grow
 part raid.11 --ondisk={{ disks[1].disk }} --size=1024
-part raid.12 --ondisk={{ disks[1].disk }} --size=30720
+part raid.12 --ondisk={{ disks[1].disk }} --size=4096 --grow
 {% if legacy %}
 raid /boot --fstype="xfs" --level=RAID1 --device=boot raid.01 raid.11
 {% else %}
@@ -64,45 +91,35 @@ raid /boot/efi --fstype="efi" --level=RAID1 --device=efi raid.01 raid.11
 {% endif %}
 raid / --fstype="xfs" --device=root --level=RAID1 raid.02 raid.12
 {% else %}
+reqpart
 {% if legacy %}
 part /boot --fstype="xfs" --ondisk={{ disks[0].disk }} --size=1024
 {% else %}
-part /boot/efi --fstype="vfat" --ondisk={{ disks[0].disk }} --size=512
+part /boot/efi --fstype="efi" --ondisk={{ disks[0].disk }} --size=512
 {% endif %}
-part / --fstype="xfs" --ondisk={{ disks[0].disk }} --size={{ (disks[0].size - 2) * 1024 }}
+part / --fstype="xfs" --ondisk={{ disks[0].disk }} --size=4096 --grow
 {% endif %}
 
-# system timezone
+bootloader --location=mbr --boot-drive={{ disks[0].disk }}
 timezone Europe/Budapest --utc
 
-# root password
-rootpw --iscrypted $2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYdqa1e 
-# for other user settings if adding
-user --name=linux --gecos="linux" --groups="wheel"
-sshkey --username=linux "{{ ssh_pubkey }}" 
-
-# post install script
-%post --interpreter=/bin/bash
-
-echo "=============================="
-echo "check the ip "
-echo "=============================="
-ip a
-
-echo "=============================="
-echo "Kickstart post install script "
-echo "=============================="
-
-{% if legacy %}
-curl -X POST -d "path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook
-{% else %}
-curl -X POST -d "path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook
+rootpw --iscrypted {{ ks_password_hash }}
+user --name=linux --gecos="linux" --groups="wheel" --iscrypted --password={{ ks_password_hash }}
+{% if ssh_pubkey is defined and (ssh_pubkey | string | length) > 0 %}
+sshkey --username=linux "{{ ssh_pubkey }}"
 {% endif %}
 
+%post --interpreter=/bin/bash --log=/root/ks-post.log
+set -x
+ip a || true
+{% if legacy %}
+curl -X POST -d "path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% else %}
+curl -X POST -d "path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% endif %}
 echo "%wheel        ALL=(ALL)       NOPASSWD: ALL" >> /etc/sudoers.d/wheel
-
+chmod 440 /etc/sudoers.d/wheel
 %end
 
-# enable Kdump
-%addon com_redhat_kdump --enable --reserve-mb='auto'
+%addon com_redhat_kdump --disable
 %end

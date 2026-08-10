@@ -1,22 +1,16 @@
 ---
-# Bare-metal Proxmox VE host (GPU passthrough lab).
-# Bond: enp2s0 + USB NIC → bond0 → vmbr0 @ ansible_host.
-os: proxmox-8
+# Bare-metal Rocky 9 GPU / libvirt host.
+# Single-NIC mgmt bridge (bonding deferred — dual-NIC bond mid-prepare
+# drops SSH before the bridge gets the host IP).
+os: rocky-9
 legacy: true
 install_os: false
 configure_firewalld: false
 configure_ntp: false
-ansible_user: root
+ansible_user: linux
 ansible_python_interpreter: /usr/bin/python3
-allow_management_nic_rewire: false
+allow_management_nic_rewire: true
 validate_hypervisor_vm_network_uplinks: false
-
-# Do not re-arm Proxmox AI after the successful install.
-proxmox_ai:
-  enabled: false
-
-proxmox_bridge_map:
-  mgmt_nw: vmbr0
 
 disks:
   - name: bootdisk
@@ -27,33 +21,21 @@ disks:
     use_full_disk: true
 
 uplinks:
-  - name: n0p0m0
+  - name: n0p0
     interface: enp2s0
     mac_address: "70:85:c2:d4:5a:95"
-  - name: n0p0m1
-    interface: enp0s20f0u2
-    mac_address: "00:0e:c6:b5:aa:c9"
-  - name: n0p0
-    type: bond
-    mode: active-backup
-    miimon: 100
-    members:
-      - n0p0m0
-      - n0p0m1
     physical_network: default_l2
-    mac_address: "70:85:c2:d4:5a:95"
     networks:
       - zone: external
         model: virtio
         cloudinit: false
-        pxe: false
+        pxe: true
         network_name: mgmt_nw
         vm_network: true
-        bridge_name: vmbr0
+        bridge_name: n0p0_mgmt_nw
         ip: "{{ ansible_host }}"
         tcp_open:
           - 22
-          - 8006
           - 5900-5999
         udp_open: []
         services_open: []

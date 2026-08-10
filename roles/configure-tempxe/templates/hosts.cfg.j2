@@ -15,10 +15,15 @@
 {% set _ = ns.macs.append(member_mac) %}
 {% endif %}
 {% endfor %}
+{# Primary MAC keeps ansible_host. Extra bond MACs get a distinct PXE-only IP
+   so Anaconda cannot end up with the same address on two NICs. #}
+{% set pxe_network = (networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | list | first | default({})) %}
+{% set secondary_base = pxe_network.dhcp_end | default(ansible_host) %}
 {% for mac in ns.macs %}
+{% set host_ip = ansible_host if loop.first else (secondary_base | ansible.utils.ipmath(0 - (loop.index0))) %}
 host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endif %} {
     hardware ethernet {{ mac }};
-    fixed-address {{ ansible_host }};
+    fixed-address {{ host_ip }};
     option host-name {{ inventory_hostname }};
     option domain-name "{{ domain }}";
 {% if is_proxmox_ai %}

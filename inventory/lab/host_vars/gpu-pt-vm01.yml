@@ -1,16 +1,13 @@
 ---
-# Rocky 9 guest with NVIDIA GTX 1650 passthrough on Proxmox lab-gpu01.
+# Rocky 9 guest with NVIDIA GTX 1650 passthrough on Rocky lab-gpu01 (libvirt).
 os: rocky-9
 legacy: false
 install_os: false
 configure_firewalld: false
-provisioning_provider: proxmox
+provisioning_provider: libvirt
 vm_location: lab-gpu01
 memory: 4096
 cores: 4
-proxmox_cloud_image: true
-proxmox_cloudinit_storage: local-lvm
-proxmox_disk_bus: scsi
 
 gpu_passthrough:
   enabled: true
@@ -22,12 +19,12 @@ gpu_passthrough:
 
 disks:
   - name: bootdisk
-    disk: scsi0
+    disk: vda
     bootdisk: true
     device: 0
     format: qcow2
     size: 40
-    storage: local-lvm
+    storage: local
 
 uplinks:
   - name: n0p0
