@@ -6,7 +6,7 @@
     state: present
   when:
     - os is defined
-    - os == 'rocky-9'
+    - (os | string | lower).startswith('rocky')
 
 - name: install common_packages
   ansible.builtin.dnf:

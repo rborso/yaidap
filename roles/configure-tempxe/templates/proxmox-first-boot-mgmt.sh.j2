@@ -1,0 +1,55 @@
+#!/bin/bash
+# YAIDAP Proxmox first-boot: ensure vmbr0 enslaves the inventory MAC NIC.
+# Debian installer may record bridge-ports as ens1 while the installed
+# systemd udev names the same PCI device enpXsY (common on q35 + e1000).
+set -euo pipefail
+
+MAC="{{ interfaces[0].mac_address | lower }}"
+BRIDGE="{{ interfaces[0].bridge_name | default('vmbr0') }}"
+
+log() { echo "yaidap-first-boot-mgmt: $*"; }
+
+if_by_mac() {
+  local want="$1" iface mac
+  want="$(echo "$want" | tr 'A-F' 'a-f')"
+  for iface in /sys/class/net/*; do
+    [ -e "${iface}/address" ] || continue
+    mac="$(tr 'A-F' 'a-f' < "${iface}/address")"
+    if [ "$mac" = "$want" ]; then
+      basename "$iface"
+      return 0
+    fi
+  done
+  return 1
+}
+
+IFACE="$(if_by_mac "${MAC}" || true)"
+if [ -z "${IFACE}" ]; then
+  log "MAC ${MAC} not found; leaving networking unchanged"
+  exit 0
+fi
+
+IFACES_FILE=/etc/network/interfaces
+if [ ! -f "${IFACES_FILE}" ]; then
+  log "no ${IFACES_FILE}; nothing to fix"
+  exit 0
+fi
+
+if grep -qE "^[[:space:]]*bridge-ports[[:space:]]+${IFACE}([[:space:]]|$)" "${IFACES_FILE}"; then
+  log "bridge-ports already uses ${IFACE}"
+  exit 0
+fi
+
+log "rewriting bridge-ports to ${IFACE} (MAC ${MAC})"
+cp -a "${IFACES_FILE}" "${IFACES_FILE}.yaidap-bak"
+# Replace any bridge-ports line under the management bridge stanza-ish: global replace is OK for single-NIC AI hosts.
+sed -i -E "s/^([[:space:]]*bridge-ports)[[:space:]].*/\\1 ${IFACE}/" "${IFACES_FILE}"
+
+if command -v ifreload >/dev/null 2>&1; then
+  ifreload -a || true
+else
+  ifdown "${BRIDGE}" 2>/dev/null || true
+  ifup "${BRIDGE}" 2>/dev/null || true
+fi
+
+log "done"

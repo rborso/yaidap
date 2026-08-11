@@ -1,6 +1,11 @@
 isos:
   - name: rocky-9
-    url: https://mirror.karneval.cz/pub/linux/rockylinux/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso
+    url: https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso
+    repo: Minimal
+    kernel_path: images/pxeboot/vmlinuz
+    initrd_path: images/pxeboot/initrd.img
+  - name: rocky-10
+    url: https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10-latest-x86_64-minimal.iso
     repo: Minimal
     kernel_path: images/pxeboot/vmlinuz
     initrd_path: images/pxeboot/initrd.img
@@ -11,5 +16,9 @@ isos:
     initrd_path: images/pxeboot/initrd.img
   - name: proxmox-8
     url: https://download.proxmox.com/iso/proxmox-ve_8.4-1.iso
+    kernel_path: boot/linux26
+    initrd_path: boot/initrd.img
+  - name: proxmox-9
+    url: https://download.proxmox.com/iso/proxmox-ve_9.2-1.iso
     kernel_path: boot/linux26
     initrd_path: boot/initrd.img

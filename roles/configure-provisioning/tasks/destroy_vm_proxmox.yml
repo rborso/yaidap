@@ -76,3 +76,10 @@
     - proxmox_destroy_vmid_effective | string | length > 0
     - proxmox_destroy_state.rc == 0
     - not proxmox_destroy_data_effective
+
+- name: remove proxmox cicustom network snippet
+  ansible.builtin.file:
+    path: "/var/lib/vz/snippets/yaidap-{{ inventory_hostname }}-network.yaml"
+    state: absent
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true

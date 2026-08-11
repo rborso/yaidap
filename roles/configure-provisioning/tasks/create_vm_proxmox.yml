@@ -120,7 +120,7 @@
           '--onboot', (1 if (proxmox_onboot | default(true) | bool) else 0) | string,
           '--scsihw', 'virtio-scsi-single',
           '--cpu', ('host,hidden=1,flags=+pcid' if proxmox_gpu_enabled else 'host'),
-          '--machine', ('q35' if proxmox_gpu_enabled else 'i440fx'),
+          '--machine', ('q35' if proxmox_gpu_enabled else 'pc'),
         ]
         + (['--bios', 'ovmf'] if proxmox_gpu_enabled else [])
       }}
@@ -307,8 +307,6 @@
       - "{{ cloudinit_user }}"
       - --cipassword
       - "{{ cloudinit_password }}"
-      - --ipconfig0
-      - "ip={{ ansible_host }}/{{ proxmox_ci_prefix }},gw={{ proxmox_ci_gw }}"
       - --nameserver
       - "{{ proxmox_ci_dns }}"
       - --searchdomain
@@ -323,10 +321,95 @@
         | first
         | default({})
       }}
-    proxmox_ci_prefix: "{{ proxmox_ci_network.cidr | ansible.utils.ipaddr('prefix') }}"
-    proxmox_ci_gw: "{{ proxmox_ci_network.gw | ansible.utils.ipaddr('address') }}"
     proxmox_ci_dns: "{{ proxmox_ci_network.dns | default(dns | default('1.1.1.1')) }}"
     proxmox_ci_domain: "{{ proxmox_ci_network.domain | default(domain | default('local')) }}"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: ensure proxmox local storage allows snippets for cicustom network
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      mkdir -p /var/lib/vz/snippets
+      cur="$(awk '
+        $1=="dir:" && $2=="local" {inlocal=1; next}
+        inlocal && /^[a-z]/ {inlocal=0}
+        inlocal && $1=="content" {
+          sub(/^content[[:space:]]+/, "", $0)
+          print
+          exit
+        }
+      ' /etc/pve/storage.cfg)"
+      case ",${cur}," in
+        *,snippets,*) ;;
+        *)
+          if [ -n "${cur}" ]; then
+            pvesm set local --content "${cur},snippets"
+          else
+            pvesm set local --content snippets
+          fi
+          ;;
+      esac
+    executable: /bin/bash
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: publish proxmox cicustom network-config snippet
+  ansible.builtin.template:
+    src: proxmox-cloudinit-network.j2
+    dest: "/var/lib/vz/snippets/yaidap-{{ inventory_hostname }}-network.yaml"
+    mode: '0644'
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: attach proxmox cicustom network snippet
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - --cicustom
+      - "network=local:snippets/yaidap-{{ inventory_hostname }}-network.yaml"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_cloud_image_enabled
+
+- name: configure proxmox cloud-init ipconfig per interface
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
+      - "--ipconfig{{ index }}"
+      - "{{ proxmox_ipconfig_value }}"
+  vars:
+    proxmox_ip_raw: "{{ item.ip | default('') | string | trim }}"
+    proxmox_use_dhcp: "{{ (item.infra_dhcp | default(false) | bool) or ((proxmox_ip_raw | lower) == 'dhcp') }}"
+    proxmox_iface_net: >-
+      {{
+        networks
+        | selectattr('network_name', 'equalto', item.network_name)
+        | list
+        | first
+        | default({})
+      }}
+    proxmox_ipconfig_value: >-
+      {%- if proxmox_use_dhcp | bool -%}
+      ip=dhcp
+      {%- elif (proxmox_ip_raw | length) > 0 -%}
+      ip={{ proxmox_ip_raw }}/{{ proxmox_iface_net.cidr | ansible.utils.ipaddr('prefix') }}{% if (item.default_route | default(index == 0)) | bool %},gw={{ proxmox_iface_net.gw | ansible.utils.ipaddr('address') }}{% endif %}
+      {%- else -%}
+      ip=manual
+      {%- endif -%}
+  loop: "{{ interfaces }}"
+  loop_control:
+    index_var: index
   changed_when: false
   delegate_to: "{{ vm_location }}"
   delegate_facts: true

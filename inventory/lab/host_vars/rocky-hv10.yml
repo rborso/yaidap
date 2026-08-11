@@ -1,0 +1,37 @@
+---
+# Nested Rocky 10 hypervisor on virt02 (yaidap-rocky-hv10).
+os: rocky-10
+legacy: false
+configure_firewalld: true
+allow_management_nic_rewire: true
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    size: 40
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    mac_address: "52:54:00:c0:10:01"
+    interface: eth0
+    networks:
+      - zone: lab
+        model: virtio
+        cloudinit: false
+        pxe: false
+        network_name: lab_nw
+        vm_network: true
+        bridge_name: n0p0_lab_nw
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open:
+          - 67
+          - 68
+          - 69
+        services_open: []

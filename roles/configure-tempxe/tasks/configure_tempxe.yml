@@ -87,14 +87,21 @@
   run_once: true
 
 - name: collect required ISO names from selected hosts
+  # Single-shot map so multi-OS plays keep every OS (loop+hostvars mid-task
+  # updates are not visible; delegated set_fact also templates from the play host).
   ansible.builtin.set_fact:
-    tempxe_required_iso_names: "{{ ((hostvars['localhost'].tempxe_required_iso_names | default([])) + [hostvars[item].os | default('')]) | reject('equalto', '') | unique }}"
-  loop: "{{ ansible_play_hosts_all }}"
+    tempxe_required_iso_names: >-
+      {%- set names = [] -%}
+      {%- for h in ansible_play_hosts_all -%}
+        {%- if not (hostvars[h].tempxe_is_openwrt_ztp | default(false) | bool) -%}
+          {%- set _ = names.append(hostvars[h].os | default('')) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ names | reject('equalto', '') | unique | list }}
   delegate_to: localhost
   connection: local
   delegate_facts: true
   run_once: true
-  when: not (hostvars[item].tempxe_is_openwrt_ztp | default(false))
 
 - name: build required ISO list for this play
   ansible.builtin.set_fact:
@@ -654,6 +661,18 @@
     - tempxe_is_proxmox
     - ((proxmox_ai | default({})).first_boot.configure_bond | default(false) | bool)
 
+- name: generate proxmox first-boot mgmt bridge fix script
+  ansible.builtin.template:
+    src: proxmox-first-boot-mgmt.sh.j2
+    dest: "{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"
+    mode: '0755'
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - ((proxmox_ai | default({})).fix_mgmt_bridge | default(true) | bool)
+    - not ((proxmox_ai | default({})).first_boot.configure_bond | default(false) | bool)
+
 - name: generate proxmox iPXE boot script
   ansible.builtin.template:
     src: proxmox-boot.ipxe.j2
@@ -849,9 +868,10 @@
       install -m 0644 "${WORK}/auto-installer-mode.toml" "${ROOT}/auto-installer-mode.toml"
       install -m 0644 "${ISO_PATH}" "${ROOT}/proxmox.iso"
 
+      rm -f "${OUT}"
       (
         cd "${ROOT}"
-        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T0 -o "${OUT}"
+        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T0 -f -o "${OUT}"
       )
   become: true
   connection: local

@@ -25,9 +25,16 @@ default local
 prompt 0
 timeout 10
 {% else %}
-default vesamenu.c32
-prompt 1
-timeout 60
+{# Headless/fake-BM installs: skip vesamenu (needs VGA) and boot kickstart immediately. #}
+{% if install_enabled %}
+default linux
+prompt 0
+timeout 10
+{% else %}
+default local
+prompt 0
+timeout 10
+{% endif %}
 {% endif %}
 
 #INSTALL_START
@@ -58,7 +65,7 @@ label linux
   menu label ^Install {{ os }}
   menu default
   kernel {{ os }}/vmlinuz
-  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0 console=ttyS0,115200n8
 {% endif %}
 {% endif %}
 #INSTALL_END
@@ -92,7 +99,7 @@ menuentry 'install {{ os }} (auto)' {
 }
 {% else %}
 menuentry 'install {{ os }}' {
-    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0
+    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0 console=ttyS0,115200n8
     initrdefi {{ os }}/initrd.img
 }
 {% endif %}

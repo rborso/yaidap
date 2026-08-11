@@ -1,9 +1,8 @@
 ---
-# Fake bare-metal Proxmox VE PXE target: libvirt domain yaidap-pve01 on virt02,
-# NIC only on n0p0_homelab_nw (lab / 172.16.10.0/24), boot network-first.
-# After install this host is also used as a Proxmox hypervisor for guest create.
-# ansible_host is the lab DHCP address observed after AI (OpenWrt); pin via
-# proxmox_ai.network_source=from-answer if a stable inventory IP is required.
+# Fake bare-metal Proxmox VE 8 PXE target: libvirt domain yaidap-pve01 on virt02
+# (192.168.1.210), NIC on n0p0_homelab_nw, boot network-first.
+# Use e1000 + pxe-e1000.rom for SeaBIOS PXE on this host.
+# After install this host can also be used as a Proxmox hypervisor for guest create.
 os: proxmox-8
 legacy: true
 install_os: true
@@ -16,13 +15,13 @@ cores: 4
 
 proxmox_ai:
   enabled: true
-  network_source: from-dhcp
+  # Pin so dual PVE tests do not depend on OpenWrt DHCP lease churn.
+  network_source: from-answer
   root_password: "yaidap-lab-only"
   disk_list:
     - vda
   fqdn: "pxe-pve01.lab.local"
 
-# After install: map YAIDAP network_name -> Proxmox bridge (default vmbr0).
 proxmox_bridge_map:
   lab_nw: vmbr0
   mgmt_nw: vmbr0
@@ -44,7 +43,7 @@ uplinks:
     networks:
       - zone: lab
         network_name: lab_nw
-        model: virtio
+        model: e1000
         cloudinit: false
         pxe: true
         vm_network: true

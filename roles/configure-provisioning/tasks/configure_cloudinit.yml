@@ -7,13 +7,15 @@
 
 - name: add interface name to interfaces with mac_address TODO try to create it one time only
   ansible.builtin.set_fact:
-    interfaces_dynamic: "{{ interfaces_dynamic| default([]) + [ {'ip': ip, 'network_name': network_name,'vm_network': vm_network, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'tcp_open': tcp_open, 'udp_open': udp_open, 'cidr': cidr, 'gw':gw, 'dns':dns, 'domain':domain, 'tag':tag } ] }}"
+    interfaces_dynamic: "{{ interfaces_dynamic| default([]) + [ {'ip': ip, 'network_name': network_name,'vm_network': vm_network, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'infra_dhcp': infra_dhcp, 'default_route': default_route, 'tcp_open': tcp_open, 'udp_open': udp_open, 'cidr': cidr, 'gw':gw, 'dns':dns, 'domain':domain, 'tag':tag, 'mac_address': mac_address, 'ifname': ifname } ] }}"
   loop: "{{ interfaces |flatten(levels=1)}}"
   vars:
     zone: "{{ item.zone }}"
     model: "{{ item.model | default(omit) }}"
     cloudinit: "{{ item.cloudinit }}"
     pxe: "{{ item.pxe }}"
+    infra_dhcp: "{{ item.infra_dhcp | default(false) }}"
+    default_route: "{{ item.default_route | default(omit) }}"
     network_name: "{{ item.network_name }}"
     vm_network: "{{ item.vm_network }}"
     ip: "{{ item.ip }}"
@@ -24,6 +26,8 @@
     dns: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='dns') | first }}"
     domain: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='domain') | first }}"
     tag: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='tag') | first }}"
+    mac_address: "{{ item.mac_address | default('') }}"
+    ifname: "{{ item.ifname | default('') }}"
   changed_when: false
 
 - name: generate cloud init files
@@ -47,8 +51,9 @@
 
 - name: ensure genisoimage is installed on hypervisor for cloudinit iso
   ansible.builtin.shell:
-    cmd: "rpm -q genisoimage >/dev/null 2>&1 || dnf -y install genisoimage"
+    cmd: "command -v genisoimage >/dev/null 2>&1 || dnf -y install genisoimage"
   changed_when: false
+  failed_when: false
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
 
 - name: remove stale cloudinit iso when source files changed

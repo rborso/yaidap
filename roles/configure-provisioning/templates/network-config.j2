@@ -1,23 +1,47 @@
 network:
-  version: 1
-  config:
-{% for interface in interfaces_dynamic if interface.cloudinit == true %}
-    - type: physical
-{% if interface.ifname is defined %}
-      name: {{ interface.ifname }}
+  version: 2
+  ethernets:
+{% for interface in interfaces_dynamic %}
+{% set ip_raw = interface.ip | default('') | string | trim %}
+{% set use_dhcp = (interface.infra_dhcp | default(false) | bool) or ((ip_raw | lower) == 'dhcp') %}
+{% set has_static = (ip_raw | length > 0) and (not use_dhcp) %}
+{% set mac_raw = (interface.mac_address | default('') | string | trim) %}
+{% set ifname_raw = (interface.ifname | default('') | string | trim) %}
+{# Match by MAC when known (Rocky 10 cloud images use ens3, not eth0).
+   cloudinit:true with an IP → static; infra_dhcp → DHCP; otherwise dhcp4:false
+   with no addresses (manual/L2). #}
+    guest{{ loop.index0 }}:
+{% if mac_raw | length > 0 %}
+      match:
+        macaddress: "{{ mac_raw | lower }}"
+{% elif ifname_raw | length > 0 %}
+      match:
+        name: {{ ifname_raw }}
 {% else %}
-      name: eth{{ loop.index0 }}
+      match:
+        name: eth{{ loop.index0 }}
 {% endif %}
-      subnets:
-        - type: static
-          address: {{ interface.ip }}/{{ interface.cidr | ansible.utils.ipaddr('prefix') }}
-          gateway: {{ interface.gw | ansible.utils.ipmath(0) }}
+{% if use_dhcp %}
+      dhcp4: true
+{% elif has_static %}
+      dhcp4: false
+      addresses:
+        - {{ ip_raw }}/{{ interface.cidr | ansible.utils.ipaddr('prefix') }}
+{% if (interface.default_route | default(loop.first)) | bool %}
+      routes:
+        - to: 0.0.0.0/0
+          via: {{ interface.gw | ansible.utils.ipmath(0) }}
+{% endif %}
 {% if interface.dns is defined %}
-          dns_nameservers:
-            - {{ interface.dns }}
-{% endif %}
+      nameservers:
+        addresses:
+          - {{ interface.dns }}
 {% if interface.domain is defined %}
-          dns_search:
-            - {{ interface.domain }}
+        search:
+          - {{ interface.domain }}
+{% endif %}
+{% endif %}
+{% else %}
+      dhcp4: false
 {% endif %}
 {% endfor %}

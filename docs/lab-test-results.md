@@ -288,6 +288,93 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 11. **Discovery notes + generic Linux playbook PASS** (2026-08-09) — `discover-hosts.yml` on Rocky `nested-hv01` and Debian/Proxmox `pxe-pve01`; `notes` includes motherboard/CPU/disk vendor/GPU ids.
 12. **Bare-metal GPU passthrough PASS** (2026-08-09) — `lab-gpu01` prepare + create `gpu-pt-vm01` with GTX 1650 hostdevs.
 13. **TempXE lifecycle safety** (2026-08-10) — `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming report + container disarm; full lifecycle test PASS on `pxe-test01`.
+14. **Rocky 10 TempXE + Rocky 9 regression** (2026-08-11) — dual fake-BM on virt02 (`192.168.1.210`) PASS; see below.
+15. **Proxmox 9 TempXE + Proxmox 8 regression** (2026-08-11) — dual fake-BM on virt02 PASS; see below.
+16. **Proxmox 8/9 guest create/destroy + empty-NIC manual** (2026-08-11) — PASS; see below.
+
+---
+
+## Rocky 10 TempXE + Rocky 9 regression (2026-08-11)
+
+Hypervisor for fake BM: **virt02** `192.168.1.210` (domains `yaidap-pxe01`, `yaidap-pxe-r10` on `n0p0_homelab_nw`). TempXE on virt01 lab IP `172.16.10.2`.
+
+| Host | Domain | MAC | IP | Result |
+|---|---|---|---|---|
+| `pxe-test01` | `yaidap-pxe01` | `52:54:00:7b:ca:6f` | `172.16.10.151` | **PASS** Rocky 9.8, user `linux` + SSH key |
+| `pxe-test-r10` | `yaidap-pxe-r10` | `52:54:00:7b:ca:70` | `172.16.10.155` | **PASS** Rocky 10.2, user `linux` + SSH key, CPU host-passthrough |
+
+### Fixes landed
+
+- Catalog: `rocky-10` minimal ISO in `roles/configure-tempxe/defaults/isos.yaml`; GenericCloud URL for prepare.
+- Multi-OS `configure_tempxe`: collect required ISO names in one Jinja pass (loop+`hostvars` mid-task kept only the last OS).
+- Kickstart: `rootpw --allow-ssh` only on EL10+; **do not** put `--allow-ssh` on `sshpw` (Anaconda aborts).
+- Kickstart `%post`: webhook **both** IP-hex and `01-<mac>` pxelinux files (MAC is preferred by clients; IP-only disarm caused reinstall loops).
+- Headless PXE: `default linux` / `prompt 0` + `console=ttyS0` (vesamenu needs VGA).
+- Lab fake-BM NICs: **e1000 + `pxe-e1000.rom`** on virt02 — virtio without an explicit PXE ROM did not DHCP/PXE under SeaBIOS.
+
+```bash
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
+  --tags configure_tempxe --limit 'pxe-test01,pxe-test-r10' -e cloudinit_password=yaidap-lab-only
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
+  --tags tempxe_start --limit 'pxe-test01,pxe-test-r10' -e tempxe_confirm=true
+# boot yaidap-pxe01 + yaidap-pxe-r10 on 192.168.1.210, then:
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags tempxe_stop
+```
+
+---
+
+## Proxmox 8 + Proxmox 9 TempXE (2026-08-11)
+
+Hypervisor for fake BM: **virt02** `192.168.1.210`. TempXE on `172.16.10.2`.
+
+| Host | Domain | MAC | IP | Result |
+|---|---|---|---|---|
+| `pxe-pve01` | `yaidap-pve01` | `52:54:00:a1:b2:c3` | `172.16.10.106` | **PASS** PVE **8.4.0** (Debian 12), root SSH key |
+| `pxe-pve9` | `yaidap-pve9` | `52:54:00:a1:b2:c4` | `172.16.10.107` | **PASS** PVE **9.2.x** (Debian 13), root SSH key |
+
+### Notes / fixes
+
+- Catalog: `proxmox-9` → `proxmox-ve_9.2-1.iso`; keep `proxmox-8` `8.4-1`.
+- Embedded initrd rebuild: `zstd -f` / `rm -f` so force-rebuild works when the AI image already exists.
+- Lab NICs: e1000 + `pxe-e1000.rom` (SeaBIOS PXE).
+- Pin `proxmox_ai.network_source: from-answer` for stable `.106` / `.107`.
+- Installer may write `bridge-ports ens1` while the installed OS names the NIC `enp16s1` (q35 PCI path). First-boot mgmt script rewrites `bridge-ports` by MAC (`fix_mgmt_bridge`, default on). This lab run fixed interfaces offline once; reinstalls should self-heal via first-boot.
+- After AI webhook, prefer HD-first boot on the domain (network-first + `sanboot`-only iPXE can strand virt guests).
+
+```bash
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
+  --tags configure_tempxe --limit 'pxe-pve01,pxe-pve9' \
+  -e cloudinit_password=yaidap-lab-only -e tempxe_proxmox_rebuild_initrd=true
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
+  --tags tempxe_start --limit 'pxe-pve01,pxe-pve9' -e tempxe_confirm=true
+# boot yaidap-pve01 + yaidap-pve9 on 192.168.1.210, then:
+ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags tempxe_stop
+```
+
+---
+
+## Proxmox 8/9 guest create/destroy + manual NIC (2026-08-11)
+
+Hypervisors: `pxe-pve01` (PVE 8.4.0 @ `172.16.10.106`), `pxe-pve9` (PVE 9.2.2 @ `172.16.10.107`).
+
+| Guest | HV | IP | Result |
+|---|---|---|---|
+| `pve-guest01` | `pxe-pve01` | `172.16.10.153` | **PASS** create → SSH → destroy |
+| `pve-guest09` | `pxe-pve9` | `172.16.10.154` | **PASS** create → SSH → destroy |
+
+Both guests use two virtio NICs on `vmbr0`: primary static inventory IP; secondary `ip: ""`.
+
+### NIC without IP → manual/empty (not DHCP)
+
+- Proxmox cloud-init defaults missing `ipconfigN` to DHCP. YAIDAP now sets `ipconfigN=ip=manual` for empty IPs and publishes a **cicustom** nocloud network snippet (`subnets: []`) because stock PVE generators break on `ip=manual` (`not a CIDR`).
+- Verified in guests: `eth0` `ipv4.method=manual` with static address; `eth1` `ipv4.method=disabled` / no IPv4 (no DHCP lease).
+- Libvirt `network-config.j2` updated the same way (empty subnets unless static/`infra_dhcp`).
+- Also fixed default non-GPU machine type: `pc` (not `i440fx`, rejected by current qm).
+
+```bash
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags create --limit 'pve-guest01,pve-guest09'
+ansible-playbook -i inventory/lab playbooks/provision-vms.yml --tags destroy --limit 'pve-guest01,pve-guest09'
+```
 
 ---
 

@@ -1,4 +1,7 @@
 ---
+# Configure firewalld from inventory interface schema.
+# Idempotent on re-run: start (not restart), set desired zone target once,
+# and reload only when permanent configuration actually changed.
 
 - name: install firewalld
   ansible.builtin.package:
@@ -12,45 +15,36 @@
     mode: '0644'
   loop: "{{ firewalld_extra_service_files | default([]) }}"
   when: (firewalld_extra_service_files | default([]) | length) > 0
+  register: firewalld_extra_services
 
 - name: enable and start firewalld
-  systemd:
+  ansible.builtin.systemd:
     name: firewalld
-    state: restarted
-    enabled: yes
+    state: started
+    enabled: true
 
 - name: create all zones for interfaces
   ansible.posix.firewalld:
     zone: "{{ item.zone }}"
     state: present
-    permanent: yes
+    permanent: true
   loop: "{{ interfaces_dynamic }}"
+  register: firewalld_zones_created
 
-- name: reload firewalld TODO
-  ansible.builtin.systemd:
-    name: firewalld
-    state: reloaded
-
-- name: set all zones to ACCEPT
-  ansible.posix.firewalld:
-    zone: "{{ item.zone }}"
-    state: present
-    permanent: yes
-    target: ACCEPT
-  loop: "{{ interfaces_dynamic }}"
-
-- name: reload firewalld TODO
-  ansible.builtin.systemd:
-    name: firewalld
-    state: reloaded
+- name: reload firewalld after new zones
+  ansible.builtin.command:
+    cmd: firewall-cmd --reload
+  when: firewalld_zones_created is changed
 
 - name: add interface to zone in firewalld TODO
   ansible.posix.firewalld:
     zone: "{{ item.zone }}"
     state: enabled
     interface: "{{ item.ifname }}"
-    permanent: yes
+    permanent: true
+    immediate: true
   loop: "{{ interfaces_dynamic }}"
+  register: firewalld_if_zones
   when:
     - not (item.vm_network | default(false) | bool)
     - item.ifname is defined
@@ -61,8 +55,10 @@
     zone: "{{ item.zone }}"
     state: enabled
     interface: "{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
-    permanent: yes
+    permanent: true
+    immediate: true
   loop: "{{ interfaces_dynamic }}"
+  register: firewalld_bridge_zones
   when:
     - item.vm_network | default(false) | bool
     - (item.network_name | default('') | string | trim | length) > 0
@@ -84,6 +80,7 @@
     zone: "{{ item.item.zone }}"
     state: present
   loop: "{{ nm_non_vm_connections.results | default([]) }}"
+  register: nm_non_vm_zones
   when:
     - not (item.skipped | default(false))
     - item.rc | default(1) == 0
@@ -95,18 +92,18 @@
   changed_when: false
   failed_when: false
 
-- name: Add interface to zone when vm_network TODO
-  community.general.nmcli:
-    conn_name: >-
-      bridge-{{
-        item.bridge_name
-        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
-      }}
-    zone: "{{ item.zone }}"
-    state: present
+- name: read current NM zone for vm_network bridges
+  ansible.builtin.command: >-
+    nmcli -g connection.zone connection show bridge-{{
+      item.bridge_name
+      | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+    }}
+  register: nm_vm_bridge_zones
+  changed_when: false
+  failed_when: false
   loop: "{{ interfaces_dynamic }}"
   when:
-    - item.vm_network
+    - item.vm_network | default(false) | bool
     - nm_all_connections.rc | default(1) == 0
     - >-
       (
@@ -116,6 +113,22 @@
             | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
           )
       ) in (nm_all_connections.stdout_lines | default([]))
+
+- name: Add interface to zone when vm_network TODO
+  community.general.nmcli:
+    conn_name: >-
+      bridge-{{
+        item.item.bridge_name
+        | default((item.item.uplink | string) ~ '_' ~ (item.item.network_name | string), true)
+      }}
+    zone: "{{ item.item.zone }}"
+    state: present
+  loop: "{{ nm_vm_bridge_zones.results | default([]) }}"
+  register: nm_vm_zones
+  when:
+    - not (item.skipped | default(false))
+    - item.rc | default(1) == 0
+    - (item.stdout | default('') | trim) != (item.item.zone | string)
 
 - name: discover configured firewalld zones
   ansible.builtin.command:
@@ -227,68 +240,84 @@
     - (item.ifname | string | trim | length) > 0
     - (item.tag | default('') | string | trim | length) > 0
 
+- name: get current firewalld default zone
+  ansible.builtin.command:
+    cmd: firewall-cmd --get-default-zone
+  register: firewalld_default_zone
+  changed_when: false
+  failed_when: false
+
 - name: set first interface as default zone
-  command: "firewall-cmd --set-default-zone={{ interfaces[0].zone }}"
+  ansible.builtin.command:
+    cmd: "firewall-cmd --set-default-zone={{ interfaces[0].zone }}"
+  register: firewalld_set_default
+  when:
+    - interfaces | default([]) | length > 0
+    - (interfaces[0].zone | default('') | string | trim | length) > 0
+    - firewalld_default_zone.rc | default(1) == 0
+    - (firewalld_default_zone.stdout | trim) != (interfaces[0].zone | string)
 
 - name: set firewall rules for udp
   ansible.posix.firewalld:
     port: "{{ item.1 }}/udp"
-    permanent: yes
+    permanent: true
     state: enabled
     zone: "{{ item.0.zone }}"
-    immediate: yes
+    immediate: true
   loop: "{{ interfaces_dynamic|subelements('udp_open') }}"
+  register: firewalld_udp
 
 - name: set firewall rules for tcp
   ansible.posix.firewalld:
     port: "{{ item.1 }}/tcp"
-    permanent: yes
+    permanent: true
     state: enabled
     zone: "{{ item.0.zone }}"
-    immediate: yes
+    immediate: true
   loop: "{{ interfaces_dynamic|subelements('tcp_open') }}"
+  register: firewalld_tcp
 
 - name: set firewall rules for services
   ansible.posix.firewalld:
     service: "{{ item.1 }}"
-    permanent: yes
+    permanent: true
     state: enabled
     zone: "{{ item.0.zone }}"
-    immediate: yes
+    immediate: true
   loop: "{{ interfaces_dynamic|subelements('services_open') }}"
-
-- name: reload firewalld TODO
-  command:
-    cmd: "firewall-cmd --reload"
+  register: firewalld_services
 
 - name: set all zone targets to DROP
   ansible.posix.firewalld:
     zone: "{{ item.zone }}"
     state: present
-    permanent: yes
+    permanent: true
     target: DROP
   loop: "{{ interfaces_dynamic }}"
+  register: firewalld_targets
 
 - name: enable vrrp traffic
   ansible.posix.firewalld:
     zone: "{{ item.zone }}"
     state: enabled
-    immediate: yes
+    immediate: true
     permanent: true
     protocol: vrrp
   loop: "{{ interfaces_dynamic }}"
+  register: firewalld_vrrp
   when: item.vrrp
 
-#- name: enable vrrp with rich rule
-#  ansible.posix.firewalld:
-#    zone: "{{ item.zone }}"
-#    state: enabled
-#    immediate: yes
-#    permanent: true
-#    rich_rule: 'rule protocol value="vrrp" accept'
-#  loop: "{{ interfaces_dynamic }}"
-#  when: item.vrrp
-
-- name: reload firewalld TODO
-  command:
-    cmd: "firewall-cmd --reload"
+- name: reload firewalld when permanent config changed
+  ansible.builtin.command:
+    cmd: firewall-cmd --reload
+  when: >-
+    (firewalld_extra_services is changed) or
+    (firewalld_zones_created is changed) or
+    (firewalld_if_zones is changed) or
+    (firewalld_bridge_zones is changed) or
+    (firewalld_udp is changed) or
+    (firewalld_tcp is changed) or
+    (firewalld_services is changed) or
+    (firewalld_targets is changed) or
+    (firewalld_vrrp is changed) or
+    (firewalld_set_default is changed)

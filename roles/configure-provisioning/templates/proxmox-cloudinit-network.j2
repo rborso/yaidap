@@ -1,0 +1,42 @@
+{# Nocloud network-config v1 for Proxmox cicustom.
+   Stock qm ip=manual is accepted by the schema but breaks PVE's built-in
+   generators ("not a CIDR: manual"); we emit a correct snippet instead.
+   NICs without an inventory IP (and without infra_dhcp) get empty subnets
+   (L2/manual), not DHCP. #}
+{% set primary_net = (networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | list | first | default({})) %}
+version: 1
+config:
+{% for interface in interfaces %}
+{% set ip_raw = interface.ip | default('') | string | trim %}
+{% set use_dhcp = (interface.infra_dhcp | default(false) | bool) or ((ip_raw | lower) == 'dhcp') %}
+{% set has_static = (ip_raw | length > 0) and (not use_dhcp) %}
+{% set net = (networks | selectattr('network_name', 'equalto', interface.network_name) | list | first | default({})) %}
+{% set mac = (interface.mac_address | default('') | string | lower) %}
+  - type: physical
+    name: eth{{ loop.index0 }}
+{% if mac | length > 0 %}
+    mac_address: '{{ mac }}'
+{% endif %}
+    subnets:
+{% if use_dhcp %}
+      - type: dhcp4
+{% elif has_static %}
+      - type: static
+        address: '{{ ip_raw }}'
+        netmask: '{{ net.cidr | ansible.utils.ipaddr("netmask") }}'
+{% if (interface.default_route | default(loop.first)) | bool %}
+        gateway: '{{ net.gw | ansible.utils.ipaddr("address") }}'
+{% endif %}
+{% else %}
+      []
+{% endif %}
+{% endfor %}
+{% if primary_net.dns is defined and (primary_net.dns | string | length) > 0 %}
+  - type: nameserver
+    address:
+      - '{{ primary_net.dns }}'
+{% if primary_net.domain is defined and (primary_net.domain | string | length) > 0 %}
+    search:
+      - '{{ primary_net.domain }}'
+{% endif %}
+{% endif %}

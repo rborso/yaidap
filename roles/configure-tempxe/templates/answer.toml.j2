@@ -46,19 +46,21 @@ disk-list = [{% for disk in pve.disk_list | default([disks[0].disk]) %}"{{ disk 
 zfs.raid = "{{ pve.zfs_raid }}"
 {% endif %}
 
-{% if pve.first_boot is defined %}
+{% if pve.first_boot is defined or (pve.fix_mgmt_bridge | default(true) | bool) %}
 [first-boot]
-source = "{{ pve.first_boot.source | default('from-iso') }}"
-ordering = "{{ pve.first_boot.ordering | default('network-online') }}"
-{% if pve.first_boot.url is defined %}
+source = "{{ (pve.first_boot.source | default('from-iso')) if pve.first_boot is defined else 'from-iso' }}"
+ordering = "{{ (pve.first_boot.ordering | default('network-online')) if pve.first_boot is defined else 'network-online' }}"
+{% if pve.first_boot is defined and pve.first_boot.url is defined %}
 url = "{{ pve.first_boot.url }}"
-{% elif (pve.first_boot.configure_bond | default(false) | bool) %}
+{% elif pve.first_boot is defined and (pve.first_boot.configure_bond | default(false) | bool) %}
 url = "http://{{ pxe_server_ip }}/answers/{{ inventory_hostname }}-first-boot.sh"
+{% elif pve.fix_mgmt_bridge | default(true) | bool %}
+url = "http://{{ pxe_server_ip }}/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"
 {% endif %}
-{% if pve.first_boot.cert_fingerprint is defined %}
+{% if pve.first_boot is defined and pve.first_boot.cert_fingerprint is defined %}
 cert-fingerprint = "{{ pve.first_boot.cert_fingerprint }}"
 {% endif %}
-{% if pve.first_boot.package_repos is defined %}
+{% if pve.first_boot is defined and pve.first_boot.package_repos is defined %}
 package-repos = [{% for repo in pve.first_boot.package_repos %}"{{ repo }}"{% if not loop.last %}, {% endif %}{% endfor %}]
 {% endif %}
 {% endif %}

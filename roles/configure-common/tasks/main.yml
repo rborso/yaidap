@@ -95,6 +95,8 @@
     name: "{{ ansible_host }}"
     state: absent
     path: "{{ lookup('env', 'HOME') }}/.ssh/known_hosts"
+  # Intentional hygiene before reconnect; do not fail idempotency checks.
+  changed_when: false
   tags: [never, destroy, configure, prepare, configure_firewalld]
   delegate_to: 127.0.0.1
   become: false

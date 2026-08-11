@@ -1,12 +1,16 @@
 {% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
 {% set ks_password = cloudinit_password | default('yaidap-lab-only') %}
 {% set ks_password_hash = ks_password | password_hash('sha512') %}
+{% set os_l = (os | default('') | lower) %}
+{# RHEL/Rocky 10+ Anaconda disables root SSH unless --allow-ssh is set. #}
+{% set is_el10_plus = os_l.startswith('rocky-10') or os_l.startswith('redhat-10') or os_l.startswith('rhel-10') or os_l.startswith('alma-10') or os_l.startswith('centos-10') %}
+{% set iso_repo = (isos | selectattr('name', 'equalto', os) | map(attribute='repo') | first | default('Minimal')) %}
 # Fully non-interactive: do not pause on errors (text mode waits for input).
 cmdline
 reboot
 
-# installation source (AppStream)
-repo --name="minimal" --baseurl=http://{{ pxe_server_ip }}/{{ os }}/{{ isos | selectattr('name','search', os) | map(attribute='repo') | first }}
+# installation source (AppStream/Minimal)
+repo --name="minimal" --baseurl=http://{{ pxe_server_ip }}/{{ os }}/{{ iso_repo }}
 # installation source (Base)
 url --url="http://{{ pxe_server_ip }}/{{ os }}"
 
@@ -63,6 +67,8 @@ udevadm settle || true
 firstboot --disable
 
 # Allow SSH into the installer for debugging hung installs.
+# Note: --allow-ssh is valid on rootpw for EL10+, but NOT on sshpw
+# (Anaconda rejects it and aborts in cmdline mode).
 sshpw --username=root --iscrypted {{ ks_password_hash }}
 
 # initialize all partition tables
@@ -103,17 +109,23 @@ part / --fstype="xfs" --ondisk={{ disks[0].disk }} --size=4096 --grow
 bootloader --location=mbr --boot-drive={{ disks[0].disk }}
 timezone Europe/Budapest --utc
 
-rootpw --iscrypted {{ ks_password_hash }}
+rootpw --iscrypted {{ ks_password_hash }}{{ ' --allow-ssh' if is_el10_plus else '' }}
 user --name=linux --gecos="linux" --groups="wheel" --iscrypted --password={{ ks_password_hash }}
 {% if ssh_pubkey is defined and (ssh_pubkey | string | length) > 0 %}
 sshkey --username=linux "{{ ssh_pubkey }}"
 {% endif %}
 
+
 %post --interpreter=/bin/bash --log=/root/ks-post.log
 set -x
 ip a || true
 {% if legacy %}
+{# PXELinux prefers 01-<mac> over the IP-hex file; disarm both or reinstall loops. #}
+{% set pxe_mac = (install_interfaces[0].mac_address | default(interfaces[0].mac_address | default('')) | lower | regex_replace(':', '-')) %}
 curl -X POST -d "path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% if pxe_mac | length > 0 %}
+curl -X POST -d "path=pxelinux.cfg/01-{{ pxe_mac }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% endif %}
 {% else %}
 curl -X POST -d "path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
 {% endif %}

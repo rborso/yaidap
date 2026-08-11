@@ -399,16 +399,31 @@
     dest: "{{ libvirt_dir }}/{{ item.name }}.qcow2"
   loop: "{{ images }}"
 
+- name: read current NM zone for hypervisor vm bridges
+  ansible.builtin.command: >-
+    nmcli -g connection.zone connection show bridge-{{
+      item.bridge_name
+      | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+    }}
+  register: hv_nm_bridge_zones
+  changed_when: false
+  failed_when: false
+  loop: "{{ interfaces_dynamic }}"
+  when: item.vm_network | default(false) | bool
+
 - name: Add interface to zone when vm_network TODO
   community.general.nmcli:
     conn_name: "bridge-{{ bridge_name }}"
-    zone: "{{ item.zone }}"
+    zone: "{{ item.item.zone }}"
     state: present
-  loop: "{{ interfaces_dynamic }}"
+  loop: "{{ hv_nm_bridge_zones.results | default([]) }}"
   vars:
     bridge_name: >-
       {{
-        item.bridge_name
-        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+        item.item.bridge_name
+        | default((item.item.uplink | string) ~ '_' ~ (item.item.network_name | string), true)
       }}
-  when: item.vm_network | bool
+  when:
+    - not (item.skipped | default(false))
+    - item.rc | default(1) == 0
+    - (item.stdout | default('') | trim) != (item.item.zone | string)

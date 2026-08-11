@@ -66,7 +66,11 @@ Inventory mapping:
 |---|---|
 | `hv01` | Nested or real hypervisor under test |
 | `vm01` | Cloud-init guest create/destroy |
-| `pxe-test01` | Empty PXE-first VM (fake BM) |
+| `pxe-test01` | Empty PXE-first VM (fake BM, Rocky 9) on virt02 `192.168.1.210` |
+| `pxe-test-r10` | Empty PXE-first VM (fake BM, Rocky 10) on virt02 `192.168.1.210` |
+| `pxe-pve01` | Empty PXE-first VM (fake BM, Proxmox 8) on virt02 `192.168.1.210` |
+| `pxe-pve9` | Empty PXE-first VM (fake BM, Proxmox 9) on virt02 `192.168.1.210` |
+| `pve-guest01` / `pve-guest09` | Cloud-init guests on those PVE HVs (`provisioning_provider: proxmox`) |
 | Optional physical `bm01` | Rare real NIC/PXE/bond soak |
 
 USB NICs are fine for physical uplink/bond experiments on a spare box or laptop.
