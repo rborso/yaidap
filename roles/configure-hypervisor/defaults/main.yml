@@ -16,6 +16,11 @@ gpu_passthrough_host:
   pci_devices: []
   vfio_device_ids: []
 
+hypervisor_libvirt_packages:
+  - qemu-kvm
+  - libvirt
+  - virt-install
+
 libvirt_machines_dir: /var/kvm/machines
 libvirt_images_dir: "/var/kvm/images"
 images:

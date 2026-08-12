@@ -50,7 +50,7 @@ for vg in $(vgs --noheadings -o vg_name 2>/dev/null); do
 done
 pvremove -ff --select all || true
 dmsetup remove_all || true
-for d in /dev/sda /dev/nvme0n1 /dev/vda; do
+for d in {% for disk in disks | default([]) %}{{ disk.disk | disk_dev_path }}{% if not loop.last %} {% endif %}{% endfor %}{% if (disks | default([]) | length) == 0 %}/dev/sda /dev/nvme0n1 /dev/vda{% endif %}; do
   [ -b "$d" ] || continue
   for p in ${d}[0-9]* ${d}p[0-9]*; do
     [ -b "$p" ] || continue
@@ -73,23 +73,23 @@ sshpw --username=root --iscrypted {{ ks_password_hash }}
 
 # initialize all partition tables
 {% if raid %}
-ignoredisk --only-use={{ disks[0].disk }},{{ disks[1].disk }}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }}
 zerombr
-clearpart --drives={{ disks[0].disk }},{{ disks[1].disk }} --all --initlabel
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }} --all --initlabel
 {% else %}
-ignoredisk --only-use={{ disks[0].disk }}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }}
 zerombr
-clearpart --drives={{ disks[0].disk }} --all --initlabel
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }} --all --initlabel
 {% endif %}
 
 # Partitioning
 # reqpart creates biosboot (BIOS/GPT) or EFI as required by firmware.
 # UEFI still needs an explicit /boot/efi when not using autopart.
 {% if raid %}
-part raid.01 --ondisk={{ disks[0].disk }} --size=1024
-part raid.02 --ondisk={{ disks[0].disk }} --size=4096 --grow
-part raid.11 --ondisk={{ disks[1].disk }} --size=1024
-part raid.12 --ondisk={{ disks[1].disk }} --size=4096 --grow
+part raid.01 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
+part raid.02 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
+part raid.11 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=1024
+part raid.12 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=4096 --grow
 {% if legacy %}
 raid /boot --fstype="xfs" --level=RAID1 --device=boot raid.01 raid.11
 {% else %}
@@ -99,14 +99,14 @@ raid / --fstype="xfs" --device=root --level=RAID1 raid.02 raid.12
 {% else %}
 reqpart
 {% if legacy %}
-part /boot --fstype="xfs" --ondisk={{ disks[0].disk }} --size=1024
+part /boot --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
 {% else %}
-part /boot/efi --fstype="efi" --ondisk={{ disks[0].disk }} --size=512
+part /boot/efi --fstype="efi" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=512
 {% endif %}
-part / --fstype="xfs" --ondisk={{ disks[0].disk }} --size=4096 --grow
+part / --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
 {% endif %}
 
-bootloader --location=mbr --boot-drive={{ disks[0].disk }}
+bootloader --location=mbr --boot-drive={{ disks[0].disk | disk_kickstart_ref }}
 timezone Europe/Budapest --utc
 
 rootpw --iscrypted {{ ks_password_hash }}{{ ' --allow-ssh' if is_el10_plus else '' }}

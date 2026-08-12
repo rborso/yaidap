@@ -4,7 +4,14 @@ set -euo pipefail
 changed=0
 bridge_ifname="{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
 bridge_conn="bridge-${bridge_ifname}"
-vlan_conn="vlan-{{ item.ifname }}-{{ item.tag }}-to-${bridge_ifname}"
+port_ifname="{{ item.ifname }}"
+vlan_ifname="${port_ifname}.{{ item.tag }}"
+vlan_conn="vlan-${port_ifname}-{{ item.tag }}-to-${bridge_ifname}"
+slave_conn="slave-${port_ifname}-to-${bridge_ifname}"
+{% set is_bond_uplink = (item.uplink_type | default('physical') | string) == 'bond' %}
+{% if is_bond_uplink %}
+bond_conn="{{ item.uplink | string }}"
+{% endif %}
 
 if ! nmcli -t -f NAME connection show | grep -Fxq "${bridge_conn}"; then
   nmcli c add type bridge con-name "${bridge_conn}" ifname "${bridge_ifname}"
@@ -31,17 +38,50 @@ if nmcli -g IP4.ADDRESS device show "${bridge_ifname}" 2>/dev/null | grep -q .; 
 fi
 {% endif %}
 
+{% if is_bond_uplink %}
+# Tagged network on bond: VLAN subinterface is the bridge port; bond stays standalone.
+if nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
+  nmcli connection down "${slave_conn}" >/dev/null 2>&1 || true
+  nmcli connection del "${slave_conn}" >/dev/null 2>&1 || true
+  changed=1
+fi
+
+if nmcli -t -f NAME connection show | grep -Fxq "${bond_conn}"; then
+  current_master="$(nmcli -g connection.master connection show "${bond_conn}" 2>/dev/null | head -n1 || true)"
+  if [ -n "${current_master}" ]; then
+    nmcli connection modify "${bond_conn}" \
+      connection.master "" \
+      connection.slave-type "" \
+      ipv4.method disabled \
+      ipv6.method ignore \
+      connection.autoconnect yes
+    changed=1
+  fi
+fi
+{% endif %}
+
 if ! nmcli -t -f NAME connection show | grep -Fxq "${vlan_conn}"; then
-  nmcli c add type vlan con-name "${vlan_conn}" ifname {{ item.ifname }}.{{ item.tag }} dev {{ item.ifname }} id {{ item.tag }} master "${bridge_ifname}" slave-type bridge
+  nmcli c add type vlan con-name "${vlan_conn}" ifname "${vlan_ifname}" dev "${port_ifname}" id {{ item.tag }} master "${bridge_ifname}" slave-type bridge
   changed=1
 else
-  nmcli c modify "${vlan_conn}" connection.interface-name {{ item.ifname }}.{{ item.tag }} vlan.parent {{ item.ifname }} vlan.id {{ item.tag }} connection.master "${bridge_ifname}" connection.slave-type bridge
+  nmcli c modify "${vlan_conn}" \
+    connection.interface-name "${vlan_ifname}" \
+    vlan.parent "${port_ifname}" \
+    vlan.id {{ item.tag }} \
+    connection.master "${bridge_ifname}" \
+    connection.slave-type bridge \
+    connection.autoconnect yes
 fi
 
 active_names="$(nmcli -t -f NAME connection show --active || true)"
 if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then
   nmcli c up "${bridge_conn}" || true
 fi
+{% if is_bond_uplink %}
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bond_conn}"; then
+  nmcli c up "${bond_conn}" || true
+fi
+{% endif %}
 if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${vlan_conn}"; then
   nmcli c up "${vlan_conn}" || true
 fi

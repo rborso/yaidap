@@ -6,7 +6,7 @@ Living notes for the VM-first lab on existing bare metal. **Reload this file aft
 
 | Rule | Detail |
 |---|---|
-| BM prepare | **Do not** run YAIDAP `prepare` / firewalld rewrite on bare metal (treat current YAIDAP as unstable) |
+| BM prepare | **Caution** — see [prepare-safety.md](prepare-safety.md); single-NIC soak PASS, dual-NIC bond mid-prepare FAIL; skip firewalld on first iron run |
 | Primary host | Prefer `192.168.1.210` (`virt02`) for ad-hoc libvirt VMs |
 | PXE network | **Only** `172.16.10.0/24` (VLAN 10 / lab). Never provider LAN for DHCP/PXE |
 | Path | Ad-hoc libvirt VMs → nested HV YAIDAP tests → later BM soak |
@@ -128,7 +128,7 @@ ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags configur
 | 6 | Nested NIC bonding + failover | **PASS** | eth1 down → eth2 active; lab GW OK |
 | 7 | YAIDAP guest `create` / `destroy` | **PASS** | create→SSH→destroy→recreate |
 | 8 | tempxe + fake-BM PXE on lab | **PASS** | SELinux Enforcing, `container_t`; kickstart + discovery |
-| 9 | BM `prepare` | **SKIPPED** | Policy |
+| 9 | BM `prepare` | **CAUTION** | See [prepare-safety.md](prepare-safety.md); nested PASS; BM single-NIC PASS; dual-NIC bond FAIL |
 | 10 | Physical BM PXE | **DEFERRED** | Operator |
 
 ### Full retest log (2026-08-07 ~15:00–15:30 CEST)
@@ -159,15 +159,17 @@ Workaround used in lab: copied parent’s GenericCloud qcow2 to nested `/opt/loc
 
 ### 2. Bond uplink not correctly enslaved to bridge by prepare
 
-`nmcli_create_bridge.sh.j2` creates an ethernet `bridge-slave` profile for `ifname=n0p1` while a separate **bond** connection already owns `n0p1`. Result after prepare:
+**Fixed (2026-08-12):** bridge scripts now attach bond uplinks correctly (bond
+connection as bridge port for untagged; VLAN on bond for tagged). Previously
+`nmcli_create_bridge.sh.j2` created an ethernet `bridge-slave` profile for
+`ifname=n0p1` while a separate **bond** connection already owned `n0p1`. Result
+after prepare:
 
 - Bond `n0p1` UP with IP
 - Bridge `n0p1_lab_nw` DOWN / NO-CARRIER
 - `slave-n0p1-to-n0p1_lab_nw` inactive
 
 **Manual fix that worked:** set bond connection `n0p1` itself as `connection.master=n0p1_lab_nw` / `slave-type=bridge`, `ipv4.method=disabled`, put addressing on the bridge only.
-
-**YAIDAP should:** when `uplink_type=bond`, modify the bond NM connection to be the bridge port instead of adding a conflicting ethernet slave profile.
 
 ### 3. `cloudinit_password` undefined
 
@@ -527,6 +529,8 @@ ansible lab-gpu01 -i inventory/lab -b -m shell \
 
 ## Related
 
+- [discovery-to-create.md](discovery-to-create.md)
+- [prepare-safety.md](prepare-safety.md)
 - [testing-strategy.md](testing-strategy.md)
 - [inventory-model.md](inventory-model.md)
 - [getting-started.md](getting-started.md)

@@ -27,14 +27,10 @@ option architecture-type code 93 = unsigned integer 16;
 option proxmox-auto-installer-url code 250 = text;
 option proxmox-auto-installer-cert-fingerprint code 251 = text;
 
-#TODO
-# specify network address and subnetmask
 subnet {{ pxe_network.cidr | ansible.utils.ipaddr('network') }} netmask {{ pxe_network.cidr | ansible.utils.ipaddr('netmask') }} {
-    # Optional strict mode for known-host-only provisioning.
 {% if tempxe_dhcp_deny_unknown_clients | default(false) %}
     deny unknown-clients;
 {% endif %}
-    # specify the range of lease IP address TODO
     range dynamic-bootp {{ pxe_network.dhcp_start }} {{ pxe_network.dhcp_end }};
     # specify broadcast address
     option broadcast-address {{ pxe_network.cidr | ansible.utils.ipaddr('broadcast') }};

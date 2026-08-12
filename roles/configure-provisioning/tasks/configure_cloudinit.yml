@@ -5,7 +5,7 @@
     interfaces_dynamic: []
   changed_when: false
 
-- name: add interface name to interfaces with mac_address TODO try to create it one time only
+- name: build interfaces_dynamic for cloud-init
   ansible.builtin.set_fact:
     interfaces_dynamic: "{{ interfaces_dynamic| default([]) + [ {'ip': ip, 'network_name': network_name,'vm_network': vm_network, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'infra_dhcp': infra_dhcp, 'default_route': default_route, 'tcp_open': tcp_open, 'udp_open': udp_open, 'cidr': cidr, 'gw':gw, 'dns':dns, 'domain':domain, 'tag':tag, 'mac_address': mac_address, 'ifname': ifname } ] }}"
   loop: "{{ interfaces |flatten(levels=1)}}"

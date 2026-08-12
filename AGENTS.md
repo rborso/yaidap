@@ -15,9 +15,11 @@ Out of scope for this repo: Kubernetes, addons, OpenWrt router role, live person
 ## Read first
 
 - `README.md`
+- `docs/discovery-to-create.md` — discover → prepare → create workflow
+- `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
 - `docs/getting-started.md` — tags and playbooks
-- `docs/testing-strategy.md` — how to test (VM-first, fake BM PXE, lab VLAN safety)
+- `docs/ansible-task-flow.md` — role task order and tags
 
 ## Conventions
 

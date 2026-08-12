@@ -32,6 +32,49 @@ Backends used when creating VM disks (`local` path pools today).
 
 Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 
+| Field | Meaning |
+|---|---|
+| `name` | Inventory label (`bootdisk`, `datadisk`, …) |
+| `disk` | Block device selector (see below) |
+| `bootdisk` | Whether this disk is the OS install target |
+| `size` | Size in GiB (planning / VM create) |
+| `storage` | libvirt storage pool name (VM guests) |
+| `format` | VM disk format (`qcow2`, `raw`) |
+| `mountpoint` | Optional post-install mount (bare metal) |
+
+**`disk` accepts three forms:**
+
+| Form | Example | Use |
+|---|---|---|
+| Kernel name | `sda`, `nvme0n1` | VMs and simple lab hosts |
+| Kickstart id | `disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX` | Bare metal (stable across reboots) |
+| Full path | `/dev/disk/by-id/ata-…` | Same as kickstart id; used by shell tasks |
+
+Prefer **`disk/by-id/…`** on bare metal. Kernel names like `sda`/`sdb` can swap after
+reboot or firmware changes (SATA port order, USB adapters, etc.).
+
+`check_host_details` / discovery now emit `disk/by-id/…` in generated host vars when
+`/dev/disk/by-id` symlinks are available. Kickstart templates (`configure-tempxe`,
+`configure-provisioning`) normalize all three forms automatically.
+
+Example (virt03-style bare metal):
+
+```yaml
+disks:
+  - name: bootdisk
+    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX
+    bootdisk: true
+    size: 256
+    use_full_disk: true
+  - name: datadisk
+    disk: disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B
+    bootdisk: false
+    size: 120
+    use_full_disk: true
+```
+
+Find ids on a live host: `ls -l /dev/disk/by-id` (skip `*-part*` entries).
+
 ### `uplinks`
 
 The multi-NIC / bridge model. Each uplink is a physical (or bond) attachment
@@ -127,26 +170,15 @@ guests must set `hypervisor_uplink` (on the guest attachment) to pick the bridge
 path. Without it, create fails if more than one candidate matches the guest's
 effective `physical_network`.
 
-## Discovery notes
+## Discovery
 
-`playbooks/discover-hosts.yml` (tag `check_host_details`) and tempxe
-`tempxe_discovery` collect hardware into a generated host_vars draft.
+`playbooks/discover-hosts.yml` (`check_host_details`) writes a draft
+`host_vars/<host>.yml` with `CHANGE_ME` placeholders plus `notes` (hardware
+detail not consumed by prepare/create). Physical NICs only — no bridges, bonds,
+or taps. Full workflow: [discovery-to-create.md](discovery-to-create.md).
 
-Generated `uplinks` / `notes.nics` include **physical NICs only** (sysfs
-`/sys/class/net/<if>` not under `devices/virtual`). Bridges, bonds, VLANs,
-dummy, and vnet taps are omitted so the draft describes the host, not the
-current runtime network stack.
+## Related
 
-Inventory-shaped fields stay under `disks` / `uplinks`. Extra detail that is
-**not** consumed by prepare/create roles is stored under `notes`:
-
-| `notes` key | Contents |
-|---|---|
-| `system` / `motherboard` / `bios` | DMI product and board identity |
-| `cpu` | Vendor, model, topology, hypervisor |
-| `memory` | Total KiB + DIMM manufacturer/part/serial |
-| `disks` | Vendor, model, serial, WWN, transport (beyond inventory `disks[].disk`) |
-| `gpus` | PCI address, vendor name/id, device id, driver |
-| `nics` | ifname + MAC (informational) |
-
-A JSON twin is written next to the YAML as `*.notes.json`.
+- [discovery-to-create.md](discovery-to-create.md)
+- [prepare-safety.md](prepare-safety.md)
+- [getting-started.md](getting-started.md)

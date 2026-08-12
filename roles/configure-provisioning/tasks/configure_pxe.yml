@@ -34,7 +34,7 @@
   delegate_facts: True
   tags: [never, configure_pxe]
 
-- name: generate hosts for dhcp
+- name: render per-host dhcp snippet
   ansible.builtin.template:
     src: hosts.cfg.j2
     dest: "/etc/dhcp/hosts/{{ inventory_hostname }}.cfg"
@@ -43,7 +43,7 @@
   delegate_facts: True
   tags: [never, configure_pxe]
 
-- name: Workaround for dhcpd to recursively add all files
+- name: collect per-host dhcp snippet files
   ansible.builtin.find:
     paths: /etc/dhcp/hosts/
     patterns: '*.cfg'
@@ -52,7 +52,7 @@
   delegate_facts: True
   tags: [never, configure_pxe]
 
-- name: generate hosts for dhcp
+- name: render aggregated dhcp hosts.conf
   ansible.builtin.template:
     src: hosts.conf.j2
     dest: "/etc/dhcp/hosts.conf"
@@ -75,7 +75,7 @@
   delegate_facts: True
   tags: [never, configure_pxe]
 
-- name: WOL server TODO virtualbcm
+- name: send wake-on-lan to target mac
   community.general.wakeonlan:
     mac: "{{ interfaces[0].mac_address }}"
   delegate_to: "{{ groups['infras'][0] }}"

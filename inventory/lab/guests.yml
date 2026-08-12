@@ -27,6 +27,9 @@ guests:
     test-r10-virt02:
       ansible_host: 172.16.10.165
       vm_location: virt02
+    disc-bm-vm01:
+      ansible_host: 172.16.10.166
+      vm_location: virt02
     pxe-test01:
       ansible_host: 172.16.10.151
       vm_location: nested-hv01

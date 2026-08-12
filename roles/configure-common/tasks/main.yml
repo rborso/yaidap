@@ -6,7 +6,7 @@
   import_tasks: validate.yml
   tags: [never, validate]
 
-- name: Wait for target connection to become reachable/usable
+- name: wait for target ssh connection
   ansible.builtin.wait_for_connection:
     delay: 0
     sleep: 1
@@ -102,7 +102,7 @@
   become: false
   throttle: 1
 
-- name: register all physical interface in the list phy_if_list
+- name: list physical network interfaces
   ansible.builtin.shell:
     cmd: |
       for d in /sys/class/net/*; do
@@ -117,7 +117,7 @@
   changed_when: false
   tags: [never, configure, prepare, configure_firewalld]
 
-- name: create if_list variable that matches the interface name with the mac address
+- name: build mac to interface name map
   ansible.builtin.set_fact:
     if_list: "{{ if_list|default([]) + [ {'ifname': item, 'mac_address': mac_address } ] }}"
   loop: "{{ phy_if_list.stdout_lines }}"

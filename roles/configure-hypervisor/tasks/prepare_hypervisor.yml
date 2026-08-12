@@ -159,9 +159,9 @@
       fi
 
       if [ "${mode}" = "802.3ad" ]; then
-        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon},lacp_rate=${lacp_rate},xmit_hash_policy=${xmit_hash_policy}" connection.autoconnect true
+        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon},lacp_rate=${lacp_rate},xmit_hash_policy=${xmit_hash_policy}" connection.autoconnect true ipv4.method disabled ipv6.method ignore
       else
-        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon}" connection.autoconnect true
+        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon}" connection.autoconnect true ipv4.method disabled ipv6.method ignore
       fi
 
       for member in {{ item.members_ifnames | join(' ') }}; do
@@ -344,13 +344,10 @@
   when: item.vm_network | default(false) | bool
   changed_when: false
 
-- name: install libvirt requirements TODO make this a list
-  ansible.builtin.dnf:
-    name: "{{ item }}"
-  with_items:
-    - qemu-kvm
-    - libvirt
-    - virt-install
+- name: install libvirt packages
+  ansible.builtin.package:
+    name: "{{ hypervisor_libvirt_packages }}"
+    state: present
 
 - name: create machines and images dir for libvirt
   ansible.builtin.file:
@@ -411,7 +408,7 @@
   loop: "{{ interfaces_dynamic }}"
   when: item.vm_network | default(false) | bool
 
-- name: Add interface to zone when vm_network TODO
+- name: set nm zone on vm bridge connection
   community.general.nmcli:
     conn_name: "bridge-{{ bridge_name }}"
     zone: "{{ item.item.zone }}"

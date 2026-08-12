@@ -27,7 +27,7 @@
   when: destroy_vm_dominfo.rc == 0
 
 - name: power off vm when running
-  ansible.builtin.shell:
+  ansible.builtin.command:
     cmd: "virsh destroy {{ inventory_hostname }}"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
@@ -35,13 +35,15 @@
     - destroy_vm_dominfo.rc == 0
     - destroy_vm_state.rc == 0
     - (destroy_vm_state.stdout | trim | lower) == 'running'
+  changed_when: true
 
 - name: undefine vm when defined
-  ansible.builtin.shell:
+  ansible.builtin.command:
     cmd: "virsh undefine {{ inventory_hostname }}"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when: destroy_vm_dominfo.rc == 0
+  changed_when: true
 
 - name: delete bootdisk
   ansible.builtin.file:

@@ -1,0 +1,140 @@
+# Discovery → inventory → create
+
+End-to-end path from a blank or unknown host to a running guest VM.
+
+## Overview
+
+```text
+discover hardware → edit draft → add to inventory → validate → prepare HV → create guest
+```
+
+Discovery does **not** install the OS or create VMs. It writes a draft
+`host_vars` file plus `notes` (GPUs, DIMMs, board identity, etc.).
+
+## 1. Discover
+
+Add the host to any inventory group with SSH access, then:
+
+```bash
+ansible-playbook -i inventory/mine playbooks/discover-hosts.yml \
+  --tags check_host_details --limit my-hv01
+```
+
+Output (defaults):
+
+```text
+inventory/example/generated/host_vars/<hostname>.yml
+inventory/example/generated/host_vars/<hostname>.notes.json
+inventory/example/generated/hosts/<hostname>.yml
+```
+
+Override the output tree:
+
+```bash
+-e check_host_details_output_dir=inventory/mine/generated
+```
+
+Alternative entrypoint (hypervisors group only): `playbooks/check-host-details.yml`.
+
+PXE-based discovery (`tempxe_discovery.enabled: true`) uses the same collector
+during Anaconda; see `configure-tempxe` and [getting-started.md](getting-started.md).
+
+## 2. Edit the draft
+
+Open `generated/host_vars/<hostname>.yml`. Replace every `CHANGE_ME`:
+
+| Field | Set to |
+|---|---|
+| `uplinks[].physical_network` | Fabric name (e.g. `default_l2`) — must match `networks[]` and guests |
+| `uplinks[].networks[].network_name` | Entry from `group_vars/all` `networks` (e.g. `mgmt_nw`, `lab_nw`) |
+| `networks` in `group_vars/all` | CIDR, gateway, VLAN `tag`, DNS — shared lab objects |
+| `ansible_host` | Management IP in `hypervisors.yml` / `guests.yml` |
+| `mac_address` | Already filled; verify against `notes.nics` |
+| `vm_network` | `true` on HV uplinks that should become libvirt bridges |
+| `configure_firewalld` | Leave `false` until bridges work; see [prepare-safety.md](prepare-safety.md) |
+
+Use `notes.gpus[].pci` when drafting `gpu_passthrough_host.pci_devices`.
+
+Copy the finished file to `inventory/mine/host_vars/my-hv01.yml` and add the
+host to `hypervisors.yml` (and `guests.yml` later).
+
+Example topology references: `inventory/example/README.md`.
+
+## 3. Validate
+
+```bash
+ansible-playbook playbooks/validate-all.yml --tags validate -i inventory/mine
+```
+
+Fix schema errors before `prepare`.
+
+## 4. Prepare hypervisor
+
+```bash
+ansible-playbook playbooks/configure-hypervisors.yml --tags prepare \
+  -i inventory/mine --limit my-hv01
+```
+
+Optional GPU host prep (reboot):
+
+```bash
+--tags prepare_gpu_passthrough,prepare
+```
+
+Read [prepare-safety.md](prepare-safety.md) before bare metal. First soak:
+`-e configure_firewalld=false`.
+
+## 5. Define a guest
+
+`inventory/mine/host_vars/my-vm01.yml`:
+
+```yaml
+os: rocky-9
+vm_location: my-hv01
+provisioning_provider: libvirt   # or proxmox
+uplinks:
+  - name: n0p0
+    networks:
+      - network_name: mgmt_nw
+        cloudinit: true
+        ip: "{{ ansible_host }}"
+        # ...
+```
+
+Add `my-vm01` to `guests.yml` with `ansible_host` and `vm_location`.
+
+Set `cloudinit_password` (required for cloud-init guests, not in role defaults):
+
+```bash
+-e cloudinit_password='change-me'    # or group_vars / vault
+```
+
+If the HV exposes the same `network_name` on multiple uplinks, set
+`hypervisor_uplink` on the guest attachment.
+
+## 6. Create (and destroy)
+
+```bash
+ansible-playbook playbooks/provision-vms.yml --tags create \
+  -i inventory/mine --limit my-vm01 -e cloudinit_password='change-me'
+
+ansible-playbook playbooks/provision-vms.yml --tags destroy \
+  -i inventory/mine --limit my-vm01
+```
+
+## Quick reference
+
+| Step | Playbook | Tag |
+|---|---|---|
+| Discover | `discover-hosts.yml` | `check_host_details` |
+| Validate | `validate-all.yml` | `validate` |
+| Prepare HV | `configure-hypervisors.yml` | `prepare` |
+| GPU host prep | `configure-hypervisors.yml` | `prepare_gpu_passthrough` |
+| Create guest | `provision-vms.yml` | `create` |
+| Destroy guest | `provision-vms.yml` | `destroy` |
+
+## Related
+
+- [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / guests
+- [getting-started.md](getting-started.md) — install deps, tempxe, tags
+- [prepare-safety.md](prepare-safety.md) — when `prepare` / firewalld is risky

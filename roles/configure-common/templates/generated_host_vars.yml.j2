@@ -25,6 +25,7 @@ disks:
     device: {{ disk.device }}
     size: {{ disk.size }}
     use_full_disk: true
+    # kernel={{ disk.discovered_kernel | default('') }} model={{ disk.discovered_model | default('') }} serial={{ disk.discovered_serial | default('') }}
 {% endfor %}
 {% endif %}
 
@@ -113,6 +114,8 @@ notes:
       wwn: "{{ disk.wwn | default('') }}"
       tran: "{{ disk.tran | default('') }}"
       rev: "{{ disk.rev | default('') }}"
+      by_id: "{{ disk.by_id | default('') }}"
+      inventory_disk: "{{ disk.inventory_disk | default(disk.name | default('')) }}"
 {% endfor %}
 {% endif %}
   gpus:

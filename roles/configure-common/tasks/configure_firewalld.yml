@@ -36,7 +36,7 @@
     cmd: firewall-cmd --reload
   when: firewalld_zones_created is changed
 
-- name: add interface to zone in firewalld TODO
+- name: assign physical interface to firewalld zone
   ansible.posix.firewalld:
     zone: "{{ item.zone }}"
     state: enabled
@@ -74,7 +74,7 @@
     - item.ifname is defined
     - (item.ifname | string | trim | length) > 0
 
-- name: Add interface to zone within NM when not vm_network TODO
+- name: set firewalld zone on non-vm networkmanager connection
   community.general.nmcli:
     conn_name: "{{ item.stdout | regex_replace('^GENERAL.CONNECTION:', '') | trim }}"
     zone: "{{ item.item.zone }}"
@@ -114,7 +114,7 @@
           )
       ) in (nm_all_connections.stdout_lines | default([]))
 
-- name: Add interface to zone when vm_network TODO
+- name: set firewalld zone on vm bridge networkmanager connection
   community.general.nmcli:
     conn_name: >-
       bridge-{{

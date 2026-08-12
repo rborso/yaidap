@@ -4,7 +4,7 @@
   import_tasks: validate.yml
   tags: [never, validate]
 
-- name: configure install option in pxe
+- name: build tempxe container and boot artifacts
   import_tasks: configure_tempxe.yml
   tags: [never, configure_tempxe]
 

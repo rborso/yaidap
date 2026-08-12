@@ -682,14 +682,14 @@
   delegate_facts: true
   when: tempxe_is_proxmox
 
-- name: generate hosts for dhcp
+- name: render per-host dhcp snippet for tempxe container
   ansible.builtin.template:
     src: hosts.cfg.j2
     dest: "{{ role_path }}/container/hosts/{{ inventory_hostname }}.cfg"
   connection: local
   delegate_facts: True
 
-- name: Workaround for dhcpd to recursively add all files
+- name: collect per-host dhcp snippet files
   ansible.builtin.find:
     paths: "{{ role_path }}/container/hosts/"
     patterns: '*.cfg'
@@ -698,7 +698,7 @@
   delegate_facts: True
   run_once: true
 
-- name: generate hosts for dhcp
+- name: render aggregated dhcp hosts.conf for tempxe container
   ansible.builtin.template:
     src: hosts.conf.j2
     dest: "{{ role_path }}/container/hosts.conf"
@@ -730,10 +730,10 @@
   delegate_facts: True
   run_once: true
 
-- name: TODO get_url always downloads, using shell for now
+- name: download tempxe iso images with curl
   ansible.builtin.shell:
-    # Some ISO mirrors (notably download.proxmox.com) present cert/hostname
-    # mismatches under wget's default OpenSSL checks; curl -k is reliable here.
+    # get_url re-downloads some mirrors; curl -f with creates skips existing files.
+    # ProxMox mirrors may need -k for cert/hostname mismatches.
     cmd: >-
       curl -fL --retry 3 --retry-delay 2 -k
       -o {{ role_path }}/container/{{ item.name }}.iso

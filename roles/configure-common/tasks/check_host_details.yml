@@ -164,7 +164,9 @@
     actual_disk_summary: "{{ actual_disk_summary + [item.name ~ ':' ~ (item.size | string)] }}"
   changed_when: false
   loop: "{{ check_lsblk.blockdevices | default([]) }}"
-  when: item.type == "disk"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
 
 - name: calculate inventory mismatches
   ansible.builtin.set_fact:
@@ -270,16 +272,57 @@
     - item.address | length > 0
     - item.address != '00:00:00:00:00:00'
 
+- name: resolve preferred by-id identifier for each discovered disk
+  ansible.builtin.shell: |
+    set -euo pipefail
+    kern="{{ item.name }}"
+    pick=""
+    for id in /dev/disk/by-id/*; do
+      [ -e "$id" ] || continue
+      base="$(basename "$id")"
+      [[ "$base" == *-part* ]] && continue
+      target="$(readlink -f "$id")"
+      [ "$(basename "$target")" = "$kern" ] || continue
+      case "$base" in
+        ata-*|nvme-*)
+          if [ -z "$pick" ] || [[ "$base" == ata-* ]] || [[ "$base" == nvme-* && "$pick" != ata-* ]]; then
+            pick="$base"
+          fi
+          ;;
+        scsi-*)
+          [ -z "$pick" ] && pick="$base"
+          ;;
+        wwn-*)
+          [ -z "$pick" ] && pick="$base"
+          ;;
+      esac
+    done
+    if [ -n "$pick" ]; then
+      echo "disk/by-id/${pick}"
+    fi
+  args:
+    executable: /bin/bash
+  register: check_disk_by_id_pick
+  changed_when: false
+  failed_when: false
+  loop: "{{ check_lsblk.blockdevices | default([]) }}"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: build generated disk values
   ansible.builtin.set_fact:
     generated_disks: "{{ generated_disks + [ {
       'name': ('bootdisk' if disk_index == 0 else 'disk' ~ disk_index),
-      'disk': item.name,
+      'disk': (disk_inventory_id | default(item.name)),
       'bootdisk': (disk_index == 0),
       'device': disk_index,
       'size': (((item.size | int) / 1073741824) | round(0, 'ceil') | int),
       'use_full_disk': true,
       'discovered_path': (item.path | default('')),
+      'discovered_kernel': (item.name | default('')),
       'discovered_model': (item.model | default('')),
       'discovered_serial': (item.serial | default('')),
       'discovered_vendor': (item.vendor | default(''))
@@ -287,8 +330,12 @@
   changed_when: false
   vars:
     disk_index: "{{ generated_disks | length }}"
+    disk_pick: "{{ (check_disk_by_id_pick.results | default([]) | selectattr('item.name', 'equalto', item.name) | map(attribute='stdout') | map('trim') | reject('equalto', '') | list | first) | default('', true) }}"
+    disk_inventory_id: "{{ disk_pick if (disk_pick | length) > 0 else item.name }}"
   loop: "{{ check_lsblk.blockdevices | default([]) }}"
-  when: item.type == "disk"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
 
 - name: compose notes for generated inventory (non-inventory extras)
   ansible.builtin.set_fact:

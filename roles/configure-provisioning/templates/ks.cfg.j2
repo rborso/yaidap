@@ -35,23 +35,23 @@ firstboot --enable
 
 # initialize all partition tables
 {% if raid %}
-ignoredisk --only-use={{ disks[0].disk }},{{ disks[1].disk }}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }}
 zerombr
-clearpart --drives={{ disks[0].disk }},{{ disks[1].disk }} --all
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }} --all
 {% else %}
-ignoredisk --only-use={{ disks[0].disk }}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }}
 zerombr
-clearpart --drives={{ disks[0].disk }} --all
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }} --all
 {% endif %}
 # partitioning
 # for [/boot/efi], it needs only for UEFI clients
 # Separate bios and uefi boot
 
 {% if raid %}
-part raid.01 --ondisk={{ disks[0].disk }} --size=1024
-part raid.02 --ondisk={{ disks[0].disk }} --size=30720
-part raid.11 --ondisk={{ disks[1].disk }} --size=1024
-part raid.12 --ondisk={{ disks[1].disk }} --size=30720
+part raid.01 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
+part raid.02 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=30720
+part raid.11 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=1024
+part raid.12 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=30720
 {% if legacy %}
 raid /boot --fstype="xfs" --level=RAID1 --device=boot raid.01 raid.11
 {% else %}
@@ -60,11 +60,11 @@ raid /boot/efi --fstype="efi" --level=RAID1 --device=efi raid.01 raid.11
 raid / --fstype="xfs" --device=root --level=RAID1 raid.02 raid.12
 {% else %}
 {% if legacy %}
-part /boot --fstype="xfs" --ondisk={{ disks[0].disk }} --size=1024
+part /boot --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
 {% else %}
-part /boot/efi --fstype="vfat" --ondisk={{ disks[0].disk }} --size=512
+part /boot/efi --fstype="vfat" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=512
 {% endif %}
-part / --fstype="xfs" --ondisk={{ disks[0].disk }} --size={{ disks[0].size * 1024 }}
+part / --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size={{ disks[0].size * 1024 }}
 {% endif %}
 
 # system timezone

@@ -1,0 +1,108 @@
+# Ansible task flow
+
+Tag-gated roles (`never` + explicit `--tags`). Only matching tasks run.
+
+## Playbooks → roles
+
+| Playbook | Hosts | Roles (order) |
+|---|---|---|
+| `validate-all.yml` | `localhost` | Each role's `validate.yml` only |
+| `discover-hosts.yml` | `all` | `configure-common` |
+| `check-host-details.yml` | `hypervisors` | `configure-common` |
+| `configure-hosts.yml` | `all` | `configure-common` |
+| `configure-hypervisors.yml` | `hypervisors` | `configure-provisioning` → `configure-common` → `configure-hypervisor` |
+| `provision-vms.yml` | `guests` | `configure-provisioning` |
+| `configure-tempxe.yml` | tempxe targets | `configure-tempxe` |
+
+`configure-hypervisors.yml` loads `configure-provisioning` first so shared
+normalization exists on hypervisors, but provisioning tasks only run on
+`create` / `destroy` / `configure_pxe` tags — not on `prepare`.
+
+## configure-common (`main.yml`)
+
+Runs on hypervisors, guests (when role is included), and discovery targets.
+
+```text
+validate                          [validate]
+wait for ssh                      [always]
+gather facts                      [prepare, configure, firewalld, check_host_details, destroy]
+normalize uplinks → interfaces    [prepare, configure, firewalld, check_host_details, destroy]
+validate_inventory                [validate, prepare, configure, firewalld, destroy, check_host_details]
+list physical NICs + MAC map      [prepare, configure, firewalld]
+build interfaces_dynamic          [prepare, configure, firewalld]
+configure_hosts (hostname, /etc/hosts)     [prepare]
+configure_lid_switch              [prepare, configure]
+configure_ntp                     [prepare, configure]  (if enabled)
+configure_firewalld               [prepare, configure_firewalld]  (if enabled)
+configure_packages                [prepare, configure]
+check_host_details                [check_host_details]
+```
+
+`configure_firewalld.yml` order: install → zones → assign interfaces/bridges →
+NM zone sync → strip parent NICs from wrong zones → open ports → DROP targets → reload.
+
+## configure-hypervisor (`main.yaml`)
+
+```text
+validate                    [validate]
+prepare_hypervisor          [prepare]
+  → bond uplinks (NM)
+  → protect management NIC (allow_management_nic_rewire)
+  → bridge scripts (untagged / VLAN)
+  → libvirt packages + storage dirs + cloud images
+  → NM zone on vm bridges (when firewalld off or as NM metadata)
+prepare_gpu_passthrough     [prepare_gpu_passthrough]
+```
+
+## configure-provisioning (`main.yml`)
+
+```text
+validate                    [validate]
+normalize uplinks             [create, destroy, configure_pxe]
+select provider (libvirt|proxmox)
+ensure guest workspace dir    [create]  (under disks[0].storage path on HV)
+destroy_vm / destroy_vm_proxmox   [destroy]
+configure_pxe (legacy infra)  [configure_pxe]
+configure_cloudinit           [create]  (libvirt + cloudinit NICs)
+create_vm / create_vm_proxmox [create]
+```
+
+`create_vm.yml` (libvirt): GPU prep → resolve HV bridges → disk/image → render
+XML → `virsh define` → `virsh start` → `virsh autostart`.
+
+## configure-tempxe (`main.yml`)
+
+```text
+validate                    [validate]
+configure_tempxe            [configure_tempxe]
+  → render boot files, ISO download/mount, container build context
+tempxe_mode_summary         [tempxe_mode_summary]
+tempxe_status               [tempxe_status]
+tempxe_start                [tempxe_start]   (needs tempxe_confirm when armed)
+tempxe_stop                 [tempxe_stop]
+```
+
+## Common tag recipes
+
+```bash
+# Hypervisor bring-up
+--tags prepare
+--tags prepare_gpu_passthrough,prepare
+--tags configure_firewalld
+
+# Guest lifecycle
+--tags create -e cloudinit_password=...
+--tags destroy
+
+# Discovery draft
+--tags check_host_details
+
+# TempXE
+--tags configure_tempxe → tempxe_start -e tempxe_confirm=true → tempxe_stop
+```
+
+## Related
+
+- [getting-started.md](getting-started.md)
+- [discovery-to-create.md](discovery-to-create.md)
+- [prepare-safety.md](prepare-safety.md)

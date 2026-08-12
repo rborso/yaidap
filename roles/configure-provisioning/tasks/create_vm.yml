@@ -428,12 +428,13 @@
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
 
-- name: define vm from xml TODO change from shell
-  ansible.builtin.shell:
+- name: define vm from xml
+  ansible.builtin.command:
     cmd: "virsh define {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: True
+  delegate_facts: true
   when: vm_dominfo.rc != 0
+  changed_when: true
 
 - name: check vm state
   ansible.builtin.command:
@@ -444,14 +445,15 @@
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
 
-- name: start vm TODO change from shell
-  ansible.builtin.shell:
+- name: start vm when not running
+  ansible.builtin.command:
     cmd: "virsh start {{ inventory_hostname }}"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: True
+  delegate_facts: true
   when:
     - vm_state.rc == 0
     - (vm_state.stdout | trim | lower) != 'running'
+  changed_when: true
 
 - name: check vm autostart status
   ansible.builtin.shell:
@@ -463,14 +465,15 @@
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
 
-- name: Set autostart for vm TODO change from shell
-  ansible.builtin.shell:
+- name: enable vm autostart when disabled
+  ansible.builtin.command:
     cmd: "virsh autostart {{ inventory_hostname }}"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
-  delegate_facts: True
+  delegate_facts: true
   when:
     - vm_autostart.rc == 0
     - (vm_autostart.stdout | trim | lower) != 'enable'
+  changed_when: true
 
 - name: check whether openwrt is already reachable on configured lan ipv4
   ansible.builtin.shell:

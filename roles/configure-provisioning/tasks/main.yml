@@ -75,14 +75,17 @@
     fail_msg: "Unsupported provisioning_provider='{{ provisioning_provider_effective }}'. Supported: libvirt, proxmox."
   tags: [ never, create, destroy, configure_pxe ]
 
-- name: make sure directory exists for machine TODO fix this for storage value
+- name: ensure guest workspace directory exists on hypervisor
   ansible.builtin.file:
-    path: "{{ libvirt_dir }}/{{ inventory_hostname }}"
+    path: "{{ (storages | selectattr('name', 'search', disks[0].storage | lower) | map(attribute='path') | first) }}/{{ inventory_hostname }}"
     state: directory
     mode: '0755'
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
-  when: provisioning_provider_effective == 'libvirt'
+  when:
+    - provisioning_provider_effective == 'libvirt'
+    - disks | default([]) | length > 0
+    - (storages | selectattr('name', 'search', disks[0].storage | lower) | map(attribute='path') | list | length) > 0
   tags: [ never, create ]
 
 - name: destroy virtual machine on libvirt
@@ -95,7 +98,7 @@
   when: provisioning_provider_effective == 'proxmox'
   tags: [ never, destroy ]
 
-- name: configure install option in pxe
+- name: configure legacy infra pxe
   import_tasks: configure_pxe.yml
   tags: [ never, configure_pxe ]
   when: "'configure_pxe' in (ansible_run_tags | default([]))"

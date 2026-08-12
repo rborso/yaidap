@@ -316,12 +316,25 @@ for line in read_text("disk_sysfs.txt").splitlines():
 
 lsblk_raw = read_text("lsblk_disks.json") or read_text("lsblk.json")
 disks = []
+
+
+def is_inventory_disk(name: str) -> bool:
+    """Physical/block storage candidates only — skip zram, loop, optical, dm, md."""
+    n = (name or "").strip().lower()
+    if not n:
+        return False
+    skip_prefixes = ("zram", "loop", "ram", "fd", "dm-", "md", "sr")
+    return not n.startswith(skip_prefixes)
+
+
 try:
     payload = json.loads(lsblk_raw) if lsblk_raw else {}
     for dev in payload.get("blockdevices", []):
         if (dev.get("type") or "").lower() != "disk":
             continue
         name = dev.get("name") or ""
+        if not is_inventory_disk(name):
+            continue
         extra = disk_sysfs.get(name, {})
         size_raw = dev.get("size")
         if isinstance(size_raw, int):
@@ -344,6 +357,8 @@ try:
         })
 except Exception:
     for name, extra in disk_sysfs.items():
+        if not is_inventory_disk(name):
+            continue
         disks.append({
             "name": name,
             "path": f"/dev/{name}",
@@ -357,6 +372,36 @@ except Exception:
             "rev": extra.get("rev", ""),
         })
 notes["disks"] = disks
+
+# Map kernel block names to stable /dev/disk/by-id identifiers.
+by_id_for_kernel: dict[str, list[str]] = {}
+for line in read_text("disk_by_id.txt").splitlines():
+    m = re.search(r" (\S+) -> \.\./\.\./(\S+)$", line)
+    if not m:
+        continue
+    id_name, kernel = m.group(1), m.group(2)
+    if "-part" in id_name:
+        continue
+    by_id_for_kernel.setdefault(kernel, []).append(id_name)
+
+
+def pick_disk_by_id(kernel: str) -> str:
+    ids = by_id_for_kernel.get(kernel, [])
+    if not ids:
+        return ""
+    for prefix in ("ata-", "nvme-", "scsi-", "wwn-"):
+        for ident in sorted(ids):
+            if ident.startswith(prefix):
+                return f"disk/by-id/{ident}"
+    return f"disk/by-id/{sorted(ids)[0]}"
+
+
+for disk in notes["disks"]:
+    disk["by_id"] = pick_disk_by_id(disk.get("name") or "")
+    if disk["by_id"]:
+        disk["inventory_disk"] = disk["by_id"]
+    else:
+        disk["inventory_disk"] = disk.get("name") or ""
 
 # GPUs from lspci overview + driver state
 gpus = []

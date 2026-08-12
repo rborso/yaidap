@@ -2,48 +2,95 @@
 
 **Yet Another Inventory-Driven Ansible Provisioner**
 
-Inventory-defined host provisioning with multi-NIC bridge support, temporary PXE
-workflows, and VM create/destroy operations.
+Inventory-defined host provisioning: multi-NIC bridges/VLANs, optional bonding,
+firewalld, temporary PXE, VM create/destroy (libvirt-first, Proxmox optional).
 
-Licensed under [Apache License 2.0](LICENSE).
+Apache-2.0 — see [LICENSE](LICENSE).
 
-## What it does
+## Docs
 
-- Declares hosts, networks, disks, and uplinks in inventory
-- Prepares bare-metal/hypervisor hosts (`configure-common`, `configure-hypervisor`)
-- Configures firewalld from the uplink/interface schema
-- Creates and destroys VMs via libvirt (Proxmox provider also present)
-- Builds temporary PXE / discovery / ZTP flows (`configure-tempxe`)
-
-## Repository layout
-
-```text
-playbooks/                 # thin tag-driven entrypoints
-roles/
-  configure-common/        # uplink normalization, host prep, firewalld
-  configure-hypervisor/    # bridges / libvirt host prep
-  configure-provisioning/  # VM create/destroy + cloud-init / PXE hooks
-  configure-tempxe/        # temporary PXE container workflows
-inventory/example/         # sanitized starter inventory
-docs/                      # inventory model + getting started
-```
+| Doc | Purpose |
+|---|---|
+| [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
+| [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
+| [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
+| [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / guests |
+| [ansible-task-flow.md](docs/ansible-task-flow.md) | Role/playbook task order and tags |
 
 ## Quick start
-
-See [docs/getting-started.md](docs/getting-started.md),
-[docs/inventory-model.md](docs/inventory-model.md), and
-[docs/testing-strategy.md](docs/testing-strategy.md) (VM-first lab, PXE fake-BM, network safety).
-
-For LLM-assisted work, treat `docs/testing-strategy.md` as the testing source of truth.
 
 ```bash
 ansible-galaxy collection install -r requirements.yml
 pip install -r python_requirements.txt
-ansible-playbook playbooks/configure-hypervisors.yml --tags prepare
-ansible-playbook playbooks/provision-vms.yml --tags create --limit vm01
+ansible-playbook playbooks/validate-all.yml --tags validate -i inventory/example
+ansible-playbook playbooks/configure-hypervisors.yml --tags prepare -i inventory/example --limit hv01
+ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/example --limit vm01 \
+  -e cloudinit_password='change-me'
+```
+
+Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
+
+## Layout
+
+```text
+playbooks/          tag-driven entrypoints
+roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe
+inventory/example/  sanitized starter inventory
+docs/
 ```
 
 ## Status
 
-Early public extract. APIs and inventory fields may still move; the example
-inventory is the contract to follow.
+Early public extract. Example inventory is the contract; fields may still move.
+Regression detail: [lab-test-results.md](docs/lab-test-results.md).
+
+### Tested end-to-end (lab PASS)
+
+These paths were exercised on the VM-first lab (`inventory/lab/`; virt01 controller,
+virt02 libvirt). Treat as greenfield-ready with the caveats in the next section.
+
+| Area | What works |
+|---|---|
+| **Schema** | `validate-all.yml --tags validate` |
+| **SSH discovery** | `discover-hosts.yml --tags check_host_details` → draft `host_vars` + `notes` (Rocky 9, Debian 12 / Proxmox) |
+| **HV prepare** | Bridges, untagged + VLAN uplinks, libvirt pools, Rocky GenericCloud image fetch (nested HV) |
+| **Bond uplinks** | `active-backup` bond → bridge on nested HV; failover tested |
+| **firewalld** | Zones/ports from uplink schema (nested HV; zone overlap still rough — see lab notes) |
+| **Guest lifecycle** | libvirt cloud-init `create` / `destroy`; multi-disk, multi-NIC guests |
+| **TempXE Rocky** | PXE kickstart Rocky **9** and **10** on fake bare-metal VM (lab VLAN, proxy DHCP) |
+| **TempXE discovery** | Anaconda discovery collector → tarball in tempxe container |
+| **TempXE Proxmox** | PXE automated install PVE **8** and **9**; embedded initrd + iPXE path |
+| **Proxmox guests** | `provisioning_provider: proxmox` create/destroy; empty-NIC → `ip=manual` |
+| **GPU passthrough** | Bare-metal VFIO prepare + libvirt hostdev guest (`prepare_gpu_passthrough`) |
+| **TempXE lifecycle** | `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming |
+
+### Implemented — partly tested or operator friction
+
+Code exists and was used in lab, but expect manual steps, narrow topology, or
+incomplete automation.
+
+| Area | State |
+|---|---|
+| **Bare-metal `prepare`** | Single-NIC soak **PASS**; dual-NIC bond mid-prepare can drop SSH — see [prepare-safety.md](docs/prepare-safety.md) |
+| **Fake-BM PXE guests** | SeaBIOS + e1000 often needs **`pxe-e1000.rom`** in domain XML and **`/etc/qemu/bridge.conf`** on the hypervisor (not automated by `create` / `prepare`) |
+| **TempXE container** | Role **builds** image and prints `podman run`; operator starts it. SELinux: ISO tree may need copy + `container_file_t` label (documented in lab notes) |
+| **PXE discovery → inventory** | Discovery tarball lands in tempxe; **no** playbook yet to unpack into `generated/host_vars/` (SSH discovery path does) |
+| **Disk `by-id` in kickstart** | Filters + kickstart templates support `disk/by-id/…`; BM reinstall with by-id inventory not fully regression-tested |
+| **Discovery naming** | PXE discovery menu still requires `install_os: true` (misleading; does not install OS when `tempxe_discovery` is set) |
+| **OpenWrt ZTP** | `tempxe_openwrt_ztp` templates in `configure-tempxe` (flat LAN/WAN by MAC); **not** lab-tested here; full router config is out of repo scope |
+| **LACP / real switches** | Bond schema only; `active-backup` validated, LACP not |
+
+### Not there or untested
+
+| Item | Notes |
+|---|---|
+| **OpenWrt router role** | Out of v1 scope (homelab-only elsewhere); no VLAN trunk modeling in ZTP |
+| **Kubernetes / addons** | Out of scope |
+| **Physical bare-metal PXE** | Deferred to operator; fake-BM VM path is the test substitute |
+| **Multi-hypervisor scheduling** | Beyond `vm_location` pointer — not a scheduler |
+| **CI / automated regression** | Manual lab runs only; no GitHub Actions matrix in repo |
+| **Tempxe auto-start** | Container not started by role after build |
+| **QEMU bridge ACL + PXE ROM** | Not wired into `configure-hypervisor` / `create` yet |
+
+New deployments: start from [discovery-to-create.md](docs/discovery-to-create.md) and
+[testing-strategy.md](docs/testing-strategy.md).
