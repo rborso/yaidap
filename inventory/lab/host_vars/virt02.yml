@@ -1,0 +1,57 @@
+---
+# Bare-metal virt02 (192.168.1.210 mgmt / 172.16.10.3 lab VLAN 10).
+# PXE/reinstall on untagged mgmt (provider L2); lab bridge is VLAN 10 on same NIC.
+os: rocky-10
+legacy: false
+install_os: false
+configure_firewalld: true
+allow_management_nic_rewire: true
+# Tempxe runs on virt01; bind ProxyDHCP + HTTP to untagged mgmt segment.
+tempxe_server_ip: "192.168.1.225"
+tempxe_bind_interface: "n0p0_mgmt_nw"
+tempxe_network_name: mgmt_nw
+
+disks:
+  - name: bootdisk
+    disk: sda
+    bootdisk: true
+    device: 0
+    size: 465
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    interface: enp0s31f6
+    mac_address: "80:e8:2c:9d:ab:99"
+    physical_network: default_l2
+    networks:
+      - zone: external
+        network_name: mgmt_nw
+        cloudinit: false
+        pxe: true
+        vm_network: true
+        bridge_name: n0p0_mgmt_nw
+        ip: "192.168.1.210"
+        default_route: false
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open: []
+        services_open: []
+      - zone: lab
+        network_name: lab_nw
+        tag: "10"
+        cloudinit: false
+        pxe: false
+        vm_network: true
+        bridge_name: n0p0_homelab_nw
+        ip: "172.16.10.3"
+        default_route: true
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open:
+          - 67
+          - 68
+          - 69
+        services_open: []
