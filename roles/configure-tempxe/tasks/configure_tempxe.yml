@@ -69,6 +69,67 @@
   connection: local
   delegate_facts: true
 
+- name: derive tempxe boot IP from pxe-enabled interface
+  ansible.builtin.set_fact:
+    tempxe_boot_ip: >-
+      {{
+        (
+          interfaces_effective
+          | selectattr('pxe', 'defined')
+          | selectattr('pxe')
+          | map(attribute='ip')
+          | reject('equalto', none)
+          | reject('equalto', '')
+          | list
+          | first
+          | default(ansible_host, true)
+        )
+      }}
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
+- name: derive tempxe boot MAC and prefix for HTTP ISO fetch
+  ansible.builtin.set_fact:
+    tempxe_boot_mac: >-
+      {{
+        (
+          interfaces_effective
+          | selectattr('pxe', 'defined')
+          | selectattr('pxe')
+          | map(attribute='mac_address')
+          | reject('equalto', none)
+          | reject('equalto', '')
+          | list
+          | first
+          | default('')
+          | lower
+        )
+      }}
+    tempxe_boot_prefix: >-
+      {{
+        (
+          networks
+          | selectattr('network_name', 'equalto', (
+              interfaces_effective
+              | selectattr('pxe', 'defined')
+              | selectattr('pxe')
+              | map(attribute='network_name')
+              | list
+              | first
+              | default(tempxe_network_name | default('lab_nw'), true)
+            ))
+          | map(attribute='cidr')
+          | list
+          | first
+          | default('0.0.0.0/24')
+          | ansible.utils.ipaddr('prefix')
+        ) | default(24, true)
+      }}
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
 - name: decide if host should use proxmox automated installer
   ansible.builtin.set_fact:
     tempxe_is_proxmox: "{{ (((proxmox_ai | default({})).enabled) | default(false)) or ((os | default('') | lower).startswith('proxmox')) }}"
@@ -158,6 +219,15 @@
     src: "{{ playbook_dir }}/../roles/configure-common/files/yaidap_discover.sh"
     dest: "{{ role_path }}/container/discovery-helper/yaidap_discover.sh"
     mode: '0755'
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: publish HTTP-ISO NIC support catalog into tempxe tree
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../roles/configure-common/files/http-iso-nic-support.json"
+    dest: "{{ role_path }}/container/discovery-helper/http-iso-nic-support.json"
+    mode: '0644'
   connection: local
   delegate_facts: true
   run_once: true
@@ -337,7 +407,7 @@
 - name: generate tftp config file for hosts
   ansible.builtin.template:
     src: default.j2
-    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
   connection: local
   delegate_facts: True
   when:
@@ -371,7 +441,7 @@
 - name: generate uefi config file for hosts
   ansible.builtin.template:
     src: default.j2
-    dest: "{{ role_path }}/container/tftpboot/grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}"
+    dest: "{{ role_path }}/container/tftpboot/grub.cfg-{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
   when:
     - not legacy
     - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
@@ -682,12 +752,38 @@
   delegate_facts: true
   when: tempxe_is_proxmox
 
+- name: generate discovery iPXE boot script
+  ansible.builtin.template:
+    src: discovery-boot.ipxe.j2
+    dest: "{{ role_path }}/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
+    mode: '0644'
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_discovery
+
 - name: render per-host dhcp snippet for tempxe container
   ansible.builtin.template:
     src: hosts.cfg.j2
     dest: "{{ role_path }}/container/hosts/{{ inventory_hostname }}.cfg"
   connection: local
   delegate_facts: True
+
+- name: list per-host dhcp snippet files on disk
+  ansible.builtin.find:
+    paths: "{{ role_path }}/container/hosts/"
+    patterns: '*.cfg'
+  register: dhcp_hostconfig_on_disk
+  connection: local
+  run_once: true
+
+- name: remove stale per-host dhcp snippets outside this play
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ dhcp_hostconfig_on_disk.files | default([]) }}"
+  when: (item.path | basename | regex_replace('\\.cfg$', '')) not in ansible_play_hosts_all
+  connection: local
+  run_once: true
 
 - name: collect per-host dhcp snippet files
   ansible.builtin.find:
@@ -815,6 +911,17 @@
     - tempxe_is_proxmox
     - (tempxe_proxmox_rebuild_initrd | default(false) | bool) or (tempxe_proxmox_mode_file.changed or not tempxe_proxmox_embedded_initrd.stat.exists)
 
+- name: check unsquashfs is installed for HTTP-ISO NIC module injection
+  ansible.builtin.command:
+    cmd: bash -lc 'command -v unsquashfs'
+  changed_when: false
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - not ((proxmox_ai.embed_iso_in_initrd | default(true)) | bool)
+    - (tempxe_proxmox_rebuild_initrd | default(false) | bool) or (tempxe_proxmox_mode_file.changed or not tempxe_proxmox_embedded_initrd.stat.exists)
+
 - name: build proxmox embedded initrd for network boot
   ansible.builtin.shell:
     cmd: |
@@ -834,7 +941,61 @@
       )
       test -f "${ROOT}/init"
 
+      install -m 0644 "${WORK}/auto-installer-mode.toml" "${ROOT}/auto-installer-mode.toml"
+      FB_BOND="{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot.sh"
+      FB_MGMT="{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"
+      if [ -f "${FB_BOND}" ]; then
+        install -m 0755 "${FB_BOND}" "${ROOT}/proxmox-first-boot"
+      elif [ -f "${FB_MGMT}" ]; then
+        install -m 0755 "${FB_MGMT}" "${ROOT}/proxmox-first-boot"
+      fi
+      if [ "{{ (proxmox_ai.embed_iso_in_initrd | default(true)) | bool | ternary('yes', 'no') }}" = "yes" ]; then
+        install -m 0644 "${ISO_PATH}" "${ROOT}/proxmox.iso"
+      else
+        # Stock installer initrd has USB/storage modules only. NIC drivers live on
+        # the ISO; HTTP ISO fetch needs them in the initrd or ip/wget see only lo.
+        KVER="$(ls "${ROOT}/lib/modules")"
+        test -n "${KVER}"
+        test "$(echo "${KVER}" | wc -w)" -eq 1
+        SQ="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}/pve-installer.squashfs"
+        test -f "${SQ}"
+        NETMOD="${WORK}/netmods"
+        rm -rf "${NETMOD}"
+        /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/ethernet" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/usb" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/mii.ko" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/phy/realtek"
+        CATALOG="{{ role_path }}/../configure-common/files/http-iso-nic-support.json"
+        if [ -f "${CATALOG}" ]; then
+          python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("firmware_paths") or []))' "${CATALOG}" > "${WORK}/fw-paths.txt"
+          while IFS= read -r fwrel; do
+            [ -n "${fwrel}" ] || continue
+            /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" \
+              "usr/lib/firmware/${fwrel}" || true
+          done < "${WORK}/fw-paths.txt"
+        else
+          /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" "usr/lib/firmware/rtl_nic" || true
+        fi
+        mkdir -p "${ROOT}/lib/modules/${KVER}/kernel/drivers/net" "${ROOT}/lib/firmware"
+        cp -a "${NETMOD}/usr/lib/modules/${KVER}/kernel/drivers/net/." "${ROOT}/lib/modules/${KVER}/kernel/drivers/net/"
+        if [ -d "${NETMOD}/usr/lib/firmware" ]; then
+          cp -a "${NETMOD}/usr/lib/firmware/." "${ROOT}/lib/firmware/"
+        fi
+        /usr/sbin/depmod -b "${ROOT}" "${KVER}"
+        test -f "${ROOT}/lib/modules/${KVER}/kernel/drivers/net/ethernet/realtek/r8169.ko"
+        grep -q ' r8169$' "${ROOT}/lib/modules/${KVER}/modules.alias"
+        rm -rf "${NETMOD}"
+        mkdir -p "${ROOT}/usr/share/udhcpc" "${ROOT}/etc/udhcpc"
+        install -m 0755 "{{ role_path }}/files/udhcpc-default.script" "${ROOT}/usr/share/udhcpc/default.script"
+        ln -sf /usr/share/udhcpc/default.script "${ROOT}/etc/udhcpc/default.script"
+      fi
+
+      EMBED_ISO="{{ (proxmox_ai.embed_iso_in_initrd | default(true)) | bool | ternary('yes', 'no') }}" \
+      TEMPXE_ISO_CLIENT_CIDR="{{ tempxe_boot_ip }}/{{ tempxe_boot_prefix | default(24) }}" \
+      TEMPXE_ISO_BOOT_MAC="{{ tempxe_boot_mac | default('') }}" \
       python3 - <<'PY'
+      import os
       from pathlib import Path
 
       init_file = Path("{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/root/init")
@@ -851,6 +1012,10 @@
           "            debugsh_err_reboot \"mount cdrom overlay failed\"\n"
           "        fi\n"
           "        cp /auto-installer-mode.toml /mnt/.workdir/cdrom-overlay/auto-installer-mode.toml || debugsh_err_reboot \"copy auto-installer mode file failed\"\n"
+          "        if [ -f /proxmox-first-boot ]; then\n"
+          "            cp /proxmox-first-boot /mnt/.workdir/cdrom-overlay/proxmox-first-boot || debugsh_err_reboot \"copy first-boot executable failed\"\n"
+          "            chmod 0755 /mnt/.workdir/cdrom-overlay/proxmox-first-boot || true\n"
+          "        fi\n"
           "        if ! mount --bind /mnt/.workdir/cdrom-overlay /mnt/.installer-mp/cdrom; then\n"
           "            debugsh_err_reboot \"bind mount cdrom failed\"\n"
           "        fi\n"
@@ -862,11 +1027,110 @@
       )
       if old not in content:
           raise SystemExit("could not patch proxmox init script for auto-installer mode overlay")
-      init_file.write_text(content.replace(old, new, 1), encoding="utf-8")
-      PY
+      content = content.replace(old, new, 1)
 
-      install -m 0644 "${WORK}/auto-installer-mode.toml" "${ROOT}/auto-installer-mode.toml"
-      install -m 0644 "${ISO_PATH}" "${ROOT}/proxmox.iso"
+      if os.environ.get("EMBED_ISO", "yes") != "yes":
+          import re
+
+          def _safe(val, pattern):
+              val = (val or "").strip()
+              return val if re.fullmatch(pattern, val) else ""
+
+          iso_client_cidr = _safe(
+              os.environ.get("TEMPXE_ISO_CLIENT_CIDR", ""),
+              r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+",
+          )
+          iso_boot_mac = _safe(
+              os.environ.get("TEMPXE_ISO_BOOT_MAC", ""),
+              r"[0-9a-fA-F:]+",
+          ).lower()
+          marker = '    initrdisoimage="/proxmox.iso"\n\n    if [ -f $initrdisoimage ]; then'
+          fetch = (
+              '    initrdisoimage="/proxmox.iso"\n\n'
+              '    proxmox_iso_url=\n'
+              '    iso_client_cidr="' + iso_client_cidr + '"\n'
+              '    iso_boot_mac="' + iso_boot_mac + '"\n'
+              '    for par in $(cat /proc/cmdline); do\n'
+              '        case $par in\n'
+              '            proxmox-iso-url=*) proxmox_iso_url="${par#proxmox-iso-url=}" ;;\n'
+              '            BOOTIF=*) iso_boot_mac=$(echo "${par#BOOTIF=}" | sed "s/^01-//;s/^1-//;s/-/:/g" | tr "A-Z" "a-z") ;;\n'
+              '        esac\n'
+              '    done\n'
+              '    if [ ! -f "$initrdisoimage" ] && [ -n "$proxmox_iso_url" ]; then\n'
+              '        echo "bringing up network for ISO fetch"\n'
+              '        /sbin/mdev -s || true\n'
+              '        sleep 2\n'
+              '        for fn in $(find /sys/devices/* -regex "^[^\\ ]*/modalias" 2>/dev/null); do\n'
+              '            alias=$(cat "$fn" 2>/dev/null) || continue\n'
+              '            [ -n "$alias" ] || continue\n'
+              '            for mod in $(modprobe -q -R "$alias"); do\n'
+              '                modprobe -q "$mod" || true\n'
+              '            done\n'
+              '        done\n'
+              '        /sbin/mdev -s || true\n'
+              '        ip link set lo up || true\n'
+              '        echo "net devices:"\n'
+              '        ls /sys/class/net || true\n'
+              '        IFACE=\n'
+              '        if [ -n "$iso_boot_mac" ]; then\n'
+              '            for n in $(ls /sys/class/net); do\n'
+              '                [ "$n" = "lo" ] && continue\n'
+              '                addr=$(cat "/sys/class/net/$n/address" 2>/dev/null | tr "A-Z" "a-z")\n'
+              '                if [ "$addr" = "$iso_boot_mac" ]; then\n'
+              '                    IFACE="$n"\n'
+              '                    break\n'
+              '                fi\n'
+              '            done\n'
+              '        fi\n'
+              '        if [ -z "$IFACE" ]; then\n'
+              '            for n in $(ls /sys/class/net); do\n'
+              '                [ "$n" = "lo" ] && continue\n'
+              '                [ -d "/sys/class/net/$n/wireless" ] && continue\n'
+              '                IFACE="$n"\n'
+              '                break\n'
+              '            done\n'
+              '        fi\n'
+              '        echo "using iface ${IFACE:-none} mac ${iso_boot_mac:-unknown}"\n'
+              '        if [ -n "$IFACE" ]; then\n'
+              '            ip link set "$IFACE" up || true\n'
+              '            w=1\n'
+              '            while [ "$w" -le 15 ]; do\n'
+              '                [ "$(cat /sys/class/net/$IFACE/carrier 2>/dev/null)" = "1" ] && break\n'
+              '                echo "waiting for carrier on $IFACE ($w)"\n'
+              '                w=$((w + 1))\n'
+              '                sleep 1\n'
+              '            done\n'
+              '            echo "DHCP on $IFACE"\n'
+              '            udhcpc -n -q -t 10 -T 2 -i "$IFACE" -s /usr/share/udhcpc/default.script || true\n'
+              '            if ! ip addr show "$IFACE" | grep -q " inet "; then\n'
+              '                echo "DHCP did not configure $IFACE, assigning $iso_client_cidr"\n'
+              '                ip addr add "$iso_client_cidr" dev "$IFACE" || true\n'
+              '                ip link set "$IFACE" up || true\n'
+              '            fi\n'
+              '        fi\n'
+              '        ip addr; ip route\n'
+              '        echo "fetching proxmox ISO from $proxmox_iso_url"\n'
+              '        wget_ok=\n'
+              '        for try in 1 2 3 4 5; do\n'
+              '            if /usr/bin/wget -O "$initrdisoimage" "$proxmox_iso_url"; then\n'
+              '                wget_ok=1\n'
+              '                break\n'
+              '            fi\n'
+              '            echo "ISO download try $try failed, retrying"\n'
+              '            sleep 3\n'
+              '        done\n'
+              '        if [ -z "$wget_ok" ]; then\n'
+              '            debugsh_err_reboot "ISO download failed"\n'
+              '        fi\n'
+              '    fi\n\n'
+              '    if [ -f $initrdisoimage ]; then'
+          )
+          if marker not in content:
+              raise SystemExit("could not patch proxmox init script for HTTP ISO fetch")
+          content = content.replace(marker, fetch, 1)
+
+      init_file.write_text(content, encoding="utf-8")
+      PY
 
       rm -f "${OUT}"
       (

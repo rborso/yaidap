@@ -1,0 +1,6 @@
+---
+guests:
+  hosts:
+    openwrt01:
+      ansible_host: 172.16.10.1
+      vm_location: virt01

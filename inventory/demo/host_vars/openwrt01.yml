@@ -1,0 +1,81 @@
+---
+# OpenWrt lab router on virt01 (from homelab inventory/dev/host_vars/openwrt01.yml).
+legacy: true
+configure_firewalld: false
+openwrt_managed: true
+openwrt_root_password: "yaidap-lab-only"
+ansible_user: root
+ansible_remote_tmp: /tmp/.ansible/tmp
+memory: 1024
+cores: 2
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 1
+    storage: local
+
+uplinks:
+  - name: n1p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:10:00:02"
+    networks:
+      - zone: lan
+        model: virtio
+        cloudinit: true
+        pxe: false
+        network_name: lab_nw
+        vm_network: false
+        bridge_name: n0p0_homelab_nw
+        hypervisor_uplink: n0p0
+        ip: "172.16.10.1"
+        tcp_open:
+          - 22
+          - 80
+          - 443
+        udp_open:
+          - 53
+          - 67
+          - 68
+        services_open: []
+  - name: n0p0
+    physical_network: mgmt_access_l1
+    mac_address: "52:54:00:10:00:01"
+    networks:
+      - zone: wan
+        model: virtio
+        cloudinit: true
+        pxe: false
+        masquerade: true
+        network_name: mgmt_nw
+        vm_network: false
+        bridge_name: n0p0_mgmt_nw
+        hypervisor_uplink: n0p1
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []
+
+tempxe_openwrt_ztp:
+  enabled: true
+  mode: virtualized_qcow_cloudinit
+  install_disk: vda
+  image_url: https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/openwrt-23.05.5-x86-64-generic-ext4-combined.img.gz
+  reboot_delay_seconds: 2
+  lan:
+    proto: static
+    ipaddr: "172.16.10.1"
+    netmask: "255.255.255.0"
+    gateway: ""
+    dns: "172.16.10.1"
+  wan:
+    proto: dhcp
+
+openwrt_wireguard_enabled: false
+openwrt_internal_dns_enabled: false
+openwrt_reverse_proxy_routes: []
+openwrt_reverse_proxy_discover_addons: false
+openwrt_reverse_proxy_authelia_enabled: false

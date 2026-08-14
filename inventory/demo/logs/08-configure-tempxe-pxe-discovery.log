@@ -1,0 +1,589 @@
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/01-discovery as an inventory source
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/02-install as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/examples as an
+inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log with ini plugin: host
+range must be begin:end or begin:end:step
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/02-configure-tempxe-discovery.log with
+ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/02-configure-
+tempxe-discovery.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/03b-tempxe-start.log with ini plugin:
+host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03b-tempxe-
+start.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt02.log with ini
+plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt02.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt03-retry.log with
+ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt03-retry.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt03.log with ini
+plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt03.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/05-prepare-virt02.log with ini plugin:
+host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/05-prepare-
+virt02.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/06-create-
+demo-vm-rocky.log with ini plugin: host range must be begin:end or
+begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/06-create-
+demo-vm-rocky.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/07-tempxe-
+stop.log with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/07-tempxe-
+stop.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/08-configure-tempxe-pxe-discovery.log
+with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/08-configure-
+tempxe-pxe-discovery.log as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs as an
+inventory source
+[WARNING]: Collection ansible.posix does not support Ansible version 2.15.13
+ansible-playbook [core 2.15.13]
+  config file = /home/linux/yaidap/ansible.cfg
+  configured module search path = ['/home/linux/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
+  ansible python module location = /usr/local/lib/python3.9/site-packages/ansible
+  ansible collection location = /home/linux/.ansible/collections:/usr/share/ansible/collections
+  executable location = /usr/local/bin/ansible-playbook
+  python version = 3.9.23 (main, Aug 19 2025, 00:00:00) [GCC 11.5.0 20240719 (Red Hat 11.5.0-11)] (/usr/bin/python3)
+  jinja version = 3.1.6
+  libyaml = True
+Using /home/linux/yaidap/ansible.cfg as config file
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/validate.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_mode_summary.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_status.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_stop.yml
+Skipping callback 'default', as we already have a stdout callback.
+Skipping callback 'minimal', as we already have a stdout callback.
+Skipping callback 'oneline', as we already have a stdout callback.
+
+PLAYBOOK: configure-tempxe.yml *************************************************
+1 plays in playbooks/configure-tempxe.yml
+
+PLAY [Build temporary PXE / ZTP workflows (start/stop via dedicated tags)] *****
+
+TASK [configure-tempxe : gather controller localhost facts] ********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:3
+ok: [virt02 -> localhost]
+
+TASK [configure-tempxe : Bare include (free-form)] *****************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:9
+ok: [virt02] => {"ansible_facts": {"isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-10", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "redhat-9", "repo": "AppStream", "url": "https://access.cdn.redhat.com/content/origin/files/sha256/0b/0bb7600c3187e89cebecfcfc73947eb48b539252ece8aab3fe04d010e8644ea9/rhel-9.5-x86_64-dvd.iso?user=3775859daafdceb779184132c6374610&_auth_=1746383915_460a3ee0ffca158e4fe6ba19bfd52d97"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-8", "url": "https://download.proxmox.com/iso/proxmox-ve_8.4-1.iso"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-9", "url": "https://download.proxmox.com/iso/proxmox-ve_9.2-1.iso"}]}, "ansible_included_var_files": ["/home/linux/yaidap/roles/configure-tempxe/defaults/isos.yaml"], "changed": false}
+
+TASK [configure-tempxe : normalize host interfaces from uplinks when provided] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:13
+ok: [virt02] => {"ansible_facts": {"interfaces_effective": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "infra_dhcp": false, "interface": null, "ip": "192.168.1.210", "mac_address": "80:e8:2c:9d:ab:99", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+ok: [virt03] => {"ansible_facts": {"interfaces_effective": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "infra_dhcp": false, "interface": null, "ip": "192.168.1.203", "mac_address": "88:d7:f6:2c:17:3b", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+
+TASK [configure-tempxe : reject nested network uplink override inside uplinks] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:53
+ok: [virt02] => (item=[{'name': 'n0p0', 'physical_network': 'default_l2', 'mac_address': '80:e8:2c:9d:ab:99', 'networks': [{'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.210', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]}, {'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.210', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": [
+        {
+            "mac_address": "80:e8:2c:9d:ab:99",
+            "name": "n0p0",
+            "networks": [
+                {
+                    "cloudinit": false,
+                    "ip": "192.168.1.210",
+                    "model": "e1000",
+                    "network_name": "mgmt_nw",
+                    "pxe": true,
+                    "services_open": [],
+                    "tcp_open": [
+                        22
+                    ],
+                    "udp_open": [],
+                    "vm_network": false,
+                    "zone": "external"
+                }
+            ],
+            "physical_network": "default_l2"
+        },
+        {
+            "cloudinit": false,
+            "ip": "192.168.1.210",
+            "model": "e1000",
+            "network_name": "mgmt_nw",
+            "pxe": true,
+            "services_open": [],
+            "tcp_open": [
+                22
+            ],
+            "udp_open": [],
+            "vm_network": false,
+            "zone": "external"
+        }
+    ],
+    "msg": "All assertions passed"
+}
+ok: [virt03] => (item=[{'name': 'n0p0', 'physical_network': 'default_l2', 'mac_address': '88:d7:f6:2c:17:3b', 'networks': [{'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.203', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]}, {'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.203', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": [
+        {
+            "mac_address": "88:d7:f6:2c:17:3b",
+            "name": "n0p0",
+            "networks": [
+                {
+                    "cloudinit": false,
+                    "ip": "192.168.1.203",
+                    "model": "e1000",
+                    "network_name": "mgmt_nw",
+                    "pxe": true,
+                    "services_open": [],
+                    "tcp_open": [
+                        22
+                    ],
+                    "udp_open": [],
+                    "vm_network": false,
+                    "zone": "external"
+                }
+            ],
+            "physical_network": "default_l2"
+        },
+        {
+            "cloudinit": false,
+            "ip": "192.168.1.203",
+            "model": "e1000",
+            "network_name": "mgmt_nw",
+            "pxe": true,
+            "services_open": [],
+            "tcp_open": [
+                22
+            ],
+            "udp_open": [],
+            "vm_network": false,
+            "zone": "external"
+        }
+    ],
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : set interfaces to normalized effective list] **********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:65
+ok: [virt02] => {"ansible_facts": {"interfaces": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "infra_dhcp": false, "interface": null, "ip": "192.168.1.210", "mac_address": "80:e8:2c:9d:ab:99", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+ok: [virt03] => {"ansible_facts": {"interfaces": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "infra_dhcp": false, "interface": null, "ip": "192.168.1.203", "mac_address": "88:d7:f6:2c:17:3b", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+
+TASK [configure-tempxe : decide if host should use proxmox automated installer] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:72
+ok: [virt02] => {"ansible_facts": {"tempxe_is_discovery": true, "tempxe_is_openwrt_ztp": false, "tempxe_is_proxmox": false, "tempxe_openwrt_mode": "baremetal"}, "changed": false}
+ok: [virt03] => {"ansible_facts": {"tempxe_is_discovery": true, "tempxe_is_openwrt_ztp": false, "tempxe_is_proxmox": false, "tempxe_openwrt_mode": "baremetal"}, "changed": false}
+
+TASK [configure-tempxe : initialize required ISO name list for this play] ******
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:81
+ok: [virt02 -> localhost] => {"ansible_facts": {"tempxe_required_iso_names": []}, "changed": false}
+
+TASK [configure-tempxe : collect required ISO names from selected hosts] *******
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:89
+ok: [virt02 -> localhost] => {"ansible_facts": {"tempxe_required_iso_names": ["rocky-9"]}, "changed": false}
+
+TASK [configure-tempxe : build required ISO list for this play] ****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:106
+ok: [virt02 -> localhost] => {"ansible_facts": {"tempxe_required_isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}]}, "changed": false}
+
+TASK [configure-tempxe : validate required ISO names exist in configured ISO list] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:114
+ok: [virt02 -> localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : select effective ISO list for current host mode] ******
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:127
+ok: [virt02] => {"ansible_facts": {"tempxe_effective_isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}]}, "changed": false}
+ok: [virt03] => {"ansible_facts": {"tempxe_effective_isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}]}, "changed": false}
+
+TASK [configure-tempxe : ensure tempxe build directories exist] ****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:133
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container) => {"ansible_facts": {"discovered_interpreter_python": "/usr/bin/python3"}, "ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 4096, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/tftpboot) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 4096, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/pxelinux.cfg) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/pxelinux.cfg", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/pxelinux.cfg", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 4096, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 56, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 56, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/ks) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/ks", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/ks", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 109, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt-ks) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-ks", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-ks", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 88, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/discovery-helper) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-helper", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-helper", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 32, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/hosts) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/hosts", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 174, "state": "directory", "uid": 1000}
+ok: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/answers) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": "/home/linux/yaidap/roles/configure-tempxe/container/answers", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/answers", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 137, "state": "directory", "uid": 1000}
+
+TASK [configure-tempxe : publish shared discovery collector into tempxe tree] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:156
+ok: [virt02] => {"changed": false, "checksum": "a1f20cb8083b2cdd506c2b990ebb9a8dbf8c83b5", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-helper/yaidap_discover.sh", "gid": 1000, "group": "linux", "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-helper/yaidap_discover.sh", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 17708, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : validate mutually exclusive host boot modes] **********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:165
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ok: [virt03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : Print all available facts] ****************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:173
+skipping: [virt02] => {"false_condition": "debug is defined"}
+
+TASK [configure-tempxe : generate pxeboot.conf isos] ***************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:180
+ok: [virt02] => {"changed": false, "checksum": "1bbdc9a0226f5844e132f84d878a55eef799ea75", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/pxeboot.conf", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/pxeboot.conf", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 338, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : copy python script] ***********************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:188
+ok: [virt02] => {"changed": false, "checksum": "72e981a923ec5b89a3c1541b353ad80e70373fae", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/pxeboot_modifier.py", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/pxeboot_modifier.py", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 8009, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : copy start.sh for container] **************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:196
+ok: [virt02] => {"changed": false, "checksum": "e62d209ebd0927406f28eb859a039ca7c130b672", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/start.sh", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/start.sh", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 715, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : generate Containerfile] *******************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:204
+ok: [virt02] => {"changed": false, "checksum": "dc97e83b5c967388061a836fdac1f65469c0aa0a", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/Containerfile", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/Containerfile", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 2400, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : generate dhcpd.conf] **********************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:215
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => {"changed": false, "checksum": "b22ca5807160651738b6627c72f92d8134e2cf07", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/dhcpd.conf", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/dhcpd.conf", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 1318, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : generate dnsmasq proxy-dhcp config] *******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:223
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => {"changed": false, "checksum": "2060a85242da0b5696a7f32c3d0e50ec64f7b90e", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/dnsmasq.conf", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/dnsmasq.conf", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 1347, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : decide whether Proxmox bare-metal iPXE NBPs are required] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:231
+ok: [virt02] => {"ansible_facts": {"tempxe_ipxe_efi_src": "/usr/share/ipxe/ipxe-x86_64.efi", "tempxe_ipxe_undionly_src": "/usr/share/ipxe/undionly.kpxe", "tempxe_needs_ipxe_nbp": false}, "changed": false}
+
+TASK [configure-tempxe : ensure iPXE undionly NBP exists for BIOS Proxmox chainloading] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:286
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_needs_ipxe_nbp | bool", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : download iPXE undionly NBP when not available locally] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:298
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_needs_ipxe_nbp | bool", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : ensure iPXE EFI NBP exists for UEFI Proxmox chainloading] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:311
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_needs_ipxe_nbp | bool", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : assert iPXE EFI NBP is available for Proxmox builds] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:323
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_needs_ipxe_nbp | bool", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate tftp config file for hosts] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:337
+skipping: [virt02] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate MAC-based tftp config for BIOS/iPXE clients] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:347
+skipping: [virt02] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate fallback tftp default config] ****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:361
+skipping: [virt02] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "legacy", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate uefi config file for hosts] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:371
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt03] => {"changed": false, "checksum": "6b5e69fa6523661e14a241c5e7897479c9030dc4", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/grub.cfg-C0A801CB", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/grub.cfg-C0A801CB", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 444, "state": "file", "uid": 1000}
+ok: [virt02] => {"changed": false, "checksum": "3d1eb99d40b29b5a0a1800a0f1592e78c43d4556", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/grub.cfg-C0A801D2", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/tftpboot/grub.cfg-C0A801D2", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 444, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : generate ks config] ***********************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:381
+skipping: [virt02] => {"changed": false, "false_condition": "not tempxe_is_discovery", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "not tempxe_is_discovery", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : validate openwrt ztp values] **************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:394
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : derive openwrt image prefix from image_url] ***********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:403
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : derive openwrt native netboot artifact urls] **********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:422
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : debug openwrt native netboot artifact urls] ***********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:429
+skipping: [virt02] => {"false_condition": "tempxe_is_openwrt_ztp"}
+skipping: [virt03] => {"false_condition": "tempxe_is_openwrt_ztp"}
+
+TASK [configure-tempxe : validate openwrt native netboot urls] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:441
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : ensure openwrt native netboot host directories exist] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:454
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build/virt02)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build/virt02", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => {"changed": false, "msg": "All items skipped"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build/virt03)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt-build/virt03", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "msg": "All items skipped"}
+
+TASK [configure-tempxe : remove stale legacy openwrt ztp artifacts] ************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:466
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02/rootfs.cpio.gz)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02/rootfs.cpio.gz", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02/ztp-overlay.cpio.gz)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt02/ztp-overlay.cpio.gz", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => {"changed": false, "msg": "All items skipped"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03/rootfs.cpio.gz)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03/rootfs.cpio.gz", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03/ztp-overlay.cpio.gz)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_openwrt_ztp", "item": "/home/linux/yaidap/roles/configure-tempxe/container/openwrt/virt03/ztp-overlay.cpio.gz", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "msg": "All items skipped"}
+
+TASK [configure-tempxe : check bsdtar is installed on controller for openwrt initramfs generation] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:477
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate openwrt native init script] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:485
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : check for generated openwrt native initramfs image] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:495
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : download openwrt native rootfs tarball] ***************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:503
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : download openwrt install image for local http serving] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:514
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : build openwrt native initramfs image] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:525
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : download openwrt native netboot kernel] ***************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:545
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_openwrt_ztp", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : validate discovery inventory values] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:555
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+ok: [virt03] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : generate discovery profile] ***************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:565
+ok: [virt02] => {"changed": false, "checksum": "6a49f61d85233bf367fae02d7ee278335dea2663", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks/virt02.cfg", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks/virt02.cfg", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 19411, "state": "file", "uid": 1000}
+ok: [virt03] => {"changed": false, "checksum": "6341241ad5d4720bc6dfc37fbc8a62cb8bd8ded3", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks/virt03.cfg", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/discovery-ks/virt03.cfg", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 19411, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : validate proxmox inventory values] ********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:576
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate proxmox answer config] ***********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:586
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : duplicate proxmox answer for bond member MACs] ********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:595
+skipping: [virt02] => {"changed": false, "skipped_reason": "No items in the list"}
+skipping: [virt03] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-tempxe : generate proxmox first-boot bond script] **************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:622
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate proxmox first-boot mgmt bridge fix script] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:664
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : generate proxmox iPXE boot script] ********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:676
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : render per-host dhcp snippet for tempxe container] ****
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:685
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => {"changed": false, "checksum": "e9099184f2c0f4cef3c425ceaed151139ffca6c8", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt02.cfg", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt02.cfg", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 155, "state": "file", "uid": 1000}
+ok: [virt03] => {"changed": false, "checksum": "a249f94fc80793c0ea1d3b03b7d5c3b570517951", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt03.cfg", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt03.cfg", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 155, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : collect per-host dhcp snippet files] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:692
+ok: [virt02] => {"changed": false, "examined": 8, "files": [{"atime": 1786518795.1494613, "ctime": 1786104304.061259, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 739022606, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786104303.8292568, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/pxe-test01.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 163, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786533244.9750683, "ctime": 1786438530.0851557, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 968638135, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786438529.8591535, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/pxe-pve01.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 607, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786450444.1084814, "ctime": 1786355554.1683033, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 205646556, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786355553.9913015, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/lab-gpu01.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 326, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786516703.9463537, "ctime": 1786428148.3304808, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 404308363, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786428148.1244786, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/pxe-test-r10.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 167, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786533244.9760683, "ctime": 1786438530.0781558, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 1008737138, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786438529.8531535, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/pxe-pve9.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 604, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786452889.504095, "ctime": 1786452879.0639899, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 2064838, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786452878.870988, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt02.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 155, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786533244.9770682, "ctime": 1786533235.2309725, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 807154954, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786533235.0339706, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/virt03.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 155, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}, {"atime": 1786524517.008428, "ctime": 1786524507.1343248, "dev": 66306, "gid": 1000, "gr_name": "linux", "inode": 1010691786, "isblk": false, "ischr": false, "isdir": false, "isfifo": false, "isgid": false, "islnk": false, "isreg": true, "issock": false, "isuid": false, "mode": "0644", "mtime": 1786524506.955323, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts/disc-bm-vm01.cfg", "pw_name": "linux", "rgrp": true, "roth": true, "rusr": true, "size": 167, "uid": 1000, "wgrp": false, "woth": false, "wusr": true, "xgrp": false, "xoth": false, "xusr": false}], "matched": 8, "msg": "All paths examined", "skipped_paths": {}}
+
+TASK [configure-tempxe : render aggregated dhcp hosts.conf for tempxe container] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:701
+ok: [virt02] => {"changed": false, "checksum": "32c3b1eecfd5b1bd88241d6c4088895f9c969bd2", "dest": "/home/linux/yaidap/roles/configure-tempxe/container/hosts.conf", "gid": 1000, "group": "linux", "mode": "0644", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/hosts.conf", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 328, "state": "file", "uid": 1000}
+
+TASK [configure-tempxe : unmount ISOs before ensuring mountpoints] *************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:709
+changed: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "backup_file": "", "boot": "no", "changed": true, "dump": "0", "fstab": "/etc/fstab", "fstype": "iso9660", "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "name": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9", "opts": "loop,ro,noauto", "passno": "0", "src": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso"}
+
+TASK [configure-tempxe : create directories for ISO images in /var/pxe] ********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:723
+ok: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "changed": false, "gid": 1000, "group": "linux", "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "mode": "0755", "owner": "linux", "path": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+
+TASK [configure-tempxe : download tempxe iso images with curl] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:733
+ok: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "changed": false, "cmd": "curl -fL --retry 3 --retry-delay 2 -k -o /home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso'", "delta": null, "end": null, "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "msg": "Did not run command since '/home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso' exists", "rc": 0, "start": null, "stderr": "", "stderr_lines": [], "stdout": "skipped, since /home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso exists", "stdout_lines": ["skipped, since /home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso exists"]}
+
+TASK [configure-tempxe : Mount ISOs] *******************************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:747
+changed: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "backup_file": "", "boot": "no", "changed": true, "dump": "0", "fstab": "/etc/fstab", "fstype": "iso9660", "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "name": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9", "opts": "loop,ro,noauto", "passno": "0", "src": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9.iso"}
+
+TASK [configure-tempxe : select proxmox iso metadata for embedded netboot initrd] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:761
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : validate proxmox iso metadata for embedded netboot initrd] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:768
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : ensure proxmox netboot build directories exist] *******
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:778
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox/virt02)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_proxmox", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox/virt02", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build/virt02)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_proxmox", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build/virt02", "skip_reason": "Conditional result was False"}
+skipping: [virt02] => {"changed": false, "msg": "All items skipped"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox/virt03)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_proxmox", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox/virt03", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => (item=/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build/virt03)  => {"ansible_loop_var": "item", "changed": false, "false_condition": "tempxe_is_proxmox", "item": "/home/linux/yaidap/roles/configure-tempxe/container/proxmox-build/virt03", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "msg": "All items skipped"}
+
+TASK [configure-tempxe : generate proxmox auto-installer mode file] ************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:790
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : check for generated proxmox embedded initrd image] ****
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:800
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : check zstd is installed on controller for proxmox embedded initrd generation] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:808
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : build proxmox embedded initrd for network boot] *******
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:818
+skipping: [virt02] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+skipping: [virt03] => {"changed": false, "false_condition": "tempxe_is_proxmox", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : ensure podman storage roots exist] ********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:883
+skipping: [virt02] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-tempxe : build image] ******************************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:895
+changed: [virt02] => {"changed": true, "cmd": "podman   build -t tempxe:rocky9 ./", "delta": "0:00:26.057226", "end": "2026-08-12 13:37:32.310026", "msg": "", "rc": 0, "start": "2026-08-12 13:37:06.252800", "stderr": "", "stderr_lines": [], "stdout": "STEP 1/31: FROM rockylinux:9\nSTEP 2/31: ENV TEMPXE_API_PORT=18080\n--> Using cache 888f9a48bce26343c468887787f9601f06cd442200e7fa919c6951f0c0811301\n--> 888f9a48bce2\nSTEP 3/31: ENV TEMPXE_DHCP_MODE=proxy\n--> Using cache 7cbedf3d543175569e3884840caf42160eb208e53103a20d67e2ed0a33804212\n--> 7cbedf3d5431\nSTEP 4/31: RUN dnf install -y       wget       cpio       dhcp-server       dnsmasq       tftp-server       syslinux       httpd       syslinux-tftpboot       shim-x64       grub2-efi-x64       python3     && dnf clean all\n--> Using cache f377455a47bfa19df005c31f896ba7fe49e0edc9de7461483bc43a9e2feb6e16\n--> f377455a47bf\nSTEP 5/31: RUN mkdir /var/pxe && mkdir /var/rpm && mkdir /var/lib/tftpboot/pxelinux.cfg && mkdir /var/lib/tftpboot/openwrt && mkdir /var/www/html/ks && mkdir /var/www/html/openwrt && mkdir /var/www/html/openwrt-ks && mkdir /var/www/html/discovery-ks && mkdir /var/www/html/discovery-helper && mkdir /var/www/html/discovery-data && mkdir /var/www/html/answers && mkdir /var/www/html/proxmox && mkdir /etc/dhcp/hosts\n--> Using cache 1eeb44cbff5148ac811bb68a6b309db6f2a42853fc03eb11049103f9c5a8b122\n--> 1eeb44cbff51\nSTEP 6/31: RUN cp ./boot/efi/EFI/BOOT/BOOTX64.EFI /var/lib/tftpboot/\n--> Using cache 2e4639c2017006414faa23a51d59be307f6259fb69c57d522b65f0c780e26749\n--> 2e4639c20170\nSTEP 7/31: RUN cp ./boot/efi/EFI/rocky/grubx64.efi /var/lib/tftpboot/\n--> Using cache 05e4ab9bbfcd650b5bc6c15f01e7c835be34890dca00c130f6d3e8ec8d7f94c8\n--> 05e4ab9bbfcd\nSTEP 8/31: RUN chmod 644 /var/lib/tftpboot/{BOOTX64.EFI,grubx64.efi}\n--> Using cache d25b7d55ac7ada178f305700648e6d481286154dcd23bba1769f605346a23cb1\n--> d25b7d55ac7a\nSTEP 9/31: RUN mkdir /var/lib/tftpboot/rocky-9\n--> Using cache d9a7e59626727e0944204aa785b552cdd560f06621d602bd8b97f3550113b2cd\n--> d9a7e5962672\nSTEP 10/31: COPY rocky-9/images/pxeboot/vmlinuz /var/lib/tftpboot/rocky-9/vmlinuz\n--> Using cache 352b94f9cd27ad82e9b498011dfa140cf150a803b823b7ed98985b89f1cf8263\n--> 352b94f9cd27\nSTEP 11/31: COPY rocky-9/images/pxeboot/initrd.img /var/lib/tftpboot/rocky-9/initrd.img\n--> Using cache 2d580dd7ac21526027256dce39ce56fbba403393408224b62394b1bbd9f6b5ac\n--> 2d580dd7ac21\nSTEP 12/31: COPY dhcpd.conf /etc/dhcp/dhcpd.conf\n--> Using cache 9c1e7586c402d927ed96671d5f4df36ffe39cc2c9195ee5992431f577cddc773\n--> 9c1e7586c402\nSTEP 13/31: COPY hosts.conf /etc/dhcp/hosts.conf\n--> Using cache a5a886e6e8e8736bdda066a313357e0b936108d1516a80cfd10d29df8b1b26c9\n--> a5a886e6e8e8\nSTEP 14/31: COPY dnsmasq.conf /etc/dnsmasq.d/tempxe-proxy.conf\n--> Using cache 470c6759bc947a7e02373410cd2bebfde580bcf837086a81995bbdfa86ebf996\n--> 470c6759bc94\nSTEP 15/31: COPY pxeboot.conf /etc/httpd/conf.d/pxeboot.conf\n--> Using cache 99dc4dc66f9fa88ef167e79e6de482206c4c85da9cd9ceb6be5aa3bf36bd5485\n--> 99dc4dc66f9f\nSTEP 16/31: COPY pxeboot_modifier.py /opt/pxeboot_modifier.py\n--> Using cache b8c50f7f858a19cea4fe39c9c9e578e5576243ee805f8fe61c676106f1b3b74c\n--> b8c50f7f858a\nSTEP 17/31: COPY hosts/ /etc/dhcp/hosts/\n--> Using cache d5510dc01fc9751bc1968f754b5885c6e201b4a7f9306da9d996f1dfd647d8e1\n--> d5510dc01fc9\nSTEP 18/31: COPY ks/ /var/www/html/ks/ \n--> Using cache c923f79871a4986b082c2c3d658866e8bce126852f9ccdca3c1686eb49d9f3dc\n--> c923f79871a4\nSTEP 19/31: COPY openwrt-ks/ /var/www/html/openwrt-ks/\n--> Using cache 4c9bde1434f300e06dcda71267a416ad4e0bc2bbc6fc1122995fa8196fa08def\n--> 4c9bde1434f3\nSTEP 20/31: COPY discovery-ks/ /var/www/html/discovery-ks/\n--> Using cache f43e66f6ffa6fa2d7aa133197b14e3a2da2d4b3f24459c4c82936d0cca60197f\n--> f43e66f6ffa6\nSTEP 21/31: COPY discovery-helper/ /var/www/html/discovery-helper/\n--> Using cache 7ed44881a88410bdb3f9846764b1ea395845311e856bae789aca3968235dfe41\n--> 7ed44881a884\nSTEP 22/31: COPY answers/ /var/www/html/answers/\n--> Using cache 6408ee5790ddc956b3fab19d940a35692f25970a91afad2edc7dd713d9ae45bb\n--> 6408ee5790dd\nSTEP 23/31: COPY tftpboot/ /var/lib/tftpboot/\n--> Using cache db98c8949786ac6c61c3573d4d1535378cb767eb35d2434bd5cdfaac5be6d1a6\n--> db98c8949786\nSTEP 24/31: COPY openwrt/ /var/lib/tftpboot/openwrt/\n--> Using cache 418eaf4269aaac167a5b8084481acf5c75282f26065507f6f1b50aae056c6073\n--> 418eaf4269aa\nSTEP 25/31: COPY openwrt/ /var/www/html/openwrt/\n--> Using cache ff7fd97ea7577d928230912388a344c94e1c3010d5e3bacb53b13a37b016a97b\n--> ff7fd97ea757\nSTEP 26/31: COPY proxmox/ /var/www/html/proxmox/\n--> Using cache d9c83a0584c6f3a111bb559333e601be442d20097df4f3ee302a858acd9bc9b1\n--> d9c83a0584c6\nSTEP 27/31: RUN cp /usr/share/syslinux/{menu.c32,vesamenu.c32,ldlinux.c32,libcom32.c32,libutil.c32} /var/lib/tftpboot/\n--> Using cache 6d759febbe553964a8e0c208a31e350ecd3a92743182f47ab27bb3098441a463\n--> 6d759febbe55\nSTEP 28/31: RUN cp /usr/share/syslinux/pxelinux.0 /var/lib/tftpboot/\n--> Using cache 8e78026756f50b624ddec072a56e6fea7eb3a3cea50adca2b494ad8fa71800bf\n--> 8e78026756f5\nSTEP 29/31: COPY start.sh    /start.sh\n--> Using cache 072fb9df786657815683ec5993e3e2ddfa6d9ae831762ee3803ee3a38a5af13e\n--> 072fb9df7866\nSTEP 30/31: RUN chmod +x /start.sh\n--> Using cache 8b86c9bd23f55b9471982f2cf4fca99393138db9465cb2d2c1724b29b1cf6e2f\n--> 8b86c9bd23f5\nSTEP 31/31: CMD [ \"/start.sh\" ]\n--> Using cache 3ed6b66329b86b0f6b3d4b28da5bcc4f34df1024c968c725034aeafbceaca8b8\nCOMMIT tempxe:rocky9\n--> 3ed6b66329b8\nSuccessfully tagged localhost/tempxe:rocky9\n3ed6b66329b86b0f6b3d4b28da5bcc4f34df1024c968c725034aeafbceaca8b8", "stdout_lines": ["STEP 1/31: FROM rockylinux:9", "STEP 2/31: ENV TEMPXE_API_PORT=18080", "--> Using cache 888f9a48bce26343c468887787f9601f06cd442200e7fa919c6951f0c0811301", "--> 888f9a48bce2", "STEP 3/31: ENV TEMPXE_DHCP_MODE=proxy", "--> Using cache 7cbedf3d543175569e3884840caf42160eb208e53103a20d67e2ed0a33804212", "--> 7cbedf3d5431", "STEP 4/31: RUN dnf install -y       wget       cpio       dhcp-server       dnsmasq       tftp-server       syslinux       httpd       syslinux-tftpboot       shim-x64       grub2-efi-x64       python3     && dnf clean all", "--> Using cache f377455a47bfa19df005c31f896ba7fe49e0edc9de7461483bc43a9e2feb6e16", "--> f377455a47bf", "STEP 5/31: RUN mkdir /var/pxe && mkdir /var/rpm && mkdir /var/lib/tftpboot/pxelinux.cfg && mkdir /var/lib/tftpboot/openwrt && mkdir /var/www/html/ks && mkdir /var/www/html/openwrt && mkdir /var/www/html/openwrt-ks && mkdir /var/www/html/discovery-ks && mkdir /var/www/html/discovery-helper && mkdir /var/www/html/discovery-data && mkdir /var/www/html/answers && mkdir /var/www/html/proxmox && mkdir /etc/dhcp/hosts", "--> Using cache 1eeb44cbff5148ac811bb68a6b309db6f2a42853fc03eb11049103f9c5a8b122", "--> 1eeb44cbff51", "STEP 6/31: RUN cp ./boot/efi/EFI/BOOT/BOOTX64.EFI /var/lib/tftpboot/", "--> Using cache 2e4639c2017006414faa23a51d59be307f6259fb69c57d522b65f0c780e26749", "--> 2e4639c20170", "STEP 7/31: RUN cp ./boot/efi/EFI/rocky/grubx64.efi /var/lib/tftpboot/", "--> Using cache 05e4ab9bbfcd650b5bc6c15f01e7c835be34890dca00c130f6d3e8ec8d7f94c8", "--> 05e4ab9bbfcd", "STEP 8/31: RUN chmod 644 /var/lib/tftpboot/{BOOTX64.EFI,grubx64.efi}", "--> Using cache d25b7d55ac7ada178f305700648e6d481286154dcd23bba1769f605346a23cb1", "--> d25b7d55ac7a", "STEP 9/31: RUN mkdir /var/lib/tftpboot/rocky-9", "--> Using cache d9a7e59626727e0944204aa785b552cdd560f06621d602bd8b97f3550113b2cd", "--> d9a7e5962672", "STEP 10/31: COPY rocky-9/images/pxeboot/vmlinuz /var/lib/tftpboot/rocky-9/vmlinuz", "--> Using cache 352b94f9cd27ad82e9b498011dfa140cf150a803b823b7ed98985b89f1cf8263", "--> 352b94f9cd27", "STEP 11/31: COPY rocky-9/images/pxeboot/initrd.img /var/lib/tftpboot/rocky-9/initrd.img", "--> Using cache 2d580dd7ac21526027256dce39ce56fbba403393408224b62394b1bbd9f6b5ac", "--> 2d580dd7ac21", "STEP 12/31: COPY dhcpd.conf /etc/dhcp/dhcpd.conf", "--> Using cache 9c1e7586c402d927ed96671d5f4df36ffe39cc2c9195ee5992431f577cddc773", "--> 9c1e7586c402", "STEP 13/31: COPY hosts.conf /etc/dhcp/hosts.conf", "--> Using cache a5a886e6e8e8736bdda066a313357e0b936108d1516a80cfd10d29df8b1b26c9", "--> a5a886e6e8e8", "STEP 14/31: COPY dnsmasq.conf /etc/dnsmasq.d/tempxe-proxy.conf", "--> Using cache 470c6759bc947a7e02373410cd2bebfde580bcf837086a81995bbdfa86ebf996", "--> 470c6759bc94", "STEP 15/31: COPY pxeboot.conf /etc/httpd/conf.d/pxeboot.conf", "--> Using cache 99dc4dc66f9fa88ef167e79e6de482206c4c85da9cd9ceb6be5aa3bf36bd5485", "--> 99dc4dc66f9f", "STEP 16/31: COPY pxeboot_modifier.py /opt/pxeboot_modifier.py", "--> Using cache b8c50f7f858a19cea4fe39c9c9e578e5576243ee805f8fe61c676106f1b3b74c", "--> b8c50f7f858a", "STEP 17/31: COPY hosts/ /etc/dhcp/hosts/", "--> Using cache d5510dc01fc9751bc1968f754b5885c6e201b4a7f9306da9d996f1dfd647d8e1", "--> d5510dc01fc9", "STEP 18/31: COPY ks/ /var/www/html/ks/ ", "--> Using cache c923f79871a4986b082c2c3d658866e8bce126852f9ccdca3c1686eb49d9f3dc", "--> c923f79871a4", "STEP 19/31: COPY openwrt-ks/ /var/www/html/openwrt-ks/", "--> Using cache 4c9bde1434f300e06dcda71267a416ad4e0bc2bbc6fc1122995fa8196fa08def", "--> 4c9bde1434f3", "STEP 20/31: COPY discovery-ks/ /var/www/html/discovery-ks/", "--> Using cache f43e66f6ffa6fa2d7aa133197b14e3a2da2d4b3f24459c4c82936d0cca60197f", "--> f43e66f6ffa6", "STEP 21/31: COPY discovery-helper/ /var/www/html/discovery-helper/", "--> Using cache 7ed44881a88410bdb3f9846764b1ea395845311e856bae789aca3968235dfe41", "--> 7ed44881a884", "STEP 22/31: COPY answers/ /var/www/html/answers/", "--> Using cache 6408ee5790ddc956b3fab19d940a35692f25970a91afad2edc7dd713d9ae45bb", "--> 6408ee5790dd", "STEP 23/31: COPY tftpboot/ /var/lib/tftpboot/", "--> Using cache db98c8949786ac6c61c3573d4d1535378cb767eb35d2434bd5cdfaac5be6d1a6", "--> db98c8949786", "STEP 24/31: COPY openwrt/ /var/lib/tftpboot/openwrt/", "--> Using cache 418eaf4269aaac167a5b8084481acf5c75282f26065507f6f1b50aae056c6073", "--> 418eaf4269aa", "STEP 25/31: COPY openwrt/ /var/www/html/openwrt/", "--> Using cache ff7fd97ea7577d928230912388a344c94e1c3010d5e3bacb53b13a37b016a97b", "--> ff7fd97ea757", "STEP 26/31: COPY proxmox/ /var/www/html/proxmox/", "--> Using cache d9c83a0584c6f3a111bb559333e601be442d20097df4f3ee302a858acd9bc9b1", "--> d9c83a0584c6", "STEP 27/31: RUN cp /usr/share/syslinux/{menu.c32,vesamenu.c32,ldlinux.c32,libcom32.c32,libutil.c32} /var/lib/tftpboot/", "--> Using cache 6d759febbe553964a8e0c208a31e350ecd3a92743182f47ab27bb3098441a463", "--> 6d759febbe55", "STEP 28/31: RUN cp /usr/share/syslinux/pxelinux.0 /var/lib/tftpboot/", "--> Using cache 8e78026756f50b624ddec072a56e6fea7eb3a3cea50adca2b494ad8fa71800bf", "--> 8e78026756f5", "STEP 29/31: COPY start.sh    /start.sh", "--> Using cache 072fb9df786657815683ec5993e3e2ddfa6d9ae831762ee3803ee3a38a5af13e", "--> 072fb9df7866", "STEP 30/31: RUN chmod +x /start.sh", "--> Using cache 8b86c9bd23f55b9471982f2cf4fca99393138db9465cb2d2c1724b29b1cf6e2f", "--> 8b86c9bd23f5", "STEP 31/31: CMD [ \"/start.sh\" ]", "--> Using cache 3ed6b66329b86b0f6b3d4b28da5bcc4f34df1024c968c725034aeafbceaca8b8", "COMMIT tempxe:rocky9", "--> 3ed6b66329b8", "Successfully tagged localhost/tempxe:rocky9", "3ed6b66329b86b0f6b3d4b28da5bcc4f34df1024c968c725034aeafbceaca8b8"]}
+
+TASK [configure-tempxe : show podman build command] ****************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:908
+ok: [virt02] => {"ansible_facts": {"isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-10", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "redhat-9", "repo": "AppStream", "url": "https://access.cdn.redhat.com/content/origin/files/sha256/0b/0bb7600c3187e89cebecfcfc73947eb48b539252ece8aab3fe04d010e8644ea9/rhel-9.5-x86_64-dvd.iso?user=3775859daafdceb779184132c6374610&_auth_=1746383915_460a3ee0ffca158e4fe6ba19bfd52d97"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-8", "url": "https://download.proxmox.com/iso/proxmox-ve_8.4-1.iso"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-9", "url": "https://download.proxmox.com/iso/proxmox-ve_9.2-1.iso"}]}, "ansible_included_var_files": ["/home/linux/yaidap/roles/configure-tempxe/defaults/isos.yaml"], "changed": false}
+
+TASK [configure-tempxe : print tempxe arming report after build] ***************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:912
+included: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml for virt02
+
+TASK [configure-tempxe : initialize tempxe arming collections] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:5
+ok: [virt02] => {"ansible_facts": {"tempxe_armed_discovery_hosts": [], "tempxe_armed_local_boot_hosts": [], "tempxe_armed_no_pxe_mac_hosts": [], "tempxe_armed_reinstall_hosts": [], "tempxe_armed_rows": []}, "changed": false}
+
+TASK [configure-tempxe : collect per-host tempxe arming rows] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:14
+ok: [virt02] => (item=virt02) => {"ansible_facts": {"tempxe_armed_rows": [{"ansible_host": "192.168.1.210", "host": "virt02", "line": "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["80:e8:2c:9d:ab:99"], "risk": "discovery_pxe"}]}, "ansible_loop_var": "item", "changed": false, "item": "virt02"}
+ok: [virt02] => (item=virt03) => {"ansible_facts": {"tempxe_armed_rows": [{"ansible_host": "192.168.1.210", "host": "virt02", "line": "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["80:e8:2c:9d:ab:99"], "risk": "discovery_pxe"}, {"ansible_host": "192.168.1.203", "host": "virt03", "line": "virt03 ip=192.168.1.203 mode=discovery risk=discovery_pxe macs=88:d7:f6:2c:17:3b", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["88:d7:f6:2c:17:3b"], "risk": "discovery_pxe"}]}, "ansible_loop_var": "item", "changed": false, "item": "virt03"}
+
+TASK [configure-tempxe : summarize tempxe arming host lists] *******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:97
+ok: [virt02] => {"ansible_facts": {"tempxe_armed_discovery_hosts": ["virt02", "virt03"], "tempxe_armed_discovery_macs": ["80:e8:2c:9d:ab:99", "88:d7:f6:2c:17:3b"], "tempxe_armed_local_boot_hosts": [], "tempxe_armed_no_pxe_mac_hosts": [], "tempxe_armed_reinstall_hosts": [], "tempxe_armed_reinstall_macs": []}, "changed": false}
+
+TASK [configure-tempxe : print tempxe arming warning] **************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:147
+ok: [virt02] => {
+    "msg": [
+        "============================================================",
+        "TEMPXE ARMING REPORT — hosts that PXE-boot while the container runs",
+        "============================================================",
+        "REINSTALL on next PXE reboot (destructive): none",
+        "  MACs: none",
+        "DISCOVERY PXE (non-install wipe, still network-boots): virt02, virt03",
+        "  MACs: 80:e8:2c:9d:ab:99, 88:d7:f6:2c:17:3b",
+        "Local-boot only (install_os=false): none",
+        "install_os set but no pxe MAC: none",
+        "Per-host:",
+        "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99\nvirt03 ip=192.168.1.203 mode=discovery risk=discovery_pxe macs=88:d7:f6:2c:17:3b",
+        "Disarm when finished: ansible-playbook ... --tags tempxe_stop",
+        "============================================================"
+    ]
+}
+
+TASK [configure-tempxe : remind operator to use lifecycle tags] ****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml:916
+ok: [virt02] => {
+    "msg": [
+        "TempXE image built (tempxe:rocky9). Container is NOT started by configure_tempxe.",
+        "Review the arming report above, then:",
+        "  start:  ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_start --limit <hosts> -e tempxe_confirm=true",
+        "  status: ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_status",
+        "  stop:   ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_stop",
+        "Don't forget to tweak/disable your local firewall on the PXE path if needed."
+    ]
+}
+
+PLAY RECAP *********************************************************************
+virt02                     : ok=39   changed=3    unreachable=0    failed=0    skipped=37   rescued=0    ignored=0   
+virt03                     : ok=10   changed=0    unreachable=0    failed=0    skipped=31   rescued=0    ignored=0   
+

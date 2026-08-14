@@ -1,0 +1,178 @@
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/01-discovery as an inventory source
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/02-install as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/examples as an
+inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log with ini plugin: host
+range must be begin:end or begin:end:step
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs as an
+inventory source
+ansible-playbook [core 2.15.13]
+  config file = /home/linux/yaidap/ansible.cfg
+  configured module search path = ['/home/linux/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
+  ansible python module location = /usr/local/lib/python3.9/site-packages/ansible
+  ansible collection location = /home/linux/.ansible/collections:/usr/share/ansible/collections
+  executable location = /usr/local/bin/ansible-playbook
+  python version = 3.9.23 (main, Aug 19 2025, 00:00:00) [GCC 11.5.0 20240719 (Red Hat 11.5.0-11)] (/usr/bin/python3)
+  jinja version = 3.1.6
+  libyaml = True
+Using /home/linux/yaidap/ansible.cfg as config file
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml
+Skipping callback 'default', as we already have a stdout callback.
+Skipping callback 'minimal', as we already have a stdout callback.
+Skipping callback 'oneline', as we already have a stdout callback.
+
+PLAYBOOK: validate-all.yml *****************************************************
+4 plays in playbooks/validate-all.yml
+
+PLAY [Validate configure-common] ***********************************************
+
+TASK [configure-common : validate common networks variable shape] **************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate.yml:3
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate common uplinks variable shape] ***************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate.yml:10
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate common interfaces variable shape] ************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate.yml:17
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate common uplink entries] ***********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate.yml:24
+skipping: [localhost] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-common : validate network inventory definitions are unique] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:3
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate network cidrs, gateways, and dhcp ranges] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:14
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [localhost] => (item={'network_name': 'mgmt_nw', 'cidr': '192.168.1.0/24', 'gw': '192.168.1.1', 'dhcp_start': '192.168.1.200', 'dhcp_end': '192.168.1.240', 'dns': '192.168.1.1', 'domain': 'lab.local', 'tag': '', 'physical_network': 'default_l2', 'default_route': False}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "192.168.1.0/24",
+        "default_route": false,
+        "dhcp_end": "192.168.1.240",
+        "dhcp_start": "192.168.1.200",
+        "dns": "192.168.1.1",
+        "domain": "lab.local",
+        "gw": "192.168.1.1",
+        "network_name": "mgmt_nw",
+        "physical_network": "default_l2",
+        "tag": ""
+    },
+    "msg": "All assertions passed"
+}
+ok: [localhost] => (item={'network_name': 'lab_nw', 'cidr': '172.16.10.0/24', 'gw': '172.16.10.1', 'dhcp_start': '172.16.10.100', 'dhcp_end': '172.16.10.199', 'dns': '172.16.10.1', 'domain': 'lab.local', 'tag': '10', 'physical_network': 'default_l2', 'default_route': True}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "172.16.10.0/24",
+        "default_route": true,
+        "dhcp_end": "172.16.10.199",
+        "dhcp_start": "172.16.10.100",
+        "dns": "172.16.10.1",
+        "domain": "lab.local",
+        "gw": "172.16.10.1",
+        "network_name": "lab_nw",
+        "physical_network": "default_l2",
+        "tag": "10"
+    },
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : build list of known network names] ********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:61
+ok: [localhost] => {"ansible_facts": {"configured_network_names": ["mgmt_nw", "lab_nw"]}, "changed": false}
+
+TASK [configure-common : validate interface mappings] **************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:68
+skipping: [localhost] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-common : validate uplink network attachments are unique per uplink] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:97
+skipping: [localhost] => {"changed": false, "false_condition": "(uplinks | default([]) | length) > 0", "skip_reason": "Conditional result was False"}
+
+TASK [configure-common : validate host IPs are unique per network_name] ********
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:117
+skipping: [localhost] => {"changed": false, "false_condition": "(uplinks | default([]) | length) > 0", "skip_reason": "Conditional result was False"}
+
+PLAY [Validate configure-provisioning] *****************************************
+
+TASK [configure-provisioning : validate provisioning provider] *****************
+task path: /home/linux/yaidap/roles/configure-provisioning/tasks/validate.yml:3
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-provisioning : validate provisioning uplinks shape] ************
+task path: /home/linux/yaidap/roles/configure-provisioning/tasks/validate.yml:11
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-provisioning : reject nested network uplink override inside uplinks] ***
+task path: /home/linux/yaidap/roles/configure-provisioning/tasks/validate.yml:18
+skipping: [localhost] => {"changed": false, "skipped_reason": "No items in the list"}
+
+PLAY [Validate configure-hypervisor] *******************************************
+
+TASK [configure-hypervisor : validate hypervisor interfaces_dynamic shape] *****
+task path: /home/linux/yaidap/roles/configure-hypervisor/tasks/validate.yml:3
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-hypervisor : validate computed bridge interface name length] ***
+task path: /home/linux/yaidap/roles/configure-hypervisor/tasks/validate.yml:10
+skipping: [localhost] => {"changed": false, "skipped_reason": "No items in the list"}
+
+PLAY [Validate configure-tempxe] ***********************************************
+
+TASK [configure-tempxe : validate tempxe mode] *********************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/validate.yml:3
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : validate tempxe server address when proxy mode is enabled] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/validate.yml:9
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : validate tempxe install/discovery host lists shape] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/validate.yml:15
+ok: [localhost] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=12   changed=0    unreachable=0    failed=0    skipped=6    rescued=0    ignored=0   
+

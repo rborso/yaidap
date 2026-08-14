@@ -295,7 +295,7 @@
     - proxmox_gpu_enabled
     - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^efidisk0:')
 
-- name: configure proxmox cloud-init drive and identity
+- name: attach proxmox cloud-init drive when missing
   ansible.builtin.command:
     argv:
       - qm
@@ -303,6 +303,21 @@
       - "{{ proxmox_vmid_effective }}"
       - --ide2
       - "{{ proxmox_ci_storage }}:cloudinit"
+  vars:
+    proxmox_ci_storage: "{{ proxmox_cloudinit_storage | default(disks[0].storage | default('local-lvm'), true) }}"
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_cloud_image_enabled
+    - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^ide2:')
+
+- name: configure proxmox cloud-init identity
+  ansible.builtin.command:
+    argv:
+      - qm
+      - set
+      - "{{ proxmox_vmid_effective }}"
       - --ciuser
       - "{{ cloudinit_user }}"
       - --cipassword
@@ -312,7 +327,6 @@
       - --searchdomain
       - "{{ proxmox_ci_domain }}"
   vars:
-    proxmox_ci_storage: "{{ proxmox_cloudinit_storage | default(disks[0].storage | default('local-lvm'), true) }}"
     proxmox_ci_network: >-
       {{
         networks
@@ -335,10 +349,9 @@
       mkdir -p /var/lib/vz/snippets
       cur="$(awk '
         $1=="dir:" && $2=="local" {inlocal=1; next}
-        inlocal && /^[a-z]/ {inlocal=0}
+        inlocal && /^[a-zA-Z]/ {inlocal=0}
         inlocal && $1=="content" {
-          sub(/^content[[:space:]]+/, "", $0)
-          print
+          print $2
           exit
         }
       ' /etc/pve/storage.cfg)"
@@ -444,15 +457,13 @@
     proxmox_interface_tag: >-
       {{
         item.tag
-        | default(
-          (
-            networks
-            | selectattr('network_name', 'equalto', item.network_name)
-            | map(attribute='tag')
-            | first
-            | default('')
-          ),
-          true
+        if (item.tag_override | default(false) | bool)
+        else (
+          networks
+          | selectattr('network_name', 'equalto', item.network_name)
+          | map(attribute='tag')
+          | first
+          | default('')
         )
       }}
     proxmox_interface_model: "{{ item.model | default('virtio') }}"

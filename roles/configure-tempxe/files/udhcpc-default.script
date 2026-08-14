@@ -1,0 +1,26 @@
+#!/bin/sh
+# Minimal busybox udhcpc hook: apply lease with ip(8).
+[ -z "$1" ] && exit 1
+[ -z "$interface" ] && exit 1
+
+case "$1" in
+  deconfig)
+    ip addr flush dev "$interface" 2>/dev/null || true
+    ;;
+  bound|renew)
+    ip addr flush dev "$interface" 2>/dev/null || true
+    if [ -n "$mask" ]; then
+      ip addr add "$ip/$mask" dev "$interface"
+    elif [ -n "$subnet" ]; then
+      ip addr add "$ip/$subnet" dev "$interface"
+    else
+      ip addr add "$ip/24" dev "$interface"
+    fi
+    ip link set "$interface" up || true
+    if [ -n "$router" ]; then
+      ip route replace default via "$router" dev "$interface" 2>/dev/null || \
+        ip route add default via "$router" dev "$interface" 2>/dev/null || true
+    fi
+    ;;
+esac
+exit 0

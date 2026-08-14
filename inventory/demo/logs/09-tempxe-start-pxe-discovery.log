@@ -1,0 +1,249 @@
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/01-discovery as an inventory source
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/02-install as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/examples as an
+inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log with ini plugin: host
+range must be begin:end or begin:end:step
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/02-configure-tempxe-discovery.log with
+ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/02-configure-
+tempxe-discovery.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/03b-tempxe-start.log with ini plugin:
+host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03b-tempxe-
+start.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt02.log with ini
+plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt02.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt03-retry.log with
+ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt03-retry.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt03.log with ini
+plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt03.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/05-prepare-virt02.log with ini plugin:
+host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/05-prepare-
+virt02.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/06-create-
+demo-vm-rocky.log with ini plugin: host range must be begin:end or
+begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/06-create-
+demo-vm-rocky.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/07-tempxe-
+stop.log with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/07-tempxe-
+stop.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/08-configure-tempxe-pxe-discovery.log
+with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/08-configure-
+tempxe-pxe-discovery.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/09-tempxe-
+start-pxe-discovery.log with ini plugin: host range must be begin:end or
+begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/09-tempxe-
+start-pxe-discovery.log as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs as an
+inventory source
+[WARNING]: Collection ansible.posix does not support Ansible version 2.15.13
+ansible-playbook [core 2.15.13]
+  config file = /home/linux/yaidap/ansible.cfg
+  configured module search path = ['/home/linux/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
+  ansible python module location = /usr/local/lib/python3.9/site-packages/ansible
+  ansible collection location = /home/linux/.ansible/collections:/usr/share/ansible/collections
+  executable location = /usr/local/bin/ansible-playbook
+  python version = 3.9.23 (main, Aug 19 2025, 00:00:00) [GCC 11.5.0 20240719 (Red Hat 11.5.0-11)] (/usr/bin/python3)
+  jinja version = 3.1.6
+  libyaml = True
+Using /home/linux/yaidap/ansible.cfg as config file
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/validate.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/configure_tempxe.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_mode_summary.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_status.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml
+statically imported: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_stop.yml
+Skipping callback 'default', as we already have a stdout callback.
+Skipping callback 'minimal', as we already have a stdout callback.
+Skipping callback 'oneline', as we already have a stdout callback.
+
+PLAYBOOK: configure-tempxe.yml *************************************************
+1 plays in playbooks/configure-tempxe.yml
+
+PLAY [Build temporary PXE / ZTP workflows (start/stop via dedicated tags)] *****
+
+TASK [configure-tempxe : load tempxe container facts] **************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:5
+included: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml for virt02
+
+TASK [configure-tempxe : build tempxe podman command prefix] *******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:4
+ok: [virt02] => {"ansible_facts": {"tempxe_container_name_effective": "pxe-server", "tempxe_podman_cmd": "podman"}, "changed": false}
+
+TASK [configure-tempxe : inspect tempxe container state] ***********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:11
+ok: [virt02] => {"ansible_facts": {"discovered_interpreter_python": "/usr/bin/python3"}, "changed": false, "cmd": ["podman", "inspect", "--format", "{{.State.Status}}", "pxe-server"], "delta": "0:00:00.042380", "end": "2026-08-12 13:37:43.262102", "failed_when_result": false, "msg": "non-zero return code", "rc": 125, "start": "2026-08-12 13:37:43.219722", "stderr": "Error: no such object: \"pxe-server\"", "stderr_lines": ["Error: no such object: \"pxe-server\""], "stdout": "", "stdout_lines": []}
+
+TASK [configure-tempxe : set tempxe container status fact] *********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:25
+ok: [virt02] => {"ansible_facts": {"tempxe_container_status": "absent"}, "changed": false}
+
+TASK [configure-tempxe : print tempxe arming report before start] **************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:9
+included: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml for virt02
+
+TASK [configure-tempxe : initialize tempxe arming collections] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:5
+ok: [virt02] => {"ansible_facts": {"tempxe_armed_discovery_hosts": [], "tempxe_armed_local_boot_hosts": [], "tempxe_armed_no_pxe_mac_hosts": [], "tempxe_armed_reinstall_hosts": [], "tempxe_armed_rows": []}, "changed": false}
+
+TASK [configure-tempxe : collect per-host tempxe arming rows] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:14
+ok: [virt02] => (item=virt02) => {"ansible_facts": {"tempxe_armed_rows": [{"ansible_host": "192.168.1.210", "host": "virt02", "line": "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["80:e8:2c:9d:ab:99"], "risk": "discovery_pxe"}]}, "ansible_loop_var": "item", "changed": false, "item": "virt02"}
+ok: [virt02] => (item=virt03) => {"ansible_facts": {"tempxe_armed_rows": [{"ansible_host": "192.168.1.210", "host": "virt02", "line": "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["80:e8:2c:9d:ab:99"], "risk": "discovery_pxe"}, {"ansible_host": "192.168.1.203", "host": "virt03", "line": "virt03 ip=192.168.1.203 mode=discovery risk=discovery_pxe macs=88:d7:f6:2c:17:3b", "mode": "discovery", "os": "rocky-9", "pxe_macs": ["88:d7:f6:2c:17:3b"], "risk": "discovery_pxe"}]}, "ansible_loop_var": "item", "changed": false, "item": "virt03"}
+
+TASK [configure-tempxe : summarize tempxe arming host lists] *******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:97
+ok: [virt02] => {"ansible_facts": {"tempxe_armed_discovery_hosts": ["virt02", "virt03"], "tempxe_armed_discovery_macs": ["80:e8:2c:9d:ab:99", "88:d7:f6:2c:17:3b"], "tempxe_armed_local_boot_hosts": [], "tempxe_armed_no_pxe_mac_hosts": [], "tempxe_armed_reinstall_hosts": [], "tempxe_armed_reinstall_macs": []}, "changed": false}
+
+TASK [configure-tempxe : print tempxe arming warning] **************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_arming_report.yml:147
+ok: [virt02] => {
+    "msg": [
+        "============================================================",
+        "TEMPXE ARMING REPORT — hosts that PXE-boot while the container runs",
+        "============================================================",
+        "REINSTALL on next PXE reboot (destructive): none",
+        "  MACs: none",
+        "DISCOVERY PXE (non-install wipe, still network-boots): virt02, virt03",
+        "  MACs: 80:e8:2c:9d:ab:99, 88:d7:f6:2c:17:3b",
+        "Local-boot only (install_os=false): none",
+        "install_os set but no pxe MAC: none",
+        "Per-host:",
+        "virt02 ip=192.168.1.210 mode=discovery risk=discovery_pxe macs=80:e8:2c:9d:ab:99\nvirt03 ip=192.168.1.203 mode=discovery risk=discovery_pxe macs=88:d7:f6:2c:17:3b",
+        "Disarm when finished: ansible-playbook ... --tags tempxe_stop",
+        "============================================================"
+    ]
+}
+
+TASK [configure-tempxe : require explicit confirm when reinstall-armed hosts are in the play] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:13
+skipping: [virt02] => {"changed": false, "false_condition": "(tempxe_armed_reinstall_hosts | default([]) | length) > 0", "skip_reason": "Conditional result was False"}
+
+TASK [configure-tempxe : warn when starting with discovery-armed hosts] ********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:28
+ok: [virt02] => {
+    "msg": "WARNING: starting TempXE with discovery-armed host(s) virt02, virt03 (MACs: 80:e8:2c:9d:ab:99, 88:d7:f6:2c:17:3b). Those MACs will network-boot discovery while the container runs."
+}
+
+TASK [configure-tempxe : resolve tempxe iso bind mounts] ***********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:38
+included: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml for virt02
+
+TASK [configure-tempxe : load tempxe iso catalog] ******************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:6
+ok: [virt02] => {"ansible_facts": {"isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-10", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10-latest-x86_64-minimal.iso"}, {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "redhat-9", "repo": "AppStream", "url": "https://access.cdn.redhat.com/content/origin/files/sha256/0b/0bb7600c3187e89cebecfcfc73947eb48b539252ece8aab3fe04d010e8644ea9/rhel-9.5-x86_64-dvd.iso?user=3775859daafdceb779184132c6374610&_auth_=1746383915_460a3ee0ffca158e4fe6ba19bfd52d97"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-8", "url": "https://download.proxmox.com/iso/proxmox-ve_8.4-1.iso"}, {"initrd_path": "boot/initrd.img", "kernel_path": "boot/linux26", "name": "proxmox-9", "url": "https://download.proxmox.com/iso/proxmox-ve_9.2-1.iso"}]}, "ansible_included_var_files": ["/home/linux/yaidap/roles/configure-tempxe/defaults/isos.yaml"], "changed": false}
+
+TASK [configure-tempxe : collect required iso names from play hosts] ***********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:10
+ok: [virt02] => {"ansible_facts": {"tempxe_required_iso_names": ["rocky-9"]}, "changed": false}
+
+TASK [configure-tempxe : set effective iso list for container binds] ***********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:30
+ok: [virt02] => {"ansible_facts": {"tempxe_effective_isos": [{"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}], "tempxe_iso_bind_sources": []}, "changed": false}
+
+TASK [configure-tempxe : stat preferred content-root iso dirs] *****************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:41
+ok: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "changed": false, "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "stat": {"atime": 1786533363.180228, "attr_flags": "", "attributes": [], "block_size": 4096, "blocks": 8, "charset": "binary", "ctime": 1786533372.53732, "dev": 66306, "device_type": 0, "executable": true, "exists": true, "gid": 0, "gr_name": "root", "inode": 138199873, "isblk": false, "ischr": false, "isdir": true, "isfifo": false, "isgid": false, "islnk": false, "isreg": false, "issock": false, "isuid": false, "mimetype": "inode/directory", "mode": "0755", "mtime": 1779747699.0, "nlink": 6, "path": "/var/lib/yaidap-tempxe/rocky-9", "pw_name": "root", "readable": true, "rgrp": true, "roth": true, "rusr": true, "size": 4096, "uid": 0, "version": "4097925906", "wgrp": false, "woth": false, "writeable": false, "wusr": true, "xgrp": true, "xoth": true, "xusr": true}}
+
+TASK [configure-tempxe : stat role-path iso dirs] ******************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:50
+ok: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_loop_var": "item", "changed": false, "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}, "stat": {"atime": 1779747699.0, "attr_flags": "", "attributes": [], "block_size": 2048, "blocks": 4, "charset": "binary", "ctime": 1779756702.0, "dev": 1792, "device_type": 0, "executable": true, "exists": true, "gid": 0, "gr_name": "root", "inode": 46253312, "isblk": false, "ischr": false, "isdir": true, "isfifo": false, "isgid": false, "islnk": false, "isreg": false, "issock": false, "isuid": false, "mimetype": "inode/directory", "mode": "0755", "mtime": 1779747699.0, "nlink": 1, "path": "/home/linux/yaidap/roles/configure-tempxe/container/rocky-9", "pw_name": "root", "readable": true, "rgrp": true, "roth": true, "rusr": true, "size": 2048, "uid": 0, "version": null, "wgrp": false, "woth": false, "writeable": false, "wusr": true, "xgrp": true, "xoth": true, "xusr": true}}
+
+TASK [configure-tempxe : choose host path for each tempxe iso (content root preferred)] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:58
+ok: [virt02] => (item={'name': 'rocky-9', 'url': 'https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso', 'repo': 'Minimal', 'kernel_path': 'images/pxeboot/vmlinuz', 'initrd_path': 'images/pxeboot/initrd.img'}) => {"ansible_facts": {"tempxe_iso_bind_sources": [{"available": true, "host_path": "/var/lib/yaidap-tempxe/rocky-9", "name": "rocky-9", "source": "content_root"}]}, "ansible_loop_var": "item", "changed": false, "item": {"initrd_path": "images/pxeboot/initrd.img", "kernel_path": "images/pxeboot/vmlinuz", "name": "rocky-9", "repo": "Minimal", "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9-latest-x86_64-minimal.iso"}}
+
+TASK [configure-tempxe : detect filesystem type for chosen tempxe iso binds] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:100
+ok: [virt02] => (item={'name': 'rocky-9', 'host_path': '/var/lib/yaidap-tempxe/rocky-9', 'source': 'content_root', 'available': True}) => {"ansible_loop_var": "item", "changed": false, "cmd": ["findmnt", "-no", "FSTYPE", "-T", "/var/lib/yaidap-tempxe/rocky-9"], "delta": "0:00:00.004617", "end": "2026-08-12 13:37:45.212019", "failed_when_result": false, "item": {"available": true, "host_path": "/var/lib/yaidap-tempxe/rocky-9", "name": "rocky-9", "source": "content_root"}, "msg": "", "rc": 0, "start": "2026-08-12 13:37:45.207402", "stderr": "", "stderr_lines": [], "stdout": "xfs", "stdout_lines": ["xfs"]}
+
+TASK [configure-tempxe : set tempxe iso bind mount args] ***********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:110
+ok: [virt02] => {"ansible_facts": {"tempxe_iso_volume_args": ["-v /var/lib/yaidap-tempxe/rocky-9:/var/pxe/rocky-9:ro,Z"]}, "changed": false}
+
+TASK [configure-tempxe : show tempxe iso bind choices] *************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_resolve_isos.yml:129
+ok: [virt02] => {
+    "msg": [
+        "TempXE ISO binds: -v /var/lib/yaidap-tempxe/rocky-9:/var/pxe/rocky-9:ro,Z",
+        "Sources: rocky-9=content_root"
+    ]
+}
+
+TASK [configure-tempxe : ensure podman storage roots exist for tempxe start] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:42
+skipping: [virt02] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-tempxe : remove leftover non-running tempxe container before start] ***
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:53
+changed: [virt02] => {"changed": true, "cmd": ["podman", "rm", "-f", "pxe-server"], "delta": "0:00:00.036425", "end": "2026-08-12 13:37:45.628164", "failed_when_result": false, "msg": "", "rc": 0, "start": "2026-08-12 13:37:45.591739", "stderr": "", "stderr_lines": [], "stdout": "", "stdout_lines": []}
+
+TASK [configure-tempxe : start tempxe pxe container] ***************************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:64
+changed: [virt02] => {"changed": true, "cmd": "podman run -d --replace --name pxe-server --net=host --cap-add=NET_ADMIN --cap-add=NET_RAW -v /var/lib/yaidap-tempxe/rocky-9:/var/pxe/rocky-9:ro,Z tempxe:rocky9", "delta": "0:00:00.165016", "end": "2026-08-12 13:37:46.066166", "msg": "", "rc": 0, "start": "2026-08-12 13:37:45.901150", "stderr": "", "stderr_lines": [], "stdout": "3225c22a64d65a1e7ebba8ac3421d8b6edaf08f42c5a1ee91d97c7ea867bcb4d", "stdout_lines": ["3225c22a64d65a1e7ebba8ac3421d8b6edaf08f42c5a1ee91d97c7ea867bcb4d"]}
+
+TASK [configure-tempxe : refresh tempxe container status after start] **********
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:77
+included: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml for virt02
+
+TASK [configure-tempxe : build tempxe podman command prefix] *******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:4
+ok: [virt02] => {"ansible_facts": {"tempxe_container_name_effective": "pxe-server", "tempxe_podman_cmd": "podman"}, "changed": false}
+
+TASK [configure-tempxe : inspect tempxe container state] ***********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:11
+ok: [virt02] => {"changed": false, "cmd": ["podman", "inspect", "--format", "{{.State.Status}}", "pxe-server"], "delta": "0:00:00.041655", "end": "2026-08-12 13:37:46.483845", "failed_when_result": false, "msg": "", "rc": 0, "start": "2026-08-12 13:37:46.442190", "stderr": "", "stderr_lines": [], "stdout": "running", "stdout_lines": ["running"]}
+
+TASK [configure-tempxe : set tempxe container status fact] *********************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_container_facts.yml:25
+ok: [virt02] => {"ansible_facts": {"tempxe_container_status": "running"}, "changed": false}
+
+TASK [configure-tempxe : confirm tempxe container is running] ******************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:81
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-tempxe : print tempxe armed reminder after start] **************
+task path: /home/linux/yaidap/roles/configure-tempxe/tasks/tempxe_start.yml:91
+ok: [virt02] => {
+    "msg": [
+        "TempXE container 'pxe-server' is RUNNING (PXE armed).",
+        "REINSTALL MACs on the wire: none",
+        "DISCOVERY MACs on the wire: 80:e8:2c:9d:ab:99, 88:d7:f6:2c:17:3b",
+        "When finished: ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_stop"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+virt02                     : ok=28   changed=2    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+

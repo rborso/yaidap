@@ -5,7 +5,9 @@
 {% set is_discovery = discovery.enabled | default(false) %}
 {% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
-{% set primary_mac = interfaces[0]['mac_address'] %}
+{% set pxe_iface = interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | first | default(interfaces[0]) %}
+{% set pxe_boot_ip = tempxe_boot_ip | default(pxe_iface.ip | default(ansible_host, true), true) %}
+{% set primary_mac = pxe_iface.mac_address | default(interfaces[0]['mac_address']) %}
 {% set bond_uplink = (uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({})) %}
 {% set ns = namespace(macs=[primary_mac]) %}
 {% for member_name in (bond_uplink.members | default([])) %}
@@ -17,29 +19,34 @@
 {% endfor %}
 {# Primary MAC keeps ansible_host. Extra bond MACs get a distinct PXE-only IP
    so Anaconda cannot end up with the same address on two NICs. #}
-{% set pxe_network = (networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | list | first | default({})) %}
+{% set pxe_network = (networks | selectattr('network_name', 'equalto', pxe_iface.network_name) | list | first | default({})) %}
 {% set secondary_base = pxe_network.dhcp_end | default(ansible_host) %}
 {% for mac in ns.macs %}
-{% set host_ip = ansible_host if loop.first else (secondary_base | ansible.utils.ipmath(0 - (loop.index0))) %}
+{% set host_ip = pxe_boot_ip if loop.first else (secondary_base | ansible.utils.ipmath(0 - (loop.index0))) %}
 host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endif %} {
     hardware ethernet {{ mac }};
     fixed-address {{ host_ip }};
     option host-name {{ inventory_hostname }};
     option domain-name "{{ domain }}";
-{% if is_proxmox_ai %}
-    # Stock PXE ROM cannot run #!ipxe scripts. Chain via iPXE NBP first;
-    # once iPXE re-DHCP's with user-class=iPXE, hand it the host script.
+{% if is_proxmox_ai and (install_os | default(false) | bool) %}
+{% if legacy | default(false) | bool %}
+    # BIOS: chain pxelinux/undionly -> iPXE -> host boot script (HTTP embedded initrd).
     if exists user-class and option user-class = "iPXE" {
         filename "boot-{{ inventory_hostname }}.ipxe";
-    } elsif option architecture-type = 00:07 {
-        filename "ipxe.efi";
     } else {
         filename "undionly.kpxe";
     }
+{% else %}
+    # UEFI: shim/GRUB + HTTP embedded initrd (iPXE often ENOSPC on ~1.7G images).
+    option pxelinux.configfile "grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}";
+{% endif %}
     option proxmox-auto-installer-url "{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}";
 {% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
     option proxmox-auto-installer-cert-fingerprint "{{ pve.cert_fingerprint }}";
 {% endif %}
+{% elif is_discovery or ((os is defined) and (not (legacy | default(false) | bool))) %}
+    # UEFI shim loads BOOTX64.EFI; option 209 selects per-host grub.cfg-<iphex>.
+    option pxelinux.configfile "grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}";
 {% endif %}
 }
 {% endfor %}

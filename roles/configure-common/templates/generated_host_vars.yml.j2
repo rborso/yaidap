@@ -139,5 +139,9 @@ notes:
     - ifname: "{{ nic.ifname | default('') }}"
       mac_address: "{{ nic.mac_address | default('') }}"
       operstate: "{{ nic.operstate | default('') }}"
+      driver: "{{ nic.driver | default('') }}"
+      bus: "{{ nic.bus | default('') }}"
+      chipset: "{{ nic.chipset | default('') }}"
+      http_iso_initrd_supported: {{ 'true' if ((nic.http_iso_initrd | default({})).supported | default(false)) else 'false' }}
 {% endfor %}
 {% endif %}

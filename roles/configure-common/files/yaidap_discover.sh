@@ -7,6 +7,21 @@ set -u
 OUT_DIR="${1:-/tmp/yaidap-discovery}"
 mkdir -p "${OUT_DIR}"
 
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+if [ -z "${YAIDAP_NIC_SUPPORT_JSON:-}" ]; then
+  for cand in \
+    "${SCRIPT_DIR}/http-iso-nic-support.json" \
+    "${OUT_DIR}/http-iso-nic-support.json" \
+    /tmp/http-iso-nic-support.json
+  do
+    if [ -f "${cand}" ]; then
+      YAIDAP_NIC_SUPPORT_JSON="${cand}"
+      break
+    fi
+  done
+fi
+export YAIDAP_NIC_SUPPORT_JSON="${YAIDAP_NIC_SUPPORT_JSON:-}"
+
 have() { command -v "$1" >/dev/null 2>&1; }
 
 read_sys() {
@@ -474,15 +489,157 @@ try:
         addr = link.get("address") or ""
         if not addr or addr == "00:00:00:00:00:00":
             continue
-        nics.append({
+
+        nic = {
             "ifname": ifname,
             "mac_address": addr.upper(),
             "operstate": link.get("operstate") or "",
             "mtu": link.get("mtu"),
-        })
+            "driver": "",
+            "bus": "unknown",
+            "pci": "",
+            "vendor_id": "",
+            "device_id": "",
+            "chipset": "",
+        }
+        dev = Path(sys_path) / "device"
+        driver_link = dev / "driver"
+        if driver_link.is_symlink() or driver_link.exists():
+            try:
+                nic["driver"] = Path(os.readlink(str(driver_link))).name
+            except OSError:
+                try:
+                    nic["driver"] = Path(os.path.realpath(str(driver_link))).name
+                except OSError:
+                    pass
+
+        vendor = ""
+        device = ""
+        modalias = ""
+        malias_path = dev / "modalias"
+        if malias_path.is_file():
+            try:
+                modalias = malias_path.read_text(errors="replace").strip()
+            except OSError:
+                modalias = ""
+        pci_m = re.match(r"pci:v0000([0-9A-Fa-f]{4})d0000([0-9A-Fa-f]{4})", modalias)
+        usb_m = re.match(r"usb:v([0-9A-Fa-f]{4})p([0-9A-Fa-f]{4})", modalias) or \
+            re.match(r"usb:v([0-9A-Fa-f]{4})d([0-9A-Fa-f]{4})", modalias)
+        if pci_m:
+            vendor, device = pci_m.group(1).lower(), pci_m.group(2).lower()
+            nic["bus"] = "pci"
+            try:
+                nic["pci"] = Path(os.path.realpath(str(dev))).name
+            except OSError:
+                nic["pci"] = ""
+        elif usb_m:
+            vendor, device = usb_m.group(1).lower(), usb_m.group(2).lower()
+            nic["bus"] = "usb"
+        else:
+            pci_vendor = dev / "vendor"
+            pci_device = dev / "device"
+            usb_vendor = dev / "idVendor"
+            usb_device = dev / "idProduct"
+            parent = dev.parent
+            if not usb_vendor.is_file() and (parent / "idVendor").is_file():
+                usb_vendor = parent / "idVendor"
+                usb_device = parent / "idProduct"
+            if pci_vendor.is_file() and pci_device.is_file():
+                vendor = (pci_vendor.read_text(errors="replace").strip().lower().replace("0x", ""))
+                device = (pci_device.read_text(errors="replace").strip().lower().replace("0x", ""))
+                nic["bus"] = "pci"
+                try:
+                    nic["pci"] = Path(os.path.realpath(str(dev))).name
+                except OSError:
+                    nic["pci"] = ""
+            elif usb_vendor.is_file() and usb_device.is_file():
+                vendor = usb_vendor.read_text(errors="replace").strip().lower()
+                device = usb_device.read_text(errors="replace").strip().lower()
+                nic["bus"] = "usb"
+        if vendor and device:
+            nic["vendor_id"] = vendor
+            nic["device_id"] = device
+            nic["chipset"] = f"{vendor}:{device}"
+        nics.append(nic)
 except Exception:
     pass
 notes["nics"] = nics
+
+catalog = {}
+cat_path = os.environ.get("YAIDAP_NIC_SUPPORT_JSON") or ""
+if cat_path and Path(cat_path).is_file():
+    try:
+        catalog = json.loads(Path(cat_path).read_text(encoding="utf-8"))
+    except Exception:
+        catalog = {}
+
+pci_ids = {k.lower(): v for k, v in (catalog.get("pci_ids") or {}).items()}
+usb_ids = {k.lower(): v for k, v in (catalog.get("usb_ids") or {}).items()}
+modules = set(catalog.get("modules") or [])
+builtin = set(catalog.get("builtin_modules") or [])
+fw_by_mod = catalog.get("firmware_by_module") or {}
+
+def annotate_nic(nic):
+    chipset = (nic.get("chipset") or "").lower()
+    driver = nic.get("driver") or ""
+    bus = nic.get("bus") or ""
+    module = ""
+    reason = "not in HTTP-ISO initrd catalog"
+    if driver in modules or driver in builtin:
+        module = driver
+        reason = "bound_driver"
+    elif bus == "usb" and chipset in usb_ids:
+        module = usb_ids[chipset]
+        reason = "usb_id"
+    elif chipset in pci_ids:
+        module = pci_ids[chipset]
+        reason = "pci_id"
+    supported = bool(module) and (module in modules or module in builtin or module in fw_by_mod)
+    if driver.lower().startswith("iwlwifi") or driver.lower().startswith("ath") or driver.lower().startswith("rtw"):
+        supported = False
+        module = driver
+        reason = "wireless_not_used_for_pxe"
+    nic["http_iso_initrd"] = {
+        "supported": supported,
+        "module": module,
+        "firmware_dir": fw_by_mod.get(module, ""),
+        "reason": reason if module else "chipset not in HTTP-ISO initrd catalog",
+    }
+    return nic
+
+if catalog:
+    notes["nics"] = [annotate_nic(n) for n in notes["nics"]]
+    unsupported = [n for n in notes["nics"] if not ((n.get("http_iso_initrd") or {}).get("supported"))]
+    notes["http_iso_nic_check"] = {
+        "catalog_version": catalog.get("version"),
+        "catalog_kernel": catalog.get("source_kernel"),
+        "ok": len(unsupported) == 0,
+        "supported": [
+            {
+                "ifname": n.get("ifname"),
+                "chipset": n.get("chipset"),
+                "driver": n.get("driver"),
+                "module": (n.get("http_iso_initrd") or {}).get("module"),
+            }
+            for n in notes["nics"] if (n.get("http_iso_initrd") or {}).get("supported")
+        ],
+        "unsupported": [
+            {
+                "ifname": n.get("ifname"),
+                "chipset": n.get("chipset"),
+                "driver": n.get("driver"),
+                "reason": (n.get("http_iso_initrd") or {}).get("reason"),
+            }
+            for n in unsupported
+        ],
+    }
+else:
+    notes["http_iso_nic_check"] = {
+        "ok": None,
+        "error": "catalog-not-found",
+        "supported": [],
+        "unsupported": [],
+    }
 
 (out / "notes.json").write_text(json.dumps(notes, indent=2, sort_keys=False) + "\n", encoding="utf-8")
 print(f"wrote {out / 'notes.json'}")

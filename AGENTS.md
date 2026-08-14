@@ -15,10 +15,11 @@ Out of scope for this repo: Kubernetes, addons, OpenWrt router role, live person
 ## Read first
 
 - `README.md`
+- `docs/demo-deployment.md` — step-by-step virt01/virt02/virt03 walkthrough
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
 - `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
-- `docs/getting-started.md` — tags and playbooks
+- `KNOWN_LIMITATIONS.md`
 - `docs/ansible-task-flow.md` — role task order and tags
 
 ## Conventions

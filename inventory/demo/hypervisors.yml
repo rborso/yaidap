@@ -1,0 +1,12 @@
+---
+hypervisors:
+  hosts:
+    virt01:
+      ansible_host: 192.168.1.225
+      ansible_connection: local
+    # Rocky 10 libvirt hypervisor (prepared). SSH lab .3 / mgmt .210.
+    virt02:
+      ansible_host: 192.168.1.210
+    # Proxmox VE 9 hypervisor (installed). SSH on lab until vmbr1/mgmt is up.
+    virt03:
+      ansible_host: 172.16.10.4

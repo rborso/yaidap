@@ -2,6 +2,10 @@
 
 Sanitized starter hosts. Copy this tree and replace MACs/IPs/keys.
 
+**End-to-end demo:** [demo-deployment.md](../../docs/demo-deployment.md) walks
+through `hv01` (blank disk → PXE → hypervisor) and `vm01` (first guest) with
+concrete commands.
+
 | Host | Role | Network pattern |
 |---|---|---|
 | `hv01` | Hypervisor | **Classic trunk** — one NIC, untagged `mgmt_nw` + tagged `lab_nw` |

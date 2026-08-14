@@ -47,12 +47,14 @@ zfs.raid = "{{ pve.zfs_raid }}"
 {% endif %}
 
 {% if pve.first_boot is defined or (pve.fix_mgmt_bridge | default(true) | bool) %}
+{# YAIDAP serves the hook over HTTP; from-iso needs /cdrom/proxmox-first-boot. #}
+{% set fb = pve.first_boot | default({}) %}
 [first-boot]
-source = "{{ (pve.first_boot.source | default('from-iso')) if pve.first_boot is defined else 'from-iso' }}"
-ordering = "{{ (pve.first_boot.ordering | default('network-online')) if pve.first_boot is defined else 'network-online' }}"
-{% if pve.first_boot is defined and pve.first_boot.url is defined %}
-url = "{{ pve.first_boot.url }}"
-{% elif pve.first_boot is defined and (pve.first_boot.configure_bond | default(false) | bool) %}
+source = "{{ fb.source | default('from-url') }}"
+ordering = "{{ fb.ordering | default('network-online') }}"
+{% if fb.url is defined %}
+url = "{{ fb.url }}"
+{% elif fb.configure_bond | default(false) | bool %}
 url = "http://{{ pxe_server_ip }}/answers/{{ inventory_hostname }}-first-boot.sh"
 {% elif pve.fix_mgmt_bridge | default(true) | bool %}
 url = "http://{{ pxe_server_ip }}/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"

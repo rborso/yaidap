@@ -84,8 +84,8 @@ set timeout=5
 {% if install_enabled %}
 {% if is_discovery %}
 menuentry 'discover hardware (no install)' {
-    linuxefi {{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
-    initrdefi {{ os }}/initrd.img
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+    initrdefi (http,{{ pxe_server_ip }})/{{ os }}/images/pxeboot/initrd.img
 }
 {% elif is_openwrt_ztp %}
 menuentry 'install openwrt (ztp)' {
@@ -93,9 +93,17 @@ menuentry 'install openwrt (ztp)' {
     initrdefi openwrt/{{ inventory_hostname }}/initramfs.cpio.gz
 }
 {% elif is_proxmox_ai %}
+{% set embed_iso = pve.embed_iso_in_initrd | default(true) | bool %}
+{% set proxmox_iso_url = 'http://' ~ pxe_server_ip ~ '/' ~ os ~ '.iso' %}
+{% set ramdisk_kb = pve.ramdisk_size_kb | default(0) | int %}
+{% if ramdisk_kb == 0 %}
+{% set ramdisk_kb = 3145728 if embed_iso else 3670016 %}
+{% endif %}
+{% set pxe_bootif = (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='mac_address') | first | default('') | lower | replace(':', '-')) %}
 menuentry 'install {{ os }} (auto)' {
-    linuxefi {{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
-    initrdefi {{ os }}/initrd.img
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp{% if pxe_bootif %} BOOTIF=01-{{ pxe_bootif }}{% endif %} ro ramdisk_size={{ ramdisk_kb }} rw quiet splash=silent proxmox-start-auto-installer{% if not embed_iso %} proxmox-iso-url={{ proxmox_iso_url }}{% endif %}
+
+    initrdefi (http,{{ pxe_server_ip }})/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img
 }
 {% else %}
 menuentry 'install {{ os }}' {

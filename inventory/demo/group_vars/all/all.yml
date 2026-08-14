@@ -1,0 +1,84 @@
+---
+# Live demo deployment on virt02 (Rocky libvirt) + virt03 (Proxmox target).
+#
+# Dual L1 (after USB NIC cabling):
+#   onboard (n0p0) → homelab switch, lab_nw untagged (172.16.10.0/24)
+#   USB (n0p1)     → family mgmt, mgmt_nw untagged (192.168.1.0/24)
+# Mgmt-only hosts without USB homelab L1 reach lab_nw via VLAN 10 on mgmt trunk
+# (default_l2). OpenWrt on virt01 bridges n0p1 VLAN 10 ↔ n0p0 untagged lab.
+memory: 2048
+cores: 2
+domain: lab.local
+configure_ntp: false
+configure_firewalld: true
+allow_management_nic_rewire: true
+tempxe_dhcp_mode: server
+# Only lease to MACs defined in per-host /etc/dhcp/hosts/<hostname>.cfg snippets.
+tempxe_dhcp_deny_unknown_clients: true
+# Provider DHCP off for PXE window — TempXE leases lab addresses (100–199).
+# Restore tempxe_dhcp_mode: proxy after tempxe_stop when router DHCP is back.
+# TempXE on virt01; bind to onboard homelab bridge (isolated from family Wi‑Fi).
+tempxe_server_ip: "172.16.10.2"
+tempxe_bind_interface: "n0p0_homelab_nw"
+tempxe_network_name: lab_nw
+proxmox_ai:
+  enabled: false
+  network_source: from-answer
+tempxe_discovery:
+  enabled: false
+  reboot_delay_seconds: 2
+tempxe_openwrt_ztp:
+  enabled: false
+  install_disk: ""
+  reboot_delay_seconds: 2
+check_host_details_inventory_group: hypervisors
+raid: false
+legacy: false
+dns: 172.16.10.1
+libvirt_dir: "/opt/local"
+alphabet: abcdefghijklmnopqrstuvwxyz
+ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local"
+cloudinit_user: linux
+cloudinit_password: "yaidap-lab-only"
+
+storages:
+  - name: local
+    type: local
+    shared: false
+    path: /opt/local
+
+networks:
+  - network_name: mgmt_nw
+    cidr: 192.168.1.0/24
+    gw: 192.168.1.1
+    dhcp_start: 192.168.1.200
+    dhcp_end: 192.168.1.240
+    dns: 192.168.1.1
+    domain: lab.local
+    tag: ""
+    physical_network: mgmt_access_l1
+    default_route: true
+  - network_name: lab_nw
+    cidr: 172.16.10.0/24
+    gw: 172.16.10.1
+    dhcp_start: 172.16.10.100
+    dhcp_end: 172.16.10.199
+    dns: 172.16.10.1
+    domain: lab.local
+    tag: "10"
+    physical_network: default_l2
+    default_route: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+common_packages:
+  - bash-completion
+  - vim
+  - wget

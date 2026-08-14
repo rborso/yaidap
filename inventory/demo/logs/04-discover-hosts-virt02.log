@@ -1,0 +1,486 @@
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/01-discovery as an inventory source
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/examples/02-install as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/examples as an
+inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log with ini plugin: host
+range must be begin:end or begin:end:step
+[WARNING]: Unable to parse
+/home/linux/yaidap/inventory/demo/logs/01-validate.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/02-configure-tempxe-discovery.log with
+ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/02-configure-
+tempxe-discovery.log as an inventory source
+[WARNING]:  * Failed to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log with ini plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03-tempxe-
+status.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/03b-tempxe-start.log with ini plugin:
+host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/03b-tempxe-
+start.log as an inventory source
+[WARNING]:  * Failed to parse
+/home/linux/yaidap/inventory/demo/logs/04-discover-hosts-virt02.log with ini
+plugin: host range must be begin:end or begin:end:step
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs/04-discover-
+hosts-virt02.log as an inventory source
+[WARNING]: Unable to parse /home/linux/yaidap/inventory/demo/logs as an
+inventory source
+[WARNING]: Collection community.general does not support Ansible version
+2.15.13
+[WARNING]: Collection ansible.posix does not support Ansible version 2.15.13
+ansible-playbook [core 2.15.13]
+  config file = /home/linux/yaidap/ansible.cfg
+  configured module search path = ['/home/linux/.ansible/plugins/modules', '/usr/share/ansible/plugins/modules']
+  ansible python module location = /usr/local/lib/python3.9/site-packages/ansible
+  ansible collection location = /home/linux/.ansible/collections:/usr/share/ansible/collections
+  executable location = /usr/local/bin/ansible-playbook
+  python version = 3.9.23 (main, Aug 19 2025, 00:00:00) [GCC 11.5.0 20240719 (Red Hat 11.5.0-11)] (/usr/bin/python3)
+  jinja version = 3.1.6
+  libyaml = True
+Using /home/linux/yaidap/ansible.cfg as config file
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/validate.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/configure_hosts.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/configure_lid_switch.yml
+redirecting (type: modules) ansible.builtin.ini_file to community.general.ini_file
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/configure_ntp.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/configure_firewalld.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/configure_packages.yml
+statically imported: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml
+Skipping callback 'default', as we already have a stdout callback.
+Skipping callback 'minimal', as we already have a stdout callback.
+Skipping callback 'oneline', as we already have a stdout callback.
+
+PLAYBOOK: discover-hosts.yml ***************************************************
+1 plays in playbooks/discover-hosts.yml
+
+PLAY [Discover hardware details on Linux hosts] ********************************
+
+TASK [Gathering Facts] *********************************************************
+task path: /home/linux/yaidap/playbooks/discover-hosts.yml:9
+ok: [virt02]
+
+TASK [configure-common : validate network inventory definitions are unique] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:3
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate network cidrs, gateways, and dhcp ranges] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:14
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => (item={'network_name': 'mgmt_nw', 'cidr': '192.168.1.0/24', 'gw': '192.168.1.1', 'dhcp_start': '192.168.1.200', 'dhcp_end': '192.168.1.240', 'dns': '192.168.1.1', 'domain': 'lab.local', 'tag': '', 'physical_network': 'default_l2', 'default_route': False}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "192.168.1.0/24",
+        "default_route": false,
+        "dhcp_end": "192.168.1.240",
+        "dhcp_start": "192.168.1.200",
+        "dns": "192.168.1.1",
+        "domain": "lab.local",
+        "gw": "192.168.1.1",
+        "network_name": "mgmt_nw",
+        "physical_network": "default_l2",
+        "tag": ""
+    },
+    "msg": "All assertions passed"
+}
+ok: [virt02] => (item={'network_name': 'lab_nw', 'cidr': '172.16.10.0/24', 'gw': '172.16.10.1', 'dhcp_start': '172.16.10.100', 'dhcp_end': '172.16.10.199', 'dns': '172.16.10.1', 'domain': 'lab.local', 'tag': '10', 'physical_network': 'default_l2', 'default_route': True}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "172.16.10.0/24",
+        "default_route": true,
+        "dhcp_end": "172.16.10.199",
+        "dhcp_start": "172.16.10.100",
+        "dns": "172.16.10.1",
+        "domain": "lab.local",
+        "gw": "172.16.10.1",
+        "network_name": "lab_nw",
+        "physical_network": "default_l2",
+        "tag": "10"
+    },
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : build list of known network names] ********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:61
+ok: [virt02] => {"ansible_facts": {"configured_network_names": ["mgmt_nw", "lab_nw"]}, "changed": false}
+
+TASK [configure-common : validate interface mappings] **************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:68
+skipping: [virt02] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-common : validate uplink network attachments are unique per uplink] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:97
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate host IPs are unique per network_name] ********
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:117
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : wait for target ssh connection] ***********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:9
+ok: [virt02] => {"changed": false, "elapsed": 0}
+
+TASK [configure-common : wait for openwrt ssh connectivity] ********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:17
+skipping: [virt02] => {"changed": false, "false_condition": "openwrt_managed | default(false) | bool", "skip_reason": "Conditional result was False"}
+
+TASK [configure-common : gather facts] *****************************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:27
+ok: [virt02]
+
+TASK [configure-common : normalize host interfaces from uplinks when provided] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:32
+ok: [virt02] => {"ansible_facts": {"interfaces_effective": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "ifname": null, "infra_dhcp": false, "interface": null, "ip": "192.168.1.210", "mac_address": "80:e8:2c:9d:ab:99", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+
+TASK [configure-common : reject nested network uplink override inside uplinks] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:72
+ok: [virt02] => (item=[{'name': 'n0p0', 'physical_network': 'default_l2', 'mac_address': '80:e8:2c:9d:ab:99', 'networks': [{'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.210', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]}, {'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'network_name': 'mgmt_nw', 'vm_network': False, 'ip': '192.168.1.210', 'tcp_open': [22], 'udp_open': [], 'services_open': []}]) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": [
+        {
+            "mac_address": "80:e8:2c:9d:ab:99",
+            "name": "n0p0",
+            "networks": [
+                {
+                    "cloudinit": false,
+                    "ip": "192.168.1.210",
+                    "model": "e1000",
+                    "network_name": "mgmt_nw",
+                    "pxe": true,
+                    "services_open": [],
+                    "tcp_open": [
+                        22
+                    ],
+                    "udp_open": [],
+                    "vm_network": false,
+                    "zone": "external"
+                }
+            ],
+            "physical_network": "default_l2"
+        },
+        {
+            "cloudinit": false,
+            "ip": "192.168.1.210",
+            "model": "e1000",
+            "network_name": "mgmt_nw",
+            "pxe": true,
+            "services_open": [],
+            "tcp_open": [
+                22
+            ],
+            "udp_open": [],
+            "vm_network": false,
+            "zone": "external"
+        }
+    ],
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : set interfaces to normalized effective list] **********
+task path: /home/linux/yaidap/roles/configure-common/tasks/main.yml:83
+ok: [virt02] => {"ansible_facts": {"interfaces": [{"attach_mode": "bridge", "bridge_name": null, "cloudinit": false, "ifname": null, "infra_dhcp": false, "interface": null, "ip": "192.168.1.210", "mac_address": "80:e8:2c:9d:ab:99", "model": "e1000", "network_name": "mgmt_nw", "physical_network": "default_l2", "pxe": true, "services_open": [], "tag": "", "tag_override": false, "tcp_open": [22], "udp_open": [], "uplink": "n0p0", "uplink_members": [], "uplink_type": "physical", "vm_network": false, "zone": "external"}]}, "changed": false}
+
+TASK [configure-common : validate network inventory definitions are unique] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:3
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate network cidrs, gateways, and dhcp ranges] ****
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:14
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => (item={'network_name': 'mgmt_nw', 'cidr': '192.168.1.0/24', 'gw': '192.168.1.1', 'dhcp_start': '192.168.1.200', 'dhcp_end': '192.168.1.240', 'dns': '192.168.1.1', 'domain': 'lab.local', 'tag': '', 'physical_network': 'default_l2', 'default_route': False}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "192.168.1.0/24",
+        "default_route": false,
+        "dhcp_end": "192.168.1.240",
+        "dhcp_start": "192.168.1.200",
+        "dns": "192.168.1.1",
+        "domain": "lab.local",
+        "gw": "192.168.1.1",
+        "network_name": "mgmt_nw",
+        "physical_network": "default_l2",
+        "tag": ""
+    },
+    "msg": "All assertions passed"
+}
+ok: [virt02] => (item={'network_name': 'lab_nw', 'cidr': '172.16.10.0/24', 'gw': '172.16.10.1', 'dhcp_start': '172.16.10.100', 'dhcp_end': '172.16.10.199', 'dns': '172.16.10.1', 'domain': 'lab.local', 'tag': '10', 'physical_network': 'default_l2', 'default_route': True}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "cidr": "172.16.10.0/24",
+        "default_route": true,
+        "dhcp_end": "172.16.10.199",
+        "dhcp_start": "172.16.10.100",
+        "dns": "172.16.10.1",
+        "domain": "lab.local",
+        "gw": "172.16.10.1",
+        "network_name": "lab_nw",
+        "physical_network": "default_l2",
+        "tag": "10"
+    },
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : build list of known network names] ********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:61
+ok: [virt02] => {"ansible_facts": {"configured_network_names": ["mgmt_nw", "lab_nw"]}, "changed": false}
+
+TASK [configure-common : validate interface mappings] **************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:68
+[WARNING]: Collection ansible.utils does not support Ansible version 2.15.13
+ok: [virt02] => (item={'physical_network': 'default_l2', 'uplink_type': 'physical', 'uplink_members': [], 'zone': 'external', 'model': 'e1000', 'cloudinit': False, 'pxe': True, 'mac_address': '80:e8:2c:9d:ab:99', 'network_name': 'mgmt_nw', 'uplink': 'n0p0', 'bridge_name': None, 'vm_network': False, 'ip': '192.168.1.210', 'tcp_open': [22], 'udp_open': [], 'services_open': [], 'infra_dhcp': False, 'attach_mode': 'bridge', 'tag_override': False, 'tag': '', 'ifname': None, 'interface': None}) => {
+    "ansible_loop_var": "item",
+    "changed": false,
+    "item": {
+        "attach_mode": "bridge",
+        "bridge_name": null,
+        "cloudinit": false,
+        "ifname": null,
+        "infra_dhcp": false,
+        "interface": null,
+        "ip": "192.168.1.210",
+        "mac_address": "80:e8:2c:9d:ab:99",
+        "model": "e1000",
+        "network_name": "mgmt_nw",
+        "physical_network": "default_l2",
+        "pxe": true,
+        "services_open": [],
+        "tag": "",
+        "tag_override": false,
+        "tcp_open": [
+            22
+        ],
+        "udp_open": [],
+        "uplink": "n0p0",
+        "uplink_members": [],
+        "uplink_type": "physical",
+        "vm_network": false,
+        "zone": "external"
+    },
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate uplink network attachments are unique per uplink] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:97
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : validate host IPs are unique per network_name] ********
+task path: /home/linux/yaidap/roles/configure-common/tasks/validate_inventory.yml:117
+ok: [virt02] => {
+    "changed": false,
+    "msg": "All assertions passed"
+}
+
+TASK [configure-common : skip check on non-Linux hosts] ************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:3
+skipping: [virt02] => {"false_condition": "(ansible_system | default('')) != \"Linux\""}
+
+TASK [configure-common : end host on non-Linux systems] ************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:8
+META: end_host conditional evaluated to False, continuing execution for virt02
+skipping: [virt02] => {"msg": "end_host conditional evaluated to false, continuing execution for virt02", "skip_reason": "end_host conditional evaluated to False, continuing execution for virt02"}
+
+TASK [configure-common : ensure discovery work directory exists] ***************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:12
+changed: [virt02] => {"changed": true, "gid": 0, "group": "root", "mode": "0755", "owner": "root", "path": "/tmp/yaidap-discovery", "secontext": "unconfined_u:object_r:user_tmp_t:s0", "size": 6, "state": "directory", "uid": 0}
+
+TASK [configure-common : install portable discovery collector] *****************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:18
+changed: [virt02] => {"changed": true, "checksum": "a1f20cb8083b2cdd506c2b990ebb9a8dbf8c83b5", "dest": "/tmp/yaidap_discover.sh", "gid": 0, "group": "root", "md5sum": "70353fdd13946516acd80b3148832fec", "mode": "0755", "owner": "root", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 17708, "src": "/home/linux/.ansible/tmp/ansible-tmp-1786533383.4495544-43297-136779937102809/source", "state": "file", "uid": 0}
+
+TASK [configure-common : run portable discovery collector] *********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:24
+ok: [virt02] => {"changed": false, "cmd": ["/tmp/yaidap_discover.sh", "/tmp/yaidap-discovery"], "delta": "0:00:00.360622", "end": "2026-08-12 13:16:25.477468", "msg": "", "rc": 0, "start": "2026-08-12 13:16:25.116846", "stderr": "", "stderr_lines": [], "stdout": "wrote /tmp/yaidap-discovery/notes.json", "stdout_lines": ["wrote /tmp/yaidap-discovery/notes.json"]}
+
+TASK [configure-common : read discovery notes.json] ****************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:30
+ok: [virt02] => {"changed": false, "content": "ewogICJjb2xsZWN0b3IiOiAieWFpZGFwX2Rpc2NvdmVyIiwKICAiY29sbGVjdGVkX2F0IjogIjIwMjYtMDgtMTJUMTE6MTY6MjVaIiwKICAic3lzdGVtIjogewogICAgInZlbmRvciI6ICJIUCIsCiAgICAicHJvZHVjdF9uYW1lIjogIkhQIFByb0Jvb2sgNjQwIEc0IiwKICAgICJwcm9kdWN0X3ZlcnNpb24iOiAiIiwKICAgICJzZXJpYWwiOiAiNUNHOTIzQjY0MyIsCiAgICAidXVpZCI6ICJlY2Y4NTMxZC03NDZmLTIzNzgtNGUyZi1kNGE1NTFkZjkyZTIiLAogICAgImNoYXNzaXNfdmVuZG9yIjogIiIsCiAgICAiY2hhc3Npc190eXBlIjogIiIKICB9LAogICJtb3RoZXJib2FyZCI6IHsKICAgICJ2ZW5kb3IiOiAiSFAiLAogICAgIm5hbWUiOiAiODNEMiIsCiAgICAidmVyc2lvbiI6ICJLQkMgVmVyc2lvbiAwNS40NC4wMCIsCiAgICAic2VyaWFsIjogIlBHV0tLMDBXQkNEMzBPIiwKICAgICJhc3NldF90YWciOiAiIgogIH0sCiAgImJpb3MiOiB7CiAgICAidmVuZG9yIjogIkhQIiwKICAgICJ2ZXJzaW9uIjogIlE4MyBWZXIuIDAxLjExLjAxIiwKICAgICJkYXRlIjogIjA0LzI3LzIwMjAiCiAgfSwKICAiY3B1IjogewogICAgImFyY2hpdGVjdHVyZSI6ICJ4ODZfNjQiLAogICAgImxvZ2ljYWxfY3B1cyI6ICI4IiwKICAgICJ2ZW5kb3IiOiAiR2VudWluZUludGVsIiwKICAgICJtb2RlbCI6ICJJbnRlbChSKSBDb3JlKFRNKSBpNS04MzUwVSBDUFUgQCAxLjcwR0h6IFRvIEJlIEZpbGxlZCBCeSBPLkUuTS4gQ1BVIEAgMS42R0h6IiwKICAgICJ0aHJlYWRzX3Blcl9jb3JlIjogIjIiLAogICAgImNvcmVzX3Blcl9zb2NrZXQiOiAiNCIsCiAgICAic29ja2V0cyI6ICIxIiwKICAgICJtYXhfbWh6IjogIjM2MDAuMDAwMCIKICB9LAogICJtZW1vcnkiOiB7CiAgICAidG90YWxfa2liIjogMzI2OTczODAsCiAgICAibW9kdWxlcyI6IFsKICAgICAgewogICAgICAgICJzaXplIjogIjE2IEdpQiIsCiAgICAgICAgImxvY2F0b3IiOiAiQm90dG9tLVNsb3QgMShsZWZ0KSIsCiAgICAgICAgInR5cGUiOiAiRERSNCIsCiAgICAgICAgInNwZWVkIjogIjIxMzMgTVQvcyIsCiAgICAgICAgIm1hbnVmYWN0dXJlciI6ICJIeW5peC9IeXVuZGFpIiwKICAgICAgICAic2VyaWFsIjogIjcxOUFBMkVDIiwKICAgICAgICAicGFydF9udW1iZXIiOiAiSE1BODJHUzZNRlI4Ti1URiIKICAgICAgfSwKICAgICAgewogICAgICAgICJzaXplIjogIjE2IEdpQiIsCiAgICAgICAgImxvY2F0b3IiOiAiQm90dG9tLVNsb3QgMihyaWdodCkiLAogICAgICAgICJ0eXBlIjogIkREUjQiLAogICAgICAgICJzcGVlZCI6ICIyMTMzIE1UL3MiLAogICAgICAgICJtYW51ZmFjdHVyZXIiOiAiSHluaXgvSHl1bmRhaSIsCiAgICAgICAgInNlcmlhbCI6ICIzMjM1QUE4NCIsCiAgICAgICAgInBhcnRfbnVtYmVyIjogIkhNQTgyR1M2TUZSOE4tVEYiCiAgICAgIH0KICAgIF0KICB9LAogICJkaXNrcyI6IFsKICAgIHsKICAgICAgIm5hbWUiOiAic2RhIiwKICAgICAgInBhdGgiOiAiL2Rldi9zZGEiLAogICAgICAic2l6ZV9ieXRlcyI6IDUwMDEwNzg2MjAxNiwKICAgICAgIm1vZGVsIjogIldEQyBXRFM1MDBHMkIwQS0wMFNNNTAiLAogICAgICAic2VyaWFsIjogIjIwMzYwRjgwMjc0NCIsCiAgICAgICJ2ZW5kb3IiOiAiQVRBIiwKICAgICAgInd3biI6ICIweDUwMDFiNDQ4YmI1YzBmODIiLAogICAgICAidHJhbiI6ICJzYXRhIiwKICAgICAgInJvdGEiOiBmYWxzZSwKICAgICAgInJldiI6ICI0MTEwNDBXRCIsCiAgICAgICJieV9pZCI6ICJkaXNrL2J5LWlkL2F0YS1XRENfV0RTNTAwRzJCMEEtMDBTTTUwXzIwMzYwRjgwMjc0NCIsCiAgICAgICJpbnZlbnRvcnlfZGlzayI6ICJkaXNrL2J5LWlkL2F0YS1XRENfV0RTNTAwRzJCMEEtMDBTTTUwXzIwMzYwRjgwMjc0NCIKICAgIH0KICBdLAogICJncHVzIjogW10sCiAgIm5pY3MiOiBbCiAgICB7CiAgICAgICJpZm5hbWUiOiAiZW5wMHMzMWY2IiwKICAgICAgIm1hY19hZGRyZXNzIjogIjgwOkU4OjJDOjlEOkFCOjk5IiwKICAgICAgIm9wZXJzdGF0ZSI6ICJVUCIsCiAgICAgICJtdHUiOiAxNTAwCiAgICB9CiAgXSwKICAidW5hbWUiOiAiTGludXggdmlydDAyLmxhYi5sb2NhbCA2LjEyLjAtMjExLjE2LjEuZWwxMF8yLjAuMS54ODZfNjQgIzEgU01QIFBSRUVNUFRfRFlOQU1JQyBTdW4gTWF5IDI0IDEyOjI0OjE3IFVUQyAyMDI2IHg4Nl82NCBHTlUvTGludXgiCn0K", "encoding": "base64", "failed_when_result": false, "source": "/tmp/yaidap-discovery/notes.json"}
+
+TASK [configure-common : parse discovery notes] ********************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:36
+ok: [virt02] => {"ansible_facts": {"check_notes": {"bios": {"date": "04/27/2020", "vendor": "HP", "version": "Q83 Ver. 01.11.01"}, "collected_at": "2026-08-12T11:16:25Z", "collector": "yaidap_discover", "cpu": {"architecture": "x86_64", "cores_per_socket": "4", "logical_cpus": "8", "max_mhz": "3600.0000", "model": "Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz To Be Filled By O.E.M. CPU @ 1.6GHz", "sockets": "1", "threads_per_core": "2", "vendor": "GenuineIntel"}, "disks": [{"by_id": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "inventory_disk": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size_bytes": 500107862016, "tran": "sata", "vendor": "ATA", "wwn": "0x5001b448bb5c0f82"}], "gpus": [], "memory": {"modules": [{"locator": "Bottom-Slot 1(left)", "manufacturer": "Hynix/Hyundai", "part_number": "HMA82GS6MFR8N-TF", "serial": "719AA2EC", "size": "16 GiB", "speed": "2133 MT/s", "type": "DDR4"}, {"locator": "Bottom-Slot 2(right)", "manufacturer": "Hynix/Hyundai", "part_number": "HMA82GS6MFR8N-TF", "serial": "3235AA84", "size": "16 GiB", "speed": "2133 MT/s", "type": "DDR4"}], "total_kib": 32697380}, "motherboard": {"asset_tag": "", "name": "83D2", "serial": "PGWKK00WBCD30O", "vendor": "HP", "version": "KBC Version 05.44.00"}, "nics": [{"ifname": "enp0s31f6", "mac_address": "80:E8:2C:9D:AB:99", "mtu": 1500, "operstate": "UP"}], "system": {"chassis_type": "", "chassis_vendor": "", "product_name": "HP ProBook 640 G4", "product_version": "", "serial": "5CG923B643", "uuid": "ecf8531d-746f-2378-4e2f-d4a551df92e2", "vendor": "HP"}, "uname": "Linux virt02.lab.local 6.12.0-211.16.1.el10_2.0.1.x86_64 #1 SMP PREEMPT_DYNAMIC Sun May 24 12:24:17 UTC 2026 x86_64 GNU/Linux"}}, "changed": false}
+
+TASK [configure-common : gather interface details from kernel] *****************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:46
+ok: [virt02] => {"changed": false, "cmd": ["ip", "-j", "address", "show"], "delta": "0:00:00.004525", "end": "2026-08-12 13:16:26.587500", "msg": "", "rc": 0, "start": "2026-08-12 13:16:26.582975", "stderr": "", "stderr_lines": [], "stdout": "[{\"ifindex\":1,\"ifname\":\"lo\",\"flags\":[\"LOOPBACK\",\"UP\",\"LOWER_UP\"],\"mtu\":65536,\"qdisc\":\"noqueue\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"loopback\",\"address\":\"00:00:00:00:00:00\",\"broadcast\":\"00:00:00:00:00:00\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"127.0.0.1\",\"prefixlen\":8,\"scope\":\"host\",\"label\":\"lo\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"::1\",\"prefixlen\":128,\"scope\":\"host\",\"noprefixroute\":true,\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":2,\"ifname\":\"enp0s31f6\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"fq_codel\",\"master\":\"n0p0_mgmt_nw\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"altnames\":[\"enx80e82c9dab99\"],\"addr_info\":[]},{\"ifindex\":3,\"ifname\":\"n0p0_mgmt_nw\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"192.168.1.210\",\"prefixlen\":24,\"broadcast\":\"192.168.1.255\",\"scope\":\"global\",\"noprefixroute\":true,\"label\":\"n0p0_mgmt_nw\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"fe80::82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":4,\"ifname\":\"n0p0_homelab_nw\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"172.16.10.3\",\"prefixlen\":24,\"broadcast\":\"172.16.10.255\",\"scope\":\"global\",\"noprefixroute\":true,\"label\":\"n0p0_homelab_nw\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"2001:4c4e:150c:900:82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"global\",\"dynamic\":true,\"mngtmpaddr\":true,\"protocol\":\"kernel_ra\",\"valid_life_time\":1869,\"preferred_life_time\":1867},{\"family\":\"inet6\",\"local\":\"fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"global\",\"dynamic\":true,\"mngtmpaddr\":true,\"protocol\":\"kernel_ra\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"fe80::82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":6,\"link\":\"enp0s31f6\",\"ifname\":\"enp0s31f6.10\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[]},{\"ifindex\":11,\"ifname\":\"vnet3\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:c0:02:09\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fec0:209\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":12,\"ifname\":\"vnet4\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:c0:02:10\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fec0:210\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":15,\"ifname\":\"vnet7\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:de:01:01\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fede:101\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]}]", "stdout_lines": ["[{\"ifindex\":1,\"ifname\":\"lo\",\"flags\":[\"LOOPBACK\",\"UP\",\"LOWER_UP\"],\"mtu\":65536,\"qdisc\":\"noqueue\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"loopback\",\"address\":\"00:00:00:00:00:00\",\"broadcast\":\"00:00:00:00:00:00\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"127.0.0.1\",\"prefixlen\":8,\"scope\":\"host\",\"label\":\"lo\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"::1\",\"prefixlen\":128,\"scope\":\"host\",\"noprefixroute\":true,\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":2,\"ifname\":\"enp0s31f6\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"fq_codel\",\"master\":\"n0p0_mgmt_nw\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"altnames\":[\"enx80e82c9dab99\"],\"addr_info\":[]},{\"ifindex\":3,\"ifname\":\"n0p0_mgmt_nw\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"192.168.1.210\",\"prefixlen\":24,\"broadcast\":\"192.168.1.255\",\"scope\":\"global\",\"noprefixroute\":true,\"label\":\"n0p0_mgmt_nw\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"fe80::82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":4,\"ifname\":\"n0p0_homelab_nw\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet\",\"local\":\"172.16.10.3\",\"prefixlen\":24,\"broadcast\":\"172.16.10.255\",\"scope\":\"global\",\"noprefixroute\":true,\"label\":\"n0p0_homelab_nw\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"2001:4c4e:150c:900:82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"global\",\"dynamic\":true,\"mngtmpaddr\":true,\"protocol\":\"kernel_ra\",\"valid_life_time\":1869,\"preferred_life_time\":1867},{\"family\":\"inet6\",\"local\":\"fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"global\",\"dynamic\":true,\"mngtmpaddr\":true,\"protocol\":\"kernel_ra\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295},{\"family\":\"inet6\",\"local\":\"fe80::82e8:2cff:fe9d:ab99\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":6,\"link\":\"enp0s31f6\",\"ifname\":\"enp0s31f6.10\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UP\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"80:e8:2c:9d:ab:99\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[]},{\"ifindex\":11,\"ifname\":\"vnet3\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:c0:02:09\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fec0:209\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":12,\"ifname\":\"vnet4\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:c0:02:10\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fec0:210\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]},{\"ifindex\":15,\"ifname\":\"vnet7\",\"flags\":[\"BROADCAST\",\"MULTICAST\",\"UP\",\"LOWER_UP\"],\"mtu\":1500,\"qdisc\":\"noqueue\",\"master\":\"n0p0_homelab_nw\",\"operstate\":\"UNKNOWN\",\"group\":\"default\",\"txqlen\":1000,\"link_type\":\"ether\",\"address\":\"fe:54:00:de:01:01\",\"broadcast\":\"ff:ff:ff:ff:ff:ff\",\"addr_info\":[{\"family\":\"inet6\",\"local\":\"fe80::fc54:ff:fede:101\",\"prefixlen\":64,\"scope\":\"link\",\"protocol\":\"kernel_ll\",\"valid_life_time\":4294967295,\"preferred_life_time\":4294967295}]}]"]}
+
+TASK [configure-common : gather physical interfaces] ***************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:52
+ok: [virt02] => {"changed": false, "cmd": "for d in /sys/class/net/*; do\n  [ -L \"$d\" ] || continue\n  target=\"$(readlink \"$d\")\"\n  case \"$target\" in\n    *virtual*) continue ;;\n  esac\n  basename \"$d\"\ndone | sort\n", "delta": "0:00:00.015519", "end": "2026-08-12 13:16:27.087477", "msg": "", "rc": 0, "start": "2026-08-12 13:16:27.071958", "stderr": "", "stderr_lines": [], "stdout": "enp0s31f6", "stdout_lines": ["enp0s31f6"]}
+
+TASK [configure-common : gather block device details] **************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:66
+ok: [virt02] => {"changed": false, "cmd": ["lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN,VENDOR,REV"], "delta": "0:00:00.006236", "end": "2026-08-12 13:16:27.577414", "failed_when_result": false, "msg": "", "rc": 0, "start": "2026-08-12 13:16:27.571178", "stderr": "", "stderr_lines": [], "stdout": "{\n   \"blockdevices\": [\n      {\n         \"name\": \"sda\",\n         \"path\": \"/dev/sda\",\n         \"type\": \"disk\",\n         \"size\": 500107862016,\n         \"model\": \"WDC WDS500G2B0A-00SM50\",\n         \"serial\": \"20360F802744\",\n         \"wwn\": \"0x5001b448bb5c0f82\",\n         \"rota\": false,\n         \"tran\": \"sata\",\n         \"vendor\": \"ATA     \",\n         \"rev\": \"411040WD\",\n         \"children\": [\n            {\n               \"name\": \"sda1\",\n               \"path\": \"/dev/sda1\",\n               \"type\": \"part\",\n               \"size\": 536870912,\n               \"model\": null,\n               \"serial\": null,\n               \"wwn\": \"0x5001b448bb5c0f82\",\n               \"rota\": false,\n               \"tran\": null,\n               \"vendor\": null,\n               \"rev\": null\n            },{\n               \"name\": \"sda2\",\n               \"path\": \"/dev/sda2\",\n               \"type\": \"part\",\n               \"size\": 499569917952,\n               \"model\": null,\n               \"serial\": null,\n               \"wwn\": \"0x5001b448bb5c0f82\",\n               \"rota\": false,\n               \"tran\": null,\n               \"vendor\": null,\n               \"rev\": null\n            }\n         ]\n      }\n   ]\n}", "stdout_lines": ["{", "   \"blockdevices\": [", "      {", "         \"name\": \"sda\",", "         \"path\": \"/dev/sda\",", "         \"type\": \"disk\",", "         \"size\": 500107862016,", "         \"model\": \"WDC WDS500G2B0A-00SM50\",", "         \"serial\": \"20360F802744\",", "         \"wwn\": \"0x5001b448bb5c0f82\",", "         \"rota\": false,", "         \"tran\": \"sata\",", "         \"vendor\": \"ATA     \",", "         \"rev\": \"411040WD\",", "         \"children\": [", "            {", "               \"name\": \"sda1\",", "               \"path\": \"/dev/sda1\",", "               \"type\": \"part\",", "               \"size\": 536870912,", "               \"model\": null,", "               \"serial\": null,", "               \"wwn\": \"0x5001b448bb5c0f82\",", "               \"rota\": false,", "               \"tran\": null,", "               \"vendor\": null,", "               \"rev\": null", "            },{", "               \"name\": \"sda2\",", "               \"path\": \"/dev/sda2\",", "               \"type\": \"part\",", "               \"size\": 499569917952,", "               \"model\": null,", "               \"serial\": null,", "               \"wwn\": \"0x5001b448bb5c0f82\",", "               \"rota\": false,", "               \"tran\": null,", "               \"vendor\": null,", "               \"rev\": null", "            }", "         ]", "      }", "   ]", "}"]}
+
+TASK [configure-common : gather block device details (compat without VENDOR)] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:73
+skipping: [virt02] => {"changed": false, "false_condition": "check_lsblk_raw.rc | default(0) != 0", "skip_reason": "Conditional result was False"}
+
+TASK [configure-common : gather /dev/disk/by-id entries] ***********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:80
+ok: [virt02] => {"changed": false, "cmd": "ls -1 /dev/disk/by-id 2>/dev/null | sort || true", "delta": "0:00:00.005849", "end": "2026-08-12 13:16:28.085431", "msg": "", "rc": 0, "start": "2026-08-12 13:16:28.079582", "stderr": "", "stderr_lines": [], "stdout": "ata-WDC_WDS500G2B0A-00SM50_20360F802744\nata-WDC_WDS500G2B0A-00SM50_20360F802744-part1\nata-WDC_WDS500G2B0A-00SM50_20360F802744-part2\nscsi-35001b448bb5c0f82\nscsi-35001b448bb5c0f82-part1\nscsi-35001b448bb5c0f82-part2\nwwn-0x5001b448bb5c0f82\nwwn-0x5001b448bb5c0f82-part1\nwwn-0x5001b448bb5c0f82-part2", "stdout_lines": ["ata-WDC_WDS500G2B0A-00SM50_20360F802744", "ata-WDC_WDS500G2B0A-00SM50_20360F802744-part1", "ata-WDC_WDS500G2B0A-00SM50_20360F802744-part2", "scsi-35001b448bb5c0f82", "scsi-35001b448bb5c0f82-part1", "scsi-35001b448bb5c0f82-part2", "wwn-0x5001b448bb5c0f82", "wwn-0x5001b448bb5c0f82-part1", "wwn-0x5001b448bb5c0f82-part2"]}
+
+TASK [configure-common : gather active NetworkManager connections] *************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:86
+ok: [virt02] => {"changed": false, "cmd": ["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"], "delta": "0:00:00.024697", "end": "2026-08-12 13:16:28.592790", "failed_when_result": false, "msg": "", "rc": 0, "start": "2026-08-12 13:16:28.568093", "stderr": "", "stderr_lines": [], "stdout": "bridge-n0p0_mgmt_nw:bridge:n0p0_mgmt_nw\nbridge-n0p0_homelab_nw:bridge:n0p0_homelab_nw\nslave-enp0s31f6-to-n0p0_mgmt_nw:802-3-ethernet:enp0s31f6\nvlan-enp0s31f6-10-to-n0p0_homelab_nw:vlan:enp0s31f6.10\nlo:loopback:lo\nvnet3:tun:vnet3\nvnet4:tun:vnet4\nvnet7:tun:vnet7", "stdout_lines": ["bridge-n0p0_mgmt_nw:bridge:n0p0_mgmt_nw", "bridge-n0p0_homelab_nw:bridge:n0p0_homelab_nw", "slave-enp0s31f6-to-n0p0_mgmt_nw:802-3-ethernet:enp0s31f6", "vlan-enp0s31f6-10-to-n0p0_homelab_nw:vlan:enp0s31f6.10", "lo:loopback:lo", "vnet3:tun:vnet3", "vnet4:tun:vnet4", "vnet7:tun:vnet7"]}
+
+TASK [configure-common : parse kernel command outputs] *************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:93
+ok: [virt02] => {"ansible_facts": {"check_ip_addr": [{"addr_info": [{"family": "inet", "label": "lo", "local": "127.0.0.1", "preferred_life_time": 4294967295, "prefixlen": 8, "scope": "host", "valid_life_time": 4294967295}, {"family": "inet6", "local": "::1", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 128, "scope": "host", "valid_life_time": 4294967295}], "address": "00:00:00:00:00:00", "broadcast": "00:00:00:00:00:00", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "group": "default", "ifindex": 1, "ifname": "lo", "link_type": "loopback", "mtu": 65536, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "altnames": ["enx80e82c9dab99"], "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 2, "ifname": "enp0s31f6", "link_type": "ether", "master": "n0p0_mgmt_nw", "mtu": 1500, "operstate": "UP", "qdisc": "fq_codel", "txqlen": 1000}, {"addr_info": [{"broadcast": "192.168.1.255", "family": "inet", "label": "n0p0_mgmt_nw", "local": "192.168.1.210", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 3, "ifname": "n0p0_mgmt_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [{"broadcast": "172.16.10.255", "family": "inet", "label": "n0p0_homelab_nw", "local": "172.16.10.3", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"dynamic": true, "family": "inet6", "local": "2001:4c4e:150c:900:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 1867, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 1869}, {"dynamic": true, "family": "inet6", "local": "fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 4, "ifname": "n0p0_homelab_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 6, "ifname": "enp0s31f6.10", "link": "enp0s31f6", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:209", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:09", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 11, "ifname": "vnet3", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:210", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:10", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 12, "ifname": "vnet4", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fede:101", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:de:01:01", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 15, "ifname": "vnet7", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}], "check_lsblk": {"blockdevices": [{"children": [{"model": null, "name": "sda1", "path": "/dev/sda1", "rev": null, "rota": false, "serial": null, "size": 536870912, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}, {"model": null, "name": "sda2", "path": "/dev/sda2", "rev": null, "rota": false, "serial": null, "size": 499569917952, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}], "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size": 500107862016, "tran": "sata", "type": "disk", "vendor": "ATA     ", "wwn": "0x5001b448bb5c0f82"}]}}, "changed": false}
+
+TASK [configure-common : initialize expected and discovered values] ************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:104
+ok: [virt02] => {"ansible_facts": {"actual_disk_summary": [], "actual_disks": [], "actual_interface_macs": [], "actual_interface_names": [], "check_host_details_gpu_mismatch": false, "check_host_details_gpu_passthrough_cfg": {}, "check_host_details_gpu_pci_raw": [], "expected_disks": [], "expected_gpu_pci_devices": [], "expected_interface_macs": [], "gpu_device_state_lines": [], "gpu_not_vfio_devices": [], "missing_gpu_pci_devices": []}, "changed": false}
+
+TASK [configure-common : load expected MAC addresses from inventory] ***********
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:121
+ok: [virt02] => {"ansible_facts": {"expected_interface_macs": ["80:e8:2c:9d:ab:99"]}, "changed": false}
+
+TASK [configure-common : load expected disk names from inventory] **************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:127
+ok: [virt02] => {"ansible_facts": {"expected_disks": ["CHANGE_ME_AFTER_DISCOVERY"]}, "changed": false}
+
+TASK [configure-common : load expected gpu passthrough pci devices from inventory] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:133
+ok: [virt02] => {"ansible_facts": {"expected_gpu_pci_devices": []}, "changed": false}
+
+TASK [configure-common : collect actual interfaces and MAC addresses] **********
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:153
+skipping: [virt02] => (item={'ifindex': 1, 'ifname': 'lo', 'flags': ['LOOPBACK', 'UP', 'LOWER_UP'], 'mtu': 65536, 'qdisc': 'noqueue', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'loopback', 'address': '00:00:00:00:00:00', 'broadcast': '00:00:00:00:00:00', 'addr_info': [{'family': 'inet', 'local': '127.0.0.1', 'prefixlen': 8, 'scope': 'host', 'label': 'lo', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': '::1', 'prefixlen': 128, 'scope': 'host', 'noprefixroute': True, 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname is defined and item.ifname != 'lo'", "item": {"addr_info": [{"family": "inet", "label": "lo", "local": "127.0.0.1", "preferred_life_time": 4294967295, "prefixlen": 8, "scope": "host", "valid_life_time": 4294967295}, {"family": "inet6", "local": "::1", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 128, "scope": "host", "valid_life_time": 4294967295}], "address": "00:00:00:00:00:00", "broadcast": "00:00:00:00:00:00", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "group": "default", "ifindex": 1, "ifname": "lo", "link_type": "loopback", "mtu": 65536, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+ok: [virt02] => (item={'ifindex': 2, 'ifname': 'enp0s31f6', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'fq_codel', 'master': 'n0p0_mgmt_nw', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'altnames': ['enx80e82c9dab99'], 'addr_info': []}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99"], "actual_interface_names": ["enp0s31f6"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "altnames": ["enx80e82c9dab99"], "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 2, "ifname": "enp0s31f6", "link_type": "ether", "master": "n0p0_mgmt_nw", "mtu": 1500, "operstate": "UP", "qdisc": "fq_codel", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 3, 'ifname': 'n0p0_mgmt_nw', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet', 'local': '192.168.1.210', 'prefixlen': 24, 'broadcast': '192.168.1.255', 'scope': 'global', 'noprefixroute': True, 'label': 'n0p0_mgmt_nw', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': 'fe80::82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [{"broadcast": "192.168.1.255", "family": "inet", "label": "n0p0_mgmt_nw", "local": "192.168.1.210", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 3, "ifname": "n0p0_mgmt_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 4, 'ifname': 'n0p0_homelab_nw', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet', 'local': '172.16.10.3', 'prefixlen': 24, 'broadcast': '172.16.10.255', 'scope': 'global', 'noprefixroute': True, 'label': 'n0p0_homelab_nw', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': '2001:4c4e:150c:900:82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'global', 'dynamic': True, 'mngtmpaddr': True, 'protocol': 'kernel_ra', 'valid_life_time': 1869, 'preferred_life_time': 1867}, {'family': 'inet6', 'local': 'fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'global', 'dynamic': True, 'mngtmpaddr': True, 'protocol': 'kernel_ra', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': 'fe80::82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw", "n0p0_homelab_nw"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [{"broadcast": "172.16.10.255", "family": "inet", "label": "n0p0_homelab_nw", "local": "172.16.10.3", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"dynamic": true, "family": "inet6", "local": "2001:4c4e:150c:900:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 1867, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 1869}, {"dynamic": true, "family": "inet6", "local": "fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 4, "ifname": "n0p0_homelab_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 6, 'link': 'enp0s31f6', 'ifname': 'enp0s31f6.10', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': []}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw", "n0p0_homelab_nw", "enp0s31f6.10"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 6, "ifname": "enp0s31f6.10", "link": "enp0s31f6", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 11, 'ifname': 'vnet3', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:c0:02:09', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fec0:209', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "fe:54:00:c0:02:09"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw", "n0p0_homelab_nw", "enp0s31f6.10", "vnet3"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:209", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:09", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 11, "ifname": "vnet3", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 12, 'ifname': 'vnet4', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:c0:02:10', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fec0:210', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "fe:54:00:c0:02:09", "fe:54:00:c0:02:10"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw", "n0p0_homelab_nw", "enp0s31f6.10", "vnet3", "vnet4"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:210", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:10", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 12, "ifname": "vnet4", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}}
+ok: [virt02] => (item={'ifindex': 15, 'ifname': 'vnet7', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:de:01:01', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fede:101', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]}) => {"ansible_facts": {"actual_interface_macs": ["80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "80:e8:2c:9d:ab:99", "fe:54:00:c0:02:09", "fe:54:00:c0:02:10", "fe:54:00:de:01:01"], "actual_interface_names": ["enp0s31f6", "n0p0_mgmt_nw", "n0p0_homelab_nw", "enp0s31f6.10", "vnet3", "vnet4", "vnet7"]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fede:101", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:de:01:01", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 15, "ifname": "vnet7", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}}
+
+TASK [configure-common : collect actual disk names and size summary] ***********
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:161
+ok: [virt02] => (item={'name': 'sda', 'path': '/dev/sda', 'type': 'disk', 'size': 500107862016, 'model': 'WDC WDS500G2B0A-00SM50', 'serial': '20360F802744', 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': 'sata', 'vendor': 'ATA     ', 'rev': '411040WD', 'children': [{'name': 'sda1', 'path': '/dev/sda1', 'type': 'part', 'size': 536870912, 'model': None, 'serial': None, 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': None, 'vendor': None, 'rev': None}, {'name': 'sda2', 'path': '/dev/sda2', 'type': 'part', 'size': 499569917952, 'model': None, 'serial': None, 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': None, 'vendor': None, 'rev': None}]}) => {"ansible_facts": {"actual_disk_summary": ["sda:500107862016"], "actual_disks": ["sda"]}, "ansible_loop_var": "item", "changed": false, "item": {"children": [{"model": null, "name": "sda1", "path": "/dev/sda1", "rev": null, "rota": false, "serial": null, "size": 536870912, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}, {"model": null, "name": "sda2", "path": "/dev/sda2", "rev": null, "rota": false, "serial": null, "size": 499569917952, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}], "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size": 500107862016, "tran": "sata", "type": "disk", "vendor": "ATA     ", "wwn": "0x5001b448bb5c0f82"}}
+
+TASK [configure-common : calculate inventory mismatches] ***********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:171
+ok: [virt02] => {"ansible_facts": {"check_host_details_has_mismatch": true, "missing_disks": ["CHANGE_ME_AFTER_DISCOVERY"], "missing_interface_macs": []}, "changed": false}
+
+TASK [configure-common : report inventory mismatches (non-failing)] ************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:178
+ok: [virt02] => {
+    "msg": [
+        "Inventory mismatch detected (informational only).",
+        "missing_macs=none",
+        "missing_disks=CHANGE_ME_AFTER_DISCOVERY"
+    ]
+}
+
+TASK [configure-common : gather state of expected gpu passthrough pci devices] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:186
+skipping: [virt02] => {"changed": false, "skipped_reason": "No items in the list"}
+
+TASK [configure-common : parse gpu passthrough pci device states] **************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:211
+skipping: [virt02] => {"changed": false, "false_condition": "expected_gpu_pci_devices | length > 0", "skip_reason": "Conditional result was False"}
+
+TASK [configure-common : report gpu passthrough mismatches (non-failing)] ******
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:227
+skipping: [virt02] => {"false_condition": "check_host_details_gpu_mismatch"}
+
+TASK [configure-common : initialize generated inventory values] ****************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:235
+ok: [virt02] => {"ansible_facts": {"generated_disks": [], "generated_host_inventory_path": "inventory/demo/generated/hosts/virt02.yml", "generated_host_vars_path": "inventory/demo/generated/host_vars/virt02.yml", "generated_interfaces": [], "generated_notes_path": "inventory/demo/generated/host_vars/virt02.notes.json"}, "changed": false}
+
+TASK [configure-common : build generated interface values] *********************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:244
+skipping: [virt02] => (item={'ifindex': 1, 'ifname': 'lo', 'flags': ['LOOPBACK', 'UP', 'LOWER_UP'], 'mtu': 65536, 'qdisc': 'noqueue', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'loopback', 'address': '00:00:00:00:00:00', 'broadcast': '00:00:00:00:00:00', 'addr_info': [{'family': 'inet', 'local': '127.0.0.1', 'prefixlen': 8, 'scope': 'host', 'label': 'lo', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': '::1', 'prefixlen': 128, 'scope': 'host', 'noprefixroute': True, 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname != 'lo'", "item": {"addr_info": [{"family": "inet", "label": "lo", "local": "127.0.0.1", "preferred_life_time": 4294967295, "prefixlen": 8, "scope": "host", "valid_life_time": 4294967295}, {"family": "inet6", "local": "::1", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 128, "scope": "host", "valid_life_time": 4294967295}], "address": "00:00:00:00:00:00", "broadcast": "00:00:00:00:00:00", "flags": ["LOOPBACK", "UP", "LOWER_UP"], "group": "default", "ifindex": 1, "ifname": "lo", "link_type": "loopback", "mtu": 65536, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+ok: [virt02] => (item={'ifindex': 2, 'ifname': 'enp0s31f6', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'fq_codel', 'master': 'n0p0_mgmt_nw', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'altnames': ['enx80e82c9dab99'], 'addr_info': []}) => {"ansible_facts": {"generated_interfaces": [{"cloudinit": false, "discovered_ifname": "enp0s31f6", "discovered_ipv4": [], "ip": "CHANGE_ME", "mac_address": "80:E8:2C:9D:AB:99", "model": "virtio", "network_name": "CHANGE_ME", "pxe": false, "services_open": [], "tcp_open": [22], "udp_open": [53], "uplink": "CHANGE_ME", "vm_network": false, "zone": "external"}]}, "ansible_loop_var": "item", "changed": false, "item": {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "altnames": ["enx80e82c9dab99"], "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 2, "ifname": "enp0s31f6", "link_type": "ether", "master": "n0p0_mgmt_nw", "mtu": 1500, "operstate": "UP", "qdisc": "fq_codel", "txqlen": 1000}}
+skipping: [virt02] => (item={'ifindex': 3, 'ifname': 'n0p0_mgmt_nw', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet', 'local': '192.168.1.210', 'prefixlen': 24, 'broadcast': '192.168.1.255', 'scope': 'global', 'noprefixroute': True, 'label': 'n0p0_mgmt_nw', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': 'fe80::82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [{"broadcast": "192.168.1.255", "family": "inet", "label": "n0p0_mgmt_nw", "local": "192.168.1.210", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 3, "ifname": "n0p0_mgmt_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item={'ifindex': 4, 'ifname': 'n0p0_homelab_nw', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet', 'local': '172.16.10.3', 'prefixlen': 24, 'broadcast': '172.16.10.255', 'scope': 'global', 'noprefixroute': True, 'label': 'n0p0_homelab_nw', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': '2001:4c4e:150c:900:82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'global', 'dynamic': True, 'mngtmpaddr': True, 'protocol': 'kernel_ra', 'valid_life_time': 1869, 'preferred_life_time': 1867}, {'family': 'inet6', 'local': 'fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'global', 'dynamic': True, 'mngtmpaddr': True, 'protocol': 'kernel_ra', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}, {'family': 'inet6', 'local': 'fe80::82e8:2cff:fe9d:ab99', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [{"broadcast": "172.16.10.255", "family": "inet", "label": "n0p0_homelab_nw", "local": "172.16.10.3", "noprefixroute": true, "preferred_life_time": 4294967295, "prefixlen": 24, "scope": "global", "valid_life_time": 4294967295}, {"dynamic": true, "family": "inet6", "local": "2001:4c4e:150c:900:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 1867, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 1869}, {"dynamic": true, "family": "inet6", "local": "fdc7:3b03:492b:0:82e8:2cff:fe9d:ab99", "mngtmpaddr": true, "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ra", "scope": "global", "valid_life_time": 4294967295}, {"family": "inet6", "local": "fe80::82e8:2cff:fe9d:ab99", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 4, "ifname": "n0p0_homelab_nw", "link_type": "ether", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item={'ifindex': 6, 'link': 'enp0s31f6', 'ifname': 'enp0s31f6.10', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UP', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': '80:e8:2c:9d:ab:99', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': []})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [], "address": "80:e8:2c:9d:ab:99", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 6, "ifname": "enp0s31f6.10", "link": "enp0s31f6", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UP", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item={'ifindex': 11, 'ifname': 'vnet3', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:c0:02:09', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fec0:209', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:209", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:09", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 11, "ifname": "vnet3", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item={'ifindex': 12, 'ifname': 'vnet4', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:c0:02:10', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fec0:210', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fec0:210", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:c0:02:10", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 12, "ifname": "vnet4", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+skipping: [virt02] => (item={'ifindex': 15, 'ifname': 'vnet7', 'flags': ['BROADCAST', 'MULTICAST', 'UP', 'LOWER_UP'], 'mtu': 1500, 'qdisc': 'noqueue', 'master': 'n0p0_homelab_nw', 'operstate': 'UNKNOWN', 'group': 'default', 'txqlen': 1000, 'link_type': 'ether', 'address': 'fe:54:00:de:01:01', 'broadcast': 'ff:ff:ff:ff:ff:ff', 'addr_info': [{'family': 'inet6', 'local': 'fe80::fc54:ff:fede:101', 'prefixlen': 64, 'scope': 'link', 'protocol': 'kernel_ll', 'valid_life_time': 4294967295, 'preferred_life_time': 4294967295}]})  => {"ansible_loop_var": "item", "changed": false, "false_condition": "item.ifname in physical_ifnames", "item": {"addr_info": [{"family": "inet6", "local": "fe80::fc54:ff:fede:101", "preferred_life_time": 4294967295, "prefixlen": 64, "protocol": "kernel_ll", "scope": "link", "valid_life_time": 4294967295}], "address": "fe:54:00:de:01:01", "broadcast": "ff:ff:ff:ff:ff:ff", "flags": ["BROADCAST", "MULTICAST", "UP", "LOWER_UP"], "group": "default", "ifindex": 15, "ifname": "vnet7", "link_type": "ether", "master": "n0p0_homelab_nw", "mtu": 1500, "operstate": "UNKNOWN", "qdisc": "noqueue", "txqlen": 1000}, "skip_reason": "Conditional result was False"}
+
+TASK [configure-common : resolve preferred by-id identifier for each discovered disk] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:275
+ok: [virt02] => (item=sda) => {"ansible_loop_var": "item", "changed": false, "cmd": "set -euo pipefail\nkern=\"sda\"\npick=\"\"\nfor id in /dev/disk/by-id/*; do\n  [ -e \"$id\" ] || continue\n  base=\"$(basename \"$id\")\"\n  [[ \"$base\" == *-part* ]] && continue\n  target=\"$(readlink -f \"$id\")\"\n  [ \"$(basename \"$target\")\" = \"$kern\" ] || continue\n  case \"$base\" in\n    ata-*|nvme-*)\n      if [ -z \"$pick\" ] || [[ \"$base\" == ata-* ]] || [[ \"$base\" == nvme-* && \"$pick\" != ata-* ]]; then\n        pick=\"$base\"\n      fi\n      ;;\n    scsi-*)\n      [ -z \"$pick\" ] && pick=\"$base\"\n      ;;\n    wwn-*)\n      [ -z \"$pick\" ] && pick=\"$base\"\n      ;;\n  esac\ndone\nif [ -n \"$pick\" ]; then\n  echo \"disk/by-id/${pick}\"\nfi\n", "delta": "0:00:00.022111", "end": "2026-08-12 13:16:29.735689", "failed_when_result": false, "item": {"children": [{"model": null, "name": "sda1", "path": "/dev/sda1", "rev": null, "rota": false, "serial": null, "size": 536870912, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}, {"model": null, "name": "sda2", "path": "/dev/sda2", "rev": null, "rota": false, "serial": null, "size": 499569917952, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}], "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size": 500107862016, "tran": "sata", "type": "disk", "vendor": "ATA     ", "wwn": "0x5001b448bb5c0f82"}, "msg": "", "rc": 0, "start": "2026-08-12 13:16:29.713578", "stderr": "", "stderr_lines": [], "stdout": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "stdout_lines": ["disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744"]}
+
+TASK [configure-common : build generated disk values] **************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:315
+ok: [virt02] => (item={'name': 'sda', 'path': '/dev/sda', 'type': 'disk', 'size': 500107862016, 'model': 'WDC WDS500G2B0A-00SM50', 'serial': '20360F802744', 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': 'sata', 'vendor': 'ATA     ', 'rev': '411040WD', 'children': [{'name': 'sda1', 'path': '/dev/sda1', 'type': 'part', 'size': 536870912, 'model': None, 'serial': None, 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': None, 'vendor': None, 'rev': None}, {'name': 'sda2', 'path': '/dev/sda2', 'type': 'part', 'size': 499569917952, 'model': None, 'serial': None, 'wwn': '0x5001b448bb5c0f82', 'rota': False, 'tran': None, 'vendor': None, 'rev': None}]}) => {"ansible_facts": {"generated_disks": [{"bootdisk": false, "device": "0", "discovered_kernel": "sda", "discovered_model": "WDC WDS500G2B0A-00SM50", "discovered_path": "/dev/sda", "discovered_serial": "20360F802744", "discovered_vendor": "ATA     ", "disk": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "name": "disk0", "size": 466, "use_full_disk": true}]}, "ansible_loop_var": "item", "changed": false, "item": {"children": [{"model": null, "name": "sda1", "path": "/dev/sda1", "rev": null, "rota": false, "serial": null, "size": 536870912, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}, {"model": null, "name": "sda2", "path": "/dev/sda2", "rev": null, "rota": false, "serial": null, "size": 499569917952, "tran": null, "type": "part", "vendor": null, "wwn": "0x5001b448bb5c0f82"}], "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size": 500107862016, "tran": "sata", "type": "disk", "vendor": "ATA     ", "wwn": "0x5001b448bb5c0f82"}}
+
+TASK [configure-common : compose notes for generated inventory (non-inventory extras)] ***
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:340
+ok: [virt02] => {"ansible_facts": {"notes": {"bios": {"date": "04/27/2020", "vendor": "HP", "version": "Q83 Ver. 01.11.01"}, "collected_at": "2026-08-12T11:16:25Z", "collector": "yaidap_discover", "cpu": {"architecture": "x86_64", "cores_per_socket": "4", "logical_cpus": "8", "max_mhz": "3600.0000", "model": "Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz To Be Filled By O.E.M. CPU @ 1.6GHz", "sockets": "1", "threads_per_core": "2", "vendor": "GenuineIntel"}, "disks": [{"by_id": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "inventory_disk": "disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744", "model": "WDC WDS500G2B0A-00SM50", "name": "sda", "path": "/dev/sda", "rev": "411040WD", "rota": false, "serial": "20360F802744", "size_bytes": 500107862016, "tran": "sata", "vendor": "ATA", "wwn": "0x5001b448bb5c0f82"}], "distribution": "Rocky 10.2", "gpu_passthrough_expected": [], "gpu_passthrough_states": [], "gpus": [], "kernel": "6.12.0-211.16.1.el10_2.0.1.x86_64", "memory": {"modules": [{"locator": "Bottom-Slot 1(left)", "manufacturer": "Hynix/Hyundai", "part_number": "HMA82GS6MFR8N-TF", "serial": "719AA2EC", "size": "16 GiB", "speed": "2133 MT/s", "type": "DDR4"}, {"locator": "Bottom-Slot 2(right)", "manufacturer": "Hynix/Hyundai", "part_number": "HMA82GS6MFR8N-TF", "serial": "3235AA84", "size": "16 GiB", "speed": "2133 MT/s", "type": "DDR4"}], "total_kib": 32697380}, "motherboard": {"asset_tag": "", "name": "83D2", "serial": "PGWKK00WBCD30O", "vendor": "HP", "version": "KBC Version 05.44.00"}, "nics": [{"ifname": "enp0s31f6", "mac_address": "80:E8:2C:9D:AB:99", "mtu": 1500, "operstate": "UP"}], "source_addr": "192.168.1.210", "source_host": "virt02", "system": {"chassis_type": "", "chassis_vendor": "", "product_name": "HP ProBook 640 G4", "product_version": "", "serial": "5CG923B643", "uuid": "ecf8531d-746f-2378-4e2f-d4a551df92e2", "vendor": "HP"}}}, "changed": false}
+
+TASK [configure-common : ensure generated inventory directories exist] *********
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:365
+changed: [virt02 -> localhost] => (item=inventory/demo/generated) => {"ansible_loop_var": "item", "changed": true, "gid": 1000, "group": "linux", "item": "inventory/demo/generated", "mode": "0755", "owner": "linux", "path": "inventory/demo/generated", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+changed: [virt02 -> localhost] => (item=inventory/demo/generated/hosts) => {"ansible_loop_var": "item", "changed": true, "gid": 1000, "group": "linux", "item": "inventory/demo/generated/hosts", "mode": "0755", "owner": "linux", "path": "inventory/demo/generated/hosts", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+changed: [virt02 -> localhost] => (item=inventory/demo/generated/host_vars) => {"ansible_loop_var": "item", "changed": true, "gid": 1000, "group": "linux", "item": "inventory/demo/generated/host_vars", "mode": "0755", "owner": "linux", "path": "inventory/demo/generated/host_vars", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 6, "state": "directory", "uid": 1000}
+
+TASK [configure-common : generate host inventory file] *************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:378
+changed: [virt02 -> localhost] => {"changed": true, "checksum": "16d48bc99c894b41aa8bf533e2b72b0f7a4575f3", "dest": "inventory/demo/generated/hosts/virt02.yml", "gid": 1000, "group": "linux", "md5sum": "c8288fe7f8f77fdf69e651c92e14fb64", "mode": "0644", "owner": "linux", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 72, "src": "/home/linux/.ansible/tmp/ansible-tmp-1786533390.5975688-43465-75790741582526/source", "state": "file", "uid": 1000}
+
+TASK [configure-common : generate host vars file] ******************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:387
+changed: [virt02 -> localhost] => {"changed": true, "checksum": "3fd54e881ac72d65eccbecb6de67ed3477fce094", "dest": "inventory/demo/generated/host_vars/virt02.yml", "gid": 1000, "group": "linux", "md5sum": "d0b2c80a5d57d31a4224766d20f581f0", "mode": "0644", "owner": "linux", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 2875, "src": "/home/linux/.ansible/tmp/ansible-tmp-1786533391.0284731-43487-55560329320031/source", "state": "file", "uid": 1000}
+
+TASK [configure-common : write notes.json alongside generated host vars] *******
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:396
+changed: [virt02 -> localhost] => {"changed": true, "checksum": "c03d49abe2d71110e8b60e1cff0abf839a4489d2", "dest": "inventory/demo/generated/host_vars/virt02.notes.json", "gid": 1000, "group": "linux", "md5sum": "74413f251a751a5765966256228bcc8a", "mode": "0644", "owner": "linux", "secontext": "unconfined_u:object_r:user_home_t:s0", "size": 2659, "src": "/home/linux/.ansible/tmp/ansible-tmp-1786533391.5145583-43509-126706278110424/source", "state": "file", "uid": 1000}
+
+TASK [configure-common : print host detail summary] ****************************
+task path: /home/linux/yaidap/roles/configure-common/tasks/check_host_details.yml:405
+ok: [virt02] => {
+    "msg": [
+        "host=virt02 fqdn=virt02.lab.local os=Rocky 10.2 kernel=6.12.0-211.16.1.el10_2.0.1.x86_64",
+        "system=HP / HP ProBook 640 G4 serial=5CG923B643",
+        "motherboard=HP 83D2 bios=HP Q83 Ver. 01.11.01",
+        "cpu=Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz To Be Filled By O.E.M. CPU @ 1.6GHz vendor=GenuineIntel logical=8 memory_kib=32697380",
+        "physical_interfaces=enp0s31f6",
+        "all_interfaces=enp0s31f6, n0p0_mgmt_nw, n0p0_homelab_nw, enp0s31f6.10, vnet3, vnet4, vnet7",
+        "all_macs=80:e8:2c:9d:ab:99, 80:e8:2c:9d:ab:99, 80:e8:2c:9d:ab:99, 80:e8:2c:9d:ab:99, fe:54:00:c0:02:09, fe:54:00:c0:02:10, fe:54:00:de:01:01",
+        "expected_macs=80:e8:2c:9d:ab:99 missing_macs=none",
+        "host_disks=sda:500107862016",
+        "disk_notes=sda",
+        "gpus=none",
+        "expected_disks=CHANGE_ME_AFTER_DISCOVERY missing_disks=CHANGE_ME_AFTER_DISCOVERY",
+        "gpu_expected_pci=none missing_gpu_pci=none non_vfio_gpu_pci=none",
+        "disk_by_id_preview=ata-WDC_WDS500G2B0A-00SM50_20360F802744, ata-WDC_WDS500G2B0A-00SM50_20360F802744-part1, ata-WDC_WDS500G2B0A-00SM50_20360F802744-part2, scsi-35001b448bb5c0f82, scsi-35001b448bb5c0f82-part1, scsi-35001b448bb5c0f82-part2, wwn-0x5001b448bb5c0f82, wwn-0x5001b448bb5c0f82-part1, wwn-0x5001b448bb5c0f82-part2",
+        "nm_active_connections=bridge-n0p0_mgmt_nw:bridge:n0p0_mgmt_nw, bridge-n0p0_homelab_nw:bridge:n0p0_homelab_nw, slave-enp0s31f6-to-n0p0_mgmt_nw:802-3-ethernet:enp0s31f6, vlan-enp0s31f6-10-to-n0p0_homelab_nw:vlan:enp0s31f6.10, lo:loopback:lo, vnet3:tun:vnet3, vnet4:tun:vnet4, vnet7:tun:vnet7",
+        "generated_inventory_file=inventory/demo/generated/hosts/virt02.yml",
+        "generated_host_vars_file=inventory/demo/generated/host_vars/virt02.yml",
+        "generated_notes_file=inventory/demo/generated/host_vars/virt02.notes.json",
+        "result=mismatch_found (informational only, no failure)"
+    ]
+}
+
+PLAY RECAP *********************************************************************
+virt02                     : ok=46   changed=6    unreachable=0    failed=0    skipped=7    rescued=0    ignored=0   
+

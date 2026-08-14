@@ -1,3 +1,3 @@
-{% for path in dhcp_hostconfig.files %}
-include "/etc/dhcp/hosts/{{ path.path | basename }}";
+{% for host in ansible_play_hosts_all | sort %}
+include "/etc/dhcp/hosts/{{ host }}.cfg";
 {% endfor %}

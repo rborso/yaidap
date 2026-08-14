@@ -31,6 +31,9 @@ if command -v curl >/dev/null 2>&1; then
   curl -fsS --retry 2 --retry-delay 1 \
     "http://{{ pxe_server_ip }}/discovery-helper/yaidap_discover.sh" \
     -o "${COLLECTOR}" && chmod 0755 "${COLLECTOR}" || true
+  curl -fsS --retry 2 --retry-delay 1 \
+    "http://{{ pxe_server_ip }}/discovery-helper/http-iso-nic-support.json" \
+    -o "/tmp/http-iso-nic-support.json" || true
 fi
 if [ ! -x "${COLLECTOR}" ]; then
   cat > "${COLLECTOR}" <<'DISCOVER_EOF'

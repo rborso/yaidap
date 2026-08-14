@@ -30,6 +30,7 @@ lang en_US.UTF-8
 {% if install_interfaces | length == 0 and interfaces | length > 0 %}
 {% set install_interfaces = [interfaces[0]] %}
 {% endif %}
+{% set pxe_boot_ip = tempxe_boot_ip | default(install_interfaces[0].ip | default(ansible_host, true), true) %}
 {% set install_macs = install_interfaces | map(attribute='mac_address') | map('lower') | list %}
 {% for if in install_interfaces %}
 network --hostname={{ inventory_hostname }}.{{ domain }} --bootproto=static --ip={{ if.ip }} --device={{ if.mac_address }} --netmask={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='cidr')| first | ansible.utils.ipaddr('netmask') }} --gateway={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='gw') | first | ansible.utils.ipmath(0) }} --nameserver={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='dns') | first }} --activate
@@ -122,12 +123,12 @@ ip a || true
 {% if legacy %}
 {# PXELinux prefers 01-<mac> over the IP-hex file; disarm both or reinstall loops. #}
 {% set pxe_mac = (install_interfaces[0].mac_address | default(interfaces[0].mac_address | default('')) | lower | regex_replace(':', '-')) %}
-curl -X POST -d "path=pxelinux.cfg/{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+curl -X POST -d "path=pxelinux.cfg/{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
 {% if pxe_mac | length > 0 %}
 curl -X POST -d "path=pxelinux.cfg/01-{{ pxe_mac }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
 {% endif %}
 {% else %}
-curl -X POST -d "path=grub.cfg-{{ ansible_host | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+curl -X POST -d "path=grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
 {% endif %}
 echo "%wheel        ALL=(ALL)       NOPASSWD: ALL" >> /etc/sudoers.d/wheel
 chmod 440 /etc/sudoers.d/wheel

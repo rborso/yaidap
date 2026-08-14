@@ -2,9 +2,18 @@
 #INSTALL_START
 # Kernel lives in TFTP (Containerfile renames ISO kernel_path -> vmlinuz).
 # Embedded initrd (ISO + auto-installer overlay) is too large for TFTP; use HTTP.
+{% set embed_iso = proxmox_ai.embed_iso_in_initrd | default(true) | bool %}
+{% set proxmox_iso_url = 'http://' ~ (tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true)) ~ '/' ~ os ~ '.iso' %}
+{% set pve = proxmox_ai | default({}) %}
+{% set ramdisk_kb = pve.ramdisk_size_kb | default(0) | int %}
+{% if ramdisk_kb == 0 %}
+{% set ramdisk_kb = 3145728 if embed_iso else 3670016 %}
+{% endif %}
+{% set pxe_bootif = (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='mac_address') | first | default('') | lower | replace(':', '-')) %}
 set base http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
 set tftpserver tftp://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
-kernel ${tftpserver}/{{ os }}/vmlinuz ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+kernel ${tftpserver}/{{ os }}/vmlinuz ip=dhcp{% if pxe_bootif %} BOOTIF=01-{{ pxe_bootif }}{% endif %} ro ramdisk_size={{ ramdisk_kb }} rw quiet splash=silent proxmox-start-auto-installer{% if not embed_iso %} proxmox-iso-url={{ proxmox_iso_url }}{% endif %}
+
 initrd ${base}/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img
 boot
 #INSTALL_END

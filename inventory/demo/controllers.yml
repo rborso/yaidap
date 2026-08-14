@@ -1,0 +1,7 @@
+---
+# Ansible / TempXE controller (OpenWrt target). Not an OS-install hypervisor target.
+controllers:
+  hosts:
+    virt01:
+      ansible_host: 192.168.1.225
+      ansible_connection: local

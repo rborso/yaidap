@@ -1,0 +1,18 @@
+# Demo deployment run logs
+
+Full `ansible-playbook -vv` output from live runs. Referenced from
+[docs/demo-deployment-run.md](../../../docs/demo-deployment-run.md).
+
+| File | Step | Command |
+|---|---|---|
+| `01-validate.log` | Step 3 validate | `validate-all.yml --tags validate` |
+| `02-configure-tempxe-discovery.log` | Step 5 build | `configure-tempxe.yml --tags configure_tempxe` |
+| `03-tempxe-status.log` | Step 5 status | `configure-tempxe.yml --tags tempxe_status` |
+| `03b-tempxe-start.log` | Step 5 start | `configure-tempxe.yml --tags tempxe_start` |
+| `10-tempxe-stop-pxe-discovery.log` | Step 5 disarm (PXE attempt) | `configure-tempxe.yml --tags tempxe_stop` |
+| `11-wait-hosts-recovery.log` | Host recovery poll | manual script output |
+| `04-discover-hosts-virt02.log` | Step 6 SSH discovery | `discover-hosts.yml --limit virt02` |
+| `04-discover-hosts-virt03.log` | Step 6 SSH discovery | `discover-hosts.yml --limit virt03` (failed — host offline) |
+| `04-discover-hosts-virt03-retry.log` | Step 6 SSH discovery retry | `discover-hosts.yml --limit virt03` (**PASS**) |
+| `05-prepare-virt02.log` | Step 9 prepare | `configure-hypervisors.yml --limit virt02` |
+| `06-create-demo-vm-rocky.log` | Step 10 create | `provision-vms.yml --limit demo-vm-rocky` |

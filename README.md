@@ -11,11 +11,13 @@ Apache-2.0 — see [LICENSE](LICENSE).
 
 | Doc | Purpose |
 |---|---|
+| [demo-deployment.md](docs/demo-deployment.md) | **Walkthrough** — network, blank metal, commands, end state |
+| [demo-deployment-run.md](docs/demo-deployment-run.md) | **Live run log** — `-vv` playbook outputs (2026-08-12) |
 | [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
 | [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / guests |
-| [ansible-task-flow.md](docs/ansible-task-flow.md) | Role/playbook task order and tags |
+| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
 
 ## Quick start
 
@@ -29,6 +31,9 @@ ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/example 
 ```
 
 Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
+
+**Live lab demo:** [`inventory/demo/`](inventory/demo/) on virt02 (Rocky) + virt03
+(Proxmox) — see [demo-deployment.md](docs/demo-deployment.md).
 
 ## Layout
 

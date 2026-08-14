@@ -8,8 +8,8 @@ End-to-end path from a blank or unknown host to a running guest VM.
 discover hardware → edit draft → add to inventory → validate → prepare HV → create guest
 ```
 
-Discovery does **not** install the OS or create VMs. It writes a draft
-`host_vars` file plus `notes` (GPUs, DIMMs, board identity, etc.).
+`notes.json` also has `http_iso_nic_check`: whether each NIC chipset is in the
+Proxmox HTTP-ISO initrd catalog (see [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md)).
 
 ## 1. Discover
 

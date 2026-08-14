@@ -27,6 +27,14 @@ proxmox_ai:
   enabled: false
   answer_url: ""
   network_source: from-dhcp
+  # When false, initrd stays small and installer fetches proxmox.iso over HTTP.
+  # Stock Proxmox initrd has no NIC drivers (they live on the ISO). TempXE
+  # injects ethernet/USB-net modules plus common NIC firmware (see
+  # roles/configure-common/files/http-iso-nic-support.json) so wget can run.
+  embed_iso_in_initrd: true
+  # Kernel ramdisk_size (KB). 0 = auto: 3670016 (3.5G) without embedded ISO,
+  # 3145728 (3G) with embedded ISO. Do not use 16777216 (16G) on <=16G RAM hosts.
+  ramdisk_size_kb: 0
 
 tempxe_discovery:
   enabled: false

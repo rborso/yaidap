@@ -1,0 +1,40 @@
+---
+# Proxmox cloud-init guest on virt03 (Rocky 9).
+os: rocky-9
+legacy: false
+configure_firewalld: false
+provisioning_provider: proxmox
+vm_location: virt03
+proxmox_vm_id: 100
+memory: 2048
+cores: 2
+
+disks:
+  - name: bootdisk
+    disk: scsi0
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 8
+    storage: local-lvm
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:de:01:02"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        hypervisor_uplink: n0p0
+        bridge_name: vmbr0
+        # vmbr0 is untagged lab on the onboard NIC; do not inherit lab_nw VLAN 10.
+        tag: ""
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

@@ -21,9 +21,17 @@
     dest: /tmp/yaidap_discover.sh
     mode: '0755'
 
+- name: install HTTP-ISO NIC support catalog for discovery
+  ansible.builtin.copy:
+    src: http-iso-nic-support.json
+    dest: /tmp/http-iso-nic-support.json
+    mode: '0644'
+
 - name: run portable discovery collector
   ansible.builtin.command:
     cmd: /tmp/yaidap_discover.sh /tmp/yaidap-discovery
+  environment:
+    YAIDAP_NIC_SUPPORT_JSON: /tmp/http-iso-nic-support.json
   register: check_discover_run
   changed_when: false
 
@@ -356,6 +364,7 @@
           'disks': (check_notes.disks | default([])),
           'gpus': (check_notes.gpus | default([])),
           'nics': (check_notes.nics | default([])),
+          'http_iso_nic_check': (check_notes.http_iso_nic_check | default({})),
           'gpu_passthrough_expected': expected_gpu_pci_devices,
           'gpu_passthrough_states': gpu_device_state_lines
         }
@@ -416,6 +425,7 @@
       - "host_disks={{ actual_disk_summary | join(', ') if (actual_disk_summary | length > 0) else 'none' }}"
       - "disk_notes={{ (notes.disks | map(attribute='name') | list | join(', ')) if (notes.disks | default([]) | length > 0) else 'none' }}"
       - "gpus={{ (notes.gpus | map(attribute='description') | list | join(' | ')) if (notes.gpus | default([]) | length > 0) else 'none' }}"
+      - "http_iso_nic_ok={{ (notes.http_iso_nic_check.ok | default('n/a')) }} unsupported={{ ((notes.http_iso_nic_check.unsupported | default([])) | map(attribute='ifname') | list | join(', ')) if ((notes.http_iso_nic_check.unsupported | default([])) | length > 0) else 'none' }}"
       - "expected_disks={{ expected_disks | join(', ') if (expected_disks | length > 0) else 'none' }} missing_disks={{ missing_disks | join(', ') if (missing_disks | length > 0) else 'none' }}"
       - "gpu_expected_pci={{ expected_gpu_pci_devices | join(', ') if (expected_gpu_pci_devices | length > 0) else 'none' }} missing_gpu_pci={{ missing_gpu_pci_devices | join(', ') if (missing_gpu_pci_devices | length > 0) else 'none' }} non_vfio_gpu_pci={{ gpu_not_vfio_devices | join(', ') if (gpu_not_vfio_devices | length > 0) else 'none' }}"
       - "disk_by_id_preview={{ (check_disk_by_id_raw.stdout_lines | default([]))[:20] | join(', ') }}"

@@ -126,6 +126,26 @@
       {{ out }}
   run_once: true
 
+- name: stat proxmox iso files for http netboot
+  ansible.builtin.stat:
+    path: "{{ role_path }}/container/{{ item.name }}.iso"
+  register: tempxe_proxmox_iso_file_stats
+  loop: "{{ tempxe_effective_isos | default([]) | selectattr('name', 'match', '^proxmox-') | list }}"
+  connection: local
+  run_once: true
+
+- name: append proxmox iso file binds for http netboot
+  ansible.builtin.set_fact:
+    tempxe_iso_volume_args: >-
+      {%- set out = tempxe_iso_volume_args | default([]) -%}
+      {%- for res in (tempxe_proxmox_iso_file_stats.results | default([])) -%}
+        {%- if res.stat.exists | default(false) -%}
+          {%- set _ = out.append('-v ' ~ role_path ~ '/container/' ~ res.item.name ~ '.iso:/var/www/html/' ~ res.item.name ~ '.iso:ro,Z') -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  run_once: true
+
 - name: show tempxe iso bind choices
   ansible.builtin.debug:
     msg:

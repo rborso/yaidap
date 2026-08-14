@@ -1,0 +1,10 @@
+#!ipxe
+#INSTALL_START
+# Firmware PXE ROM -> iPXE -> HTTP (large initrd; avoids GRUB option 209 issues).
+set base http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
+set tftpserver tftp://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}
+kernel ${tftpserver}/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+initrd ${base}/{{ os }}/images/pxeboot/initrd.img
+boot
+#INSTALL_END
+sanboot --no-describe --drive 0x80 || exit

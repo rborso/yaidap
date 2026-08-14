@@ -11,3 +11,8 @@ Alias /{{ iso.name }} /var/pxe/{{ iso.name }}
     Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
 </Directory>
 {% endfor %}
+Alias /proxmox /var/www/html/proxmox
+<Directory /var/www/html/proxmox>
+    Options Indexes FollowSymLinks
+    Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
+</Directory>
