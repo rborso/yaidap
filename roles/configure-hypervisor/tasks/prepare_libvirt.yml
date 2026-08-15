@@ -1,0 +1,468 @@
+---
+# NetworkManager + libvirt hypervisor prepare (Rocky / RHEL).
+
+- name: gather existing NetworkManager connection names
+  ansible.builtin.command:
+    cmd: nmcli -t -f NAME connection show
+  register: hypervisor_nm_connections
+  changed_when: false
+  failed_when: false
+
+- name: initialize hypervisor network validation facts
+  ansible.builtin.set_fact:
+    hypervisor_vm_network_names: >-
+      {{
+        interfaces_dynamic
+        | default([])
+        | selectattr('vm_network', 'defined')
+        | selectattr('vm_network')
+        | selectattr('network_name', 'defined')
+        | map(attribute='network_name')
+        | map('string')
+        | map('trim')
+        | reject('equalto', '')
+        | list
+        | unique
+      }}
+    guest_networks_required_on_host: >-
+      {%- set req = [] -%}
+      {%- for host_name in (groups['all'] | default([])) -%}
+        {%- set hv = hostvars[host_name] -%}
+        {%- if (hv.vm_location | default('')) == inventory_hostname -%}
+          {%- for iface in (hv.interfaces | default([])) -%}
+            {%- if (iface.network_name | default('') | string | trim | length) > 0 and (iface.attach_mode | default('bridge')) != 'direct' -%}
+              {%- set _ = req.append(iface.network_name) -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ req | unique }}
+    duplicate_vm_network_ip_conflicts: []
+  changed_when: false
+
+- name: compute missing vm network uplinks for this hypervisor
+  ansible.builtin.set_fact:
+    missing_vm_network_uplinks: >-
+      {{
+        (guest_networks_required_on_host | default([]) | unique)
+        | difference(hypervisor_vm_network_names | default([]))
+      }}
+  changed_when: false
+  when: validate_hypervisor_vm_network_uplinks | bool
+
+- name: validate required vm network uplinks exist on hypervisor
+  ansible.builtin.assert:
+    that:
+      - (missing_vm_network_uplinks | default([]) | length) == 0
+    fail_msg: >-
+      Hypervisor {{ inventory_hostname }} is missing vm_network uplinks for required guest
+      networks: {{ missing_vm_network_uplinks | default([]) | join(', ') }}.
+      Guests scheduled here require networks: {{ guest_networks_required_on_host | default([]) | unique | join(', ') }}.
+      Host exposes vm_network uplinks: {{ hypervisor_vm_network_names | default([]) | join(', ') }}.
+      Add matching interfaces on the hypervisor host_vars (interfaces[].vm_network=true)
+      and run configure-hypervisors with tag prepare.
+  when: validate_hypervisor_vm_network_uplinks | bool
+
+- name: validate vm network interfaces resolve to local NIC names
+  ansible.builtin.assert:
+    that:
+      - item.ifname is defined
+      - (item.ifname | string | trim | length) > 0
+    fail_msg: >-
+      vm_network interface for network '{{ item.network_name | default('undefined') }}'
+      on hypervisor {{ inventory_hostname }} has no resolved ifname.
+      Verify interface MAC mapping and host_vars interface mac_address values.
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  when: item.vm_network | default(false) | bool
+
+- name: collect bond uplinks defined on hypervisor
+  ansible.builtin.set_fact:
+    hypervisor_bond_uplinks: "{{ uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list }}"
+    hypervisor_bond_configs: []
+  changed_when: false
+
+- name: resolve bond member interface names from uplink members
+  ansible.builtin.set_fact:
+    hypervisor_bond_configs: "{{ (hypervisor_bond_configs | default([])) + [bond_cfg] }}"
+  vars:
+    resolved_members_ifnames: >-
+      {%- set out = [] -%}
+      {%- for member_name in (item.members | default([])) -%}
+        {%- set member_uplink = (uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
+        {%- set explicit_ifname = (member_uplink.interface | default('')) -%}
+        {%- set mapped_ifname = (
+              if_list | default([])
+              | selectattr('mac_address', 'search', (member_uplink.mac_address | default('') | lower))
+              | map(attribute='ifname')
+              | first
+              | default('')
+            ) -%}
+        {%- set member_ifname = (explicit_ifname if (explicit_ifname | string | trim | length) > 0 else mapped_ifname) -%}
+        {%- if (member_ifname | string | trim | length) > 0 -%}
+          {%- set _ = out.append(member_ifname) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out | unique }}
+    unresolved_members: >-
+      {%- set missing = [] -%}
+      {%- for member_name in (item.members | default([])) -%}
+        {%- set member_uplink = (uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
+        {%- set explicit_ifname = (member_uplink.interface | default('')) -%}
+        {%- set mapped_ifname = (
+              if_list | default([])
+              | selectattr('mac_address', 'search', (member_uplink.mac_address | default('') | lower))
+              | map(attribute='ifname')
+              | first
+              | default('')
+            ) -%}
+        {%- set member_ifname = (explicit_ifname if (explicit_ifname | string | trim | length) > 0 else mapped_ifname) -%}
+        {%- if (member_ifname | string | trim | length) == 0 -%}
+          {%- set _ = missing.append(member_name) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ missing }}
+    bond_cfg:
+      name: "{{ item.name }}"
+      mode: "{{ item.mode | default('active-backup') }}"
+      miimon: "{{ item.miimon | default(100) }}"
+      lacp_rate: "{{ item.lacp_rate | default('slow') }}"
+      xmit_hash_policy: "{{ item.xmit_hash_policy | default('layer3+4') }}"
+      members_ifnames: "{{ resolved_members_ifnames }}"
+      unresolved_members: "{{ unresolved_members }}"
+  loop: "{{ hypervisor_bond_uplinks | default([]) }}"
+  when: (hypervisor_bond_uplinks | default([]) | length) > 0
+  changed_when: false
+
+- name: validate bond member mapping on hypervisor
+  ansible.builtin.assert:
+    that:
+      - item.members_ifnames | length > 0
+      - item.unresolved_members | length == 0
+    fail_msg: >-
+      Bond uplink '{{ item.name }}' on {{ inventory_hostname }} has unresolved members:
+      {{ item.unresolved_members }}. Ensure each member uplink has interface or mac_address
+      that maps to a local NIC.
+  loop: "{{ hypervisor_bond_configs | default([]) }}"
+  when: (hypervisor_bond_configs | default([]) | length) > 0
+
+- name: create/update bond uplink connections and enslave member NICs
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      bond="{{ item.name }}"
+      mode="{{ item.mode }}"
+      miimon="{{ item.miimon }}"
+      lacp_rate="{{ item.lacp_rate }}"
+      xmit_hash_policy="{{ item.xmit_hash_policy }}"
+
+      if ! nmcli -t -f NAME connection show | grep -Fxq "${bond}"; then
+        nmcli connection add type bond con-name "${bond}" ifname "${bond}" mode "${mode}" autoconnect yes
+      fi
+
+      if [ "${mode}" = "802.3ad" ]; then
+        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon},lacp_rate=${lacp_rate},xmit_hash_policy=${xmit_hash_policy}" connection.autoconnect true ipv4.method disabled ipv6.method ignore
+      else
+        nmcli connection modify "${bond}" bond.options "mode=${mode},miimon=${miimon}" connection.autoconnect true ipv4.method disabled ipv6.method ignore
+      fi
+
+      for member in {{ item.members_ifnames | join(' ') }}; do
+        slave_conn="bond-slave-${member}-to-${bond}"
+        if ! nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
+          nmcli connection add type ethernet con-name "${slave_conn}" ifname "${member}" master "${bond}"
+        else
+          nmcli connection modify "${slave_conn}" connection.interface-name "${member}" connection.master "${bond}" connection.slave-type bond connection.autoconnect true
+        fi
+        nmcli connection up "${slave_conn}" || true
+      done
+
+      nmcli connection up "${bond}" || true
+  loop: "{{ hypervisor_bond_configs | default([]) }}"
+  changed_when: false
+  when: (hypervisor_bond_configs | default([]) | length) > 0
+
+- name: detect duplicate vm network host IP assignments across hypervisors
+  ansible.builtin.set_fact:
+    duplicate_vm_network_ip_conflicts: >-
+      {{
+        (duplicate_vm_network_ip_conflicts | default([]))
+        + [ {'network_name': item.0.network_name, 'ip': item.0.ip, 'peer': item.1} ]
+      }}
+  loop: >-
+    {{
+      (
+        interfaces_dynamic
+        | default([])
+        | selectattr('vm_network', 'defined')
+        | selectattr('vm_network')
+        | selectattr('network_name', 'defined')
+        | selectattr('ip', 'defined')
+        | list
+      )
+      | product(groups['hypervisors'] | default([]))
+      | list
+    }}
+  loop_control:
+    label: "{{ item.0.network_name }} {{ item.0.ip }} vs {{ item.1 }}"
+  vars:
+    peer_interfaces_resolved: >-
+      {{
+        hostvars[item.1].interfaces
+        if (hostvars[item.1].interfaces is defined and (hostvars[item.1].interfaces | length) > 0)
+        else (
+          hostvars[item.1].uplinks | default([])
+          | selectattr('networks', 'defined')
+          | map(attribute='networks')
+          | flatten
+          | list
+        )
+      }}
+  when:
+    - validate_hypervisor_vm_network_unique_ips | bool
+    - item.1 != inventory_hostname
+    - (item.0.ip | string | trim | length) > 0
+    - not ((item.0.ip | string) is regex('^\\s*\\{\\{'))
+    - peer_interfaces_resolved | length > 0
+    - >-
+      (
+        peer_interfaces_resolved
+        | selectattr('vm_network', 'defined')
+        | selectattr('vm_network')
+        | selectattr('network_name', 'defined')
+        | selectattr('network_name', 'equalto', item.0.network_name)
+        | selectattr('ip', 'defined')
+        | selectattr('ip', 'equalto', item.0.ip)
+        | list
+        | length
+      ) > 0
+  changed_when: false
+
+- name: fail when duplicate vm network host IP assignments are present
+  ansible.builtin.assert:
+    that:
+      - (duplicate_vm_network_ip_conflicts | default([]) | length) == 0
+    fail_msg: >-
+      Duplicate vm_network host IP assignment detected on {{ inventory_hostname }}:
+      {{ duplicate_vm_network_ip_conflicts | default([]) }}.
+      Ensure each hypervisor uses unique interfaces[].ip per network_name.
+  when: validate_hypervisor_vm_network_unique_ips | bool
+
+- name: protect active management interface during bridge creation
+  ansible.builtin.assert:
+    that:
+      - (allow_management_nic_rewire | bool) or (item.ifname | default('') != (ansible_default_ipv4.interface | default('')))
+    fail_msg: >-
+      Refusing to attach active management NIC '{{ item.ifname | default('unknown') }}'
+      to bridge-{{ bridge_name }}. Default IPv4 interface is
+      '{{ ansible_default_ipv4.interface | default('unknown') }}'.
+      Set allow_management_nic_rewire=true only when out-of-band access is available.
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when:
+    - item.vm_network | bool
+    - item.ifname is defined
+    - ("bridge-" ~ bridge_name) not in (hypervisor_nm_connections.stdout_lines | default([]))
+
+- name: create bridge interface from template for networks with VLAN tag
+  ansible.builtin.template:
+    src: nmcli_create_bridge_vlan.sh.j2
+    dest: "/root/br_{{ bridge_name }}.sh"
+    mode: '0700'
+    force: yes
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when:
+    - item.vm_network | bool
+    - (item.tag | default('') | string) != ''
+
+- name: validate computed bridge interface name length
+  ansible.builtin.assert:
+    that:
+      - (bridge_name | string | length) <= 15
+    fail_msg: >-
+      Computed bridge interface name '{{ bridge_name }}' exceeds Linux ifname
+      limit (15 chars) on {{ inventory_hostname }}. Set interfaces[].bridge_name
+      explicitly (shorter) or shorten uplink/network names.
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when: item.vm_network | bool
+
+- name: create bridge interface from template for untagged network
+  ansible.builtin.template:
+    src: nmcli_create_bridge.sh.j2
+    dest: "/root/br_{{ bridge_name }}.sh"
+    mode: '0700'
+    force: yes
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when:
+    - item.vm_network | bool
+    - (item.tag | default('') | string) == ''
+
+- name: run script that creates bridge for networks
+  ansible.builtin.shell:
+    cmd: "/root/br_{{ bridge_name }}.sh"
+  register: bridge_script_run
+  changed_when: "'CHANGED' in (bridge_script_run.stdout | default(''))"
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when: item.vm_network | bool
+
+- name: validate vm bridges exist after prepare
+  ansible.builtin.command:
+    cmd: "ip -o link show {{ bridge_name }}"
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+  when: item.vm_network | default(false) | bool
+  changed_when: false
+
+- name: install libvirt packages
+  ansible.builtin.package:
+    name: "{{ hypervisor_libvirt_packages }}"
+    state: present
+  when: not (skip_dnf_packages | default(false) | bool)
+
+- name: plan libvirt storages from inventory
+  ansible.builtin.import_tasks: plan_storages.yml
+
+- name: install nfs client for libvirt nfs storages
+  ansible.builtin.package:
+    name: nfs-utils
+    state: present
+  when:
+    - (host_storages_plan | default([]) | selectattr('type', 'equalto', 'nfs') | list | length) > 0
+    - not (skip_dnf_packages | default(false) | bool)
+
+- name: create libvirt directory storage paths
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type == 'dir'
+    - (item.disk_dev | default('') | string | length) == 0
+    - not (item.builtin | default(false) | bool)
+
+- name: render libvirt storage scripts
+  ansible.builtin.template:
+    src: libvirt-prepare-storage.sh.j2
+    dest: "/root/yaidap-libvirt-storage-{{ item.name }}.sh"
+    owner: root
+    group: root
+    mode: '0700'
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type in ['nfs', 'dir']
+    - not (item.builtin | default(false) | bool)
+    - (item.type == 'nfs') or ((item.disk_dev | default('') | string | length) > 0)
+
+- name: apply libvirt nfs and extra-disk directory storages
+  ansible.builtin.command:
+    cmd: "/root/yaidap-libvirt-storage-{{ item.name }}.sh"
+  loop: "{{ host_storages_plan | default([]) }}"
+  register: libvirt_storage_add
+  changed_when: "'STATUS=changed' in (stdout | default(''))"
+  when:
+    - item.type in ['nfs', 'dir']
+    - not (item.builtin | default(false) | bool)
+    - (item.type == 'nfs') or ((item.disk_dev | default('') | string | length) > 0)
+
+- name: start libvirtd
+  ansible.builtin.systemd:
+    name: libvirtd
+    enabled: True
+    state: started
+  when: not (skip_dnf_packages | default(false) | bool)
+
+- name: check if default libvirt network exists
+  ansible.builtin.command:
+    cmd: virsh net-info default
+  register: libvirt_default_network_info
+  changed_when: false
+  failed_when: false
+
+- name: disable autostart for default libvirt network
+  ansible.builtin.command:
+    cmd: virsh net-autostart default --disable
+  when: libvirt_default_network_info.rc == 0
+  changed_when: false
+  failed_when: false
+
+- name: stop default libvirt network if active
+  ansible.builtin.command:
+    cmd: virsh net-destroy default
+  when: libvirt_default_network_info.rc == 0
+  changed_when: false
+  failed_when: false
+
+- name: remove default libvirt network definition
+  ansible.builtin.command:
+    cmd: virsh net-undefine default
+  when: libvirt_default_network_info.rc == 0
+  changed_when: false
+  failed_when: false
+
+- name: download images defined in images variable
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ libvirt_dir }}/{{ item.name }}.qcow2"
+  loop: "{{ images }}"
+
+- name: read current NM zone for hypervisor vm bridges
+  ansible.builtin.command: >-
+    nmcli -g connection.zone connection show bridge-{{
+      item.bridge_name
+      | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+    }}
+  register: hv_nm_bridge_zones
+  changed_when: false
+  failed_when: false
+  loop: "{{ interfaces_dynamic }}"
+  when: item.vm_network | default(false) | bool
+
+- name: set nm zone on vm bridge connection
+  community.general.nmcli:
+    conn_name: "bridge-{{ bridge_name }}"
+    zone: "{{ item.item.zone }}"
+    state: present
+  loop: "{{ hv_nm_bridge_zones.results | default([]) }}"
+  vars:
+    bridge_name: >-
+      {{
+        item.item.bridge_name
+        | default((item.item.uplink | string) ~ '_' ~ (item.item.network_name | string), true)
+      }}
+  when:
+    - not (item.skipped | default(false))
+    - item.rc | default(1) == 0
+    - (item.stdout | default('') | trim) != (item.item.zone | string)

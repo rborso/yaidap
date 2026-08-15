@@ -244,9 +244,12 @@
   ansible.builtin.set_fact:
     generated_interfaces: []
     generated_disks: []
-    generated_host_inventory_path: "{{ check_host_details_output_dir }}/hosts/{{ inventory_hostname }}.yml"
-    generated_host_vars_path: "{{ check_host_details_output_dir }}/host_vars/{{ inventory_hostname }}.yml"
-    generated_notes_path: "{{ check_host_details_output_dir }}/host_vars/{{ inventory_hostname }}.notes.json"
+    generated_tool: check_host_details
+    generated_os: "{{ (ansible_distribution | default('linux') | lower) ~ '-' ~ (ansible_distribution_major_version | default('0') | string) }}"
+    generated_at: "{{ ansible_date_time.iso8601 | default('unknown') }}"
+    generated_source_host: "{{ inventory_hostname }}"
+    generated_source_addr: "{{ ansible_host | default('unknown') }}"
+    generated_archive: ""
   changed_when: false
 
 - name: build generated interface values
@@ -371,45 +374,8 @@
       }}
   changed_when: false
 
-- name: ensure generated inventory directories exist
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    mode: '0755'
-  loop:
-    - "{{ check_host_details_output_dir }}"
-    - "{{ check_host_details_output_dir }}/hosts"
-    - "{{ check_host_details_output_dir }}/host_vars"
-  delegate_to: localhost
-  become: false
-  when: check_host_details_export_inventory | bool
-
-- name: generate host inventory file
-  ansible.builtin.template:
-    src: generated_host_entry.yml.j2
-    dest: "{{ generated_host_inventory_path }}"
-    mode: '0644'
-  delegate_to: localhost
-  become: false
-  when: check_host_details_export_inventory | bool
-
-- name: generate host vars file
-  ansible.builtin.template:
-    src: generated_host_vars.yml.j2
-    dest: "{{ generated_host_vars_path }}"
-    mode: '0644'
-  delegate_to: localhost
-  become: false
-  when: check_host_details_export_inventory | bool
-
-- name: write notes.json alongside generated host vars
-  ansible.builtin.copy:
-    content: "{{ notes | to_nice_json }}\n"
-    dest: "{{ generated_notes_path }}"
-    mode: '0644'
-  delegate_to: localhost
-  become: false
-  when: check_host_details_export_inventory | bool
+- name: export generated inventory drafts
+  ansible.builtin.import_tasks: export_generated_inventory.yml
 
 - name: print host detail summary
   ansible.builtin.debug:

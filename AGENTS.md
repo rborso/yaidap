@@ -8,9 +8,9 @@ Inventory-driven **host provisioning** with multi-NIC/VLAN bridges, optional bon
 firewalld from uplink schema, **tempxe**, and **VM create/destroy** (libvirt-first).
 
 In scope roles: `configure-common`, `configure-hypervisor`, `configure-provisioning`,
-`configure-tempxe`.
+`configure-tempxe`, `configure-router` (OpenWrt DynDNS, nginx reverse proxy, ACME).
 
-Out of scope for this repo: Kubernetes, addons, OpenWrt router role, live personal inventory/vault.
+Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live personal inventory/vault.
 
 ## Read first
 

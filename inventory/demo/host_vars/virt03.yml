@@ -28,6 +28,7 @@ proxmox_bridge_map:
 
 disks:
   # PVE root/swap/data live on the Kingston (sdb). Toshiba (sda) is unused.
+  # Extra-disk layout is storages[].name=toshiba in group_vars (type: unused).
   - name: bootdisk
     disk: disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B
     bootdisk: true
@@ -40,7 +41,6 @@ disks:
     device: 1
     size: 239
     use_full_disk: true
-
 uplinks:
   - name: n0p0
     physical_network: lab_access_l1

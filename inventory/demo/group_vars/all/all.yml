@@ -32,6 +32,7 @@ tempxe_openwrt_ztp:
   install_disk: ""
   reboot_delay_seconds: 2
 check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/demo/generated"
 raid: false
 legacy: false
 dns: 172.16.10.1
@@ -46,6 +47,37 @@ storages:
     type: local
     shared: false
     path: /opt/local
+    os: [rocky]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true
+    os: [proxmox]
+  # Extra SSD on virt03. type unused = prepare does not wipe it.
+  # Change type to lvmthin / lvm / dir / zfspool / extend_local_lvm when ready.
+  - name: toshiba
+    type: unused
+    disk: disk1
+    hosts: [virt03]
+  # Extra disk on nested-pve9 (already soaked as pvesm lvmthin).
+  - name: disk1
+    type: lvmthin
+    disk: disk1
+    hosts: [nested-pve9]
+  # Extra disk on nested-rocky10 (ext4 directory pool).
+  - name: nested-rocky-data
+    type: dir
+    disk: disk1
+    path: /mnt/nested-rocky-data
+    hosts: [nested-rocky10]
+  # Shared NFS soak export on virt01 (lab .2). Scoped to nested HVs only.
+  - name: nfs-iso
+    type: nfs
+    server: 172.16.10.2
+    export: /export/yaidap-nfs
+    path: /mnt/nfs-iso
+    content: iso,vztmpl,backup
+    shared: true
+    hosts: [nested-pve9, nested-rocky10]
 
 networks:
   - network_name: mgmt_nw

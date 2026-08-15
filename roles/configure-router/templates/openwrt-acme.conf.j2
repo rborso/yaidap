@@ -1,0 +1,13 @@
+config acme
+    option account_email '{{ openwrt_contact_email }}'
+    option debug '{{ openwrt_acme_debug }}'
+
+{% for host in openwrt_reverse_proxy_acme_hosts %}
+config cert '{{ host | regex_replace('[^A-Za-z0-9_]', '_') }}'
+    option enabled '1'
+    option staging '{{ 1 if openwrt_acme_staging | bool else 0 }}'
+    option key_type '{{ openwrt_acme_key_type }}'
+    option validation_method 'webroot'
+    list domains '{{ host }}'
+
+{% endfor %}

@@ -1,0 +1,282 @@
+---
+- name: skip wan proto apply when ztp wan is unset
+  ansible.builtin.debug:
+    msg: tempxe_openwrt_ztp.wan.proto is empty; leaving live WAN config unchanged.
+  when: ((tempxe_openwrt_ztp.wan.proto | default('') | string | trim | length) == 0)
+
+- name: require pppoe credentials from vault
+  ansible.builtin.assert:
+    that:
+      - (vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default('')) | string | trim | length) > 0
+      - (vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default('')) | string | trim | length) > 0
+    fail_msg: >-
+      WAN proto is pppoe but vault_openwrt_pppoe_username/password did not
+      resolve. Decrypt inventory/demo/group_vars/routers/vault.yml with .vault-pw.
+  when: (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+  no_log: true
+
+- name: resolve hypervisor wan uplink for pppoe promiscuous mode
+  ansible.builtin.set_fact:
+    openwrt_wan_hv_ifname: >-
+      {{
+        (
+          (hostvars[vm_location].uplinks | default([]))
+          | selectattr('name', 'equalto', (
+              uplinks | default([])
+              | map(attribute='networks')
+              | flatten
+              | selectattr('zone', 'defined')
+              | selectattr('zone', 'equalto', 'wan')
+              | map(attribute='hypervisor_uplink')
+              | list
+              | first
+              | default('')
+            ))
+          | map(attribute='interface')
+          | list
+          | first
+          | default('')
+        )
+      }}
+    openwrt_wan_hv_bridge: >-
+      {{
+        (
+          uplinks | default([])
+          | map(attribute='networks')
+          | flatten
+          | selectattr('zone', 'defined')
+          | selectattr('zone', 'equalto', 'wan')
+          | map(attribute='bridge_name')
+          | list
+          | first
+          | default('')
+        )
+      }}
+  when:
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vm_location | default('') | string | length) > 0
+
+- name: enable promiscuous mode on hypervisor wan uplink
+  ansible.builtin.shell: |
+    set -eu
+    IFACE='{{ openwrt_wan_hv_ifname }}'
+    BRIDGE='{{ openwrt_wan_hv_bridge }}'
+    [ -n "${IFACE}" ] || exit 0
+    [ -e "/sys/class/net/${IFACE}" ] || exit 0
+    ip link set "${IFACE}" promisc on
+    RULE=/etc/udev/rules.d/80-yaidap-wan-uplink-promisc.rules
+    printf 'ACTION=="add|change", SUBSYSTEM=="net", KERNEL=="%s", RUN+="/usr/sbin/ip link set %%k promisc on"\n' "${IFACE}" > "${RULE}"
+    chmod 644 "${RULE}"
+    if [ -n "${BRIDGE}" ]; then
+      SLAVE="slave-${IFACE}-to-${BRIDGE}"
+      if nmcli -t -f NAME connection show 2>/dev/null | grep -Fxq "${SLAVE}"; then
+        nmcli connection modify "${SLAVE}" 802-3-ethernet.accept-all-mac-addresses 1 >/dev/null 2>&1 || true
+      fi
+    fi
+  args:
+    executable: /bin/bash
+  become: true
+  delegate_to: "{{ vm_location }}"
+  changed_when: true
+  when:
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vm_location | default('') | string | length) > 0
+    - (openwrt_wan_hv_ifname | default('') | string | length) > 0
+
+- name: apply inventory wan proto and wait for ipv4
+  ansible.builtin.shell: |
+    set -eu
+    WAN_PROTO='{{ tempxe_openwrt_ztp.wan.proto | default("dhcp") | lower }}'
+    WAN_USER='{{ vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default("")) }}'
+    WAN_PASS='{{ vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default("")) }}'
+    WAN_MAC='{{ (uplinks | default([]) | map(attribute="networks") | flatten | selectattr("zone", "defined") | selectattr("zone", "equalto", "wan") | map(attribute="mac_address") | first | default("")) | lower }}'
+    INV_VLAN='{{ tempxe_openwrt_ztp.wan.pppoe_vlan | default("") | string }}'
+    FALLBACKS='{{ (openwrt_pppoe_vlan_fallbacks | default([""])) | join(" ") }}'
+    STATUS=/tmp/yaidap-wan-status
+
+    find_iface_by_mac() {
+      target_mac="$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -d ' \n')"
+      [ -n "${target_mac}" ] || return 1
+      for dev in /sys/class/net/*; do
+        ifname="$(basename "${dev}")"
+        case "${ifname}" in
+          lo|br-*|*.*|tun*|wg*|pppoe*) continue ;;
+        esac
+        [ -r "${dev}/address" ] || continue
+        current_mac="$(tr '[:upper:]' '[:lower:]' < "${dev}/address" | tr -d ' \n')"
+        if [ "${current_mac}" = "${target_mac}" ]; then
+          echo "${ifname}"
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    WAN_IF="$(find_iface_by_mac "${WAN_MAC}" || true)"
+    WAN_IF="${WAN_IF:-eth1}"
+
+    if [ -n "${INV_VLAN}" ]; then
+      vlans="${INV_VLAN}"
+    else
+      vlans="${FALLBACKS}"
+    fi
+
+    wan_ipv4() {
+      ifstatus wan 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null || true
+    }
+
+    cleanup_pppoe_vlans() {
+      keep="${1:-}"
+      for sec in $(uci -q show network | sed -n 's/^network\.\(wan_pppoe_vlan[0-9]*\)=device/\1/p'); do
+        vid="${sec#wan_pppoe_vlan}"
+        if [ -n "${keep}" ] && [ "${vid}" = "${keep}" ]; then
+          continue
+        fi
+        name="$(uci -q get "network.${sec}.name" || true)"
+        uci -q delete "network.${sec}" || true
+        if [ -n "${name}" ] && [ -e "/sys/class/net/${name}" ]; then
+          ip link delete "${name}" 2>/dev/null || true
+        fi
+      done
+    }
+
+    apply_one() {
+      local vid="$1"
+      local dev
+      cleanup_pppoe_vlans "${vid}"
+      if [ "${WAN_PROTO}" = "pppoe" ] && [ -n "${vid}" ]; then
+        uci set "network.wan_pppoe_vlan${vid}=device"
+        uci set "network.wan_pppoe_vlan${vid}.type=8021q"
+        uci set "network.wan_pppoe_vlan${vid}.ifname=${WAN_IF}"
+        uci set "network.wan_pppoe_vlan${vid}.vid=${vid}"
+        uci set "network.wan_pppoe_vlan${vid}.name=${WAN_IF}.${vid}"
+        dev="${WAN_IF}.${vid}"
+      else
+        dev="${WAN_IF}"
+      fi
+      uci set network.wan=interface
+      uci set network.wan.proto="${WAN_PROTO}"
+      uci set network.wan.device="${dev}"
+      if [ "${WAN_PROTO}" = "pppoe" ]; then
+        uci set network.wan.username="${WAN_USER}"
+        uci set network.wan.password="${WAN_PASS}"
+        uci set network.wan.ipv6='auto'
+        uci set network.wan6=interface
+        uci set network.wan6.device='@wan'
+        uci set network.wan6.proto='dhcpv6'
+      fi
+      uci commit network
+      ifdown wan >/dev/null 2>&1 || true
+      ifdown wan6 >/dev/null 2>&1 || true
+      /etc/init.d/network reload >/dev/null 2>&1 || /etc/init.d/network restart >/dev/null 2>&1 || true
+      ifup wan >/dev/null 2>&1 || true
+    }
+
+    write_status() {
+      printf 'proto=%s\n' "$1" > "${STATUS}"
+      printf 'device=%s\n' "$2" >> "${STATUS}"
+      printf 'vlan=%s\n' "$3" >> "${STATUS}"
+      printf 'ip=%s\n' "$4" >> "${STATUS}"
+    }
+
+    current_proto="$(uci -q get network.wan.proto || true)"
+    current_dev="$(uci -q get network.wan.device || true)"
+    ipaddr="$(wan_ipv4)"
+    if [ "${current_proto}" = "${WAN_PROTO}" ] && [ -n "${ipaddr}" ]; then
+      if [ "${WAN_PROTO}" != "pppoe" ] || [ "${current_dev}" = "${WAN_IF}" ] || [ "${current_dev}" = "${WAN_IF}.${INV_VLAN}" ]; then
+        write_status "${WAN_PROTO}" "${current_dev}" "${INV_VLAN}" "${ipaddr}"
+        exit 0
+      fi
+    fi
+
+    if [ "${WAN_PROTO}" != "pppoe" ]; then
+      apply_one ""
+      i=0
+      ipaddr=""
+      while [ "$i" -lt 18 ]; do
+        ipaddr="$(wan_ipv4)"
+        [ -n "${ipaddr}" ] && break
+        i=$((i + 1))
+        sleep 5
+      done
+      write_status "${WAN_PROTO}" "$(uci -q get network.wan.device || true)" "" "${ipaddr}"
+      [ -n "${ipaddr}" ] || exit 1
+      exit 0
+    fi
+
+    success=0
+    used_vlan=""
+    ipaddr=""
+    for vid in $vlans; do
+      apply_one "${vid}"
+      i=0
+      ipaddr=""
+      while [ "$i" -lt 18 ]; do
+        ipaddr="$(wan_ipv4)"
+        if [ -n "${ipaddr}" ]; then
+          success=1
+          used_vlan="${vid}"
+          break
+        fi
+        i=$((i + 1))
+        sleep 5
+      done
+      [ "${success}" -eq 1 ] && break
+    done
+
+    if [ "${success}" -ne 1 ]; then
+      # ISP may still hold the previous PPPoE session after a hard poweroff.
+      sleep 90
+      first_vid="$(echo "${vlans}" | awk '{print $1}')"
+      apply_one "${first_vid}"
+      i=0
+      ipaddr=""
+      while [ "$i" -lt 18 ]; do
+        ipaddr="$(wan_ipv4)"
+        if [ -n "${ipaddr}" ]; then
+          success=1
+          used_vlan="${first_vid}"
+          break
+        fi
+        i=$((i + 1))
+        sleep 5
+      done
+    fi
+
+    write_status "${WAN_PROTO}" "$(uci -q get network.wan.device || true)" "${used_vlan}" "${ipaddr}"
+    if [ "${success}" -ne 1 ]; then
+      logread | grep -E 'pppd|pppoe|netifd' | tail -n 40 >&2 || true
+      exit 1
+    fi
+    exit 0
+  args:
+    executable: /bin/sh
+  register: openwrt_wan_apply
+  changed_when: true
+  no_log: true
+  when: (tempxe_openwrt_ztp.wan.proto | default('') | string | trim | length) > 0
+
+- name: read applied wan status without secrets
+  ansible.builtin.command:
+    cmd: cat /tmp/yaidap-wan-status
+  register: openwrt_wan_status_file
+  changed_when: false
+  when: (tempxe_openwrt_ztp.wan.proto | default('') | string | trim | length) > 0
+
+- name: record applied wan ipv4
+  ansible.builtin.set_fact:
+    openwrt_wan_ipv4: "{{ (openwrt_wan_status_file.stdout_lines | default([]) | select('match', '^ip=') | list | first | default('ip=') | regex_replace('^ip=', '')) }}"
+    openwrt_wan_device: "{{ (openwrt_wan_status_file.stdout_lines | default([]) | select('match', '^device=') | list | first | default('device=') | regex_replace('^device=', '')) }}"
+    openwrt_wan_pppoe_vlan_used: "{{ (openwrt_wan_status_file.stdout_lines | default([]) | select('match', '^vlan=') | list | first | default('vlan=') | regex_replace('^vlan=', '')) }}"
+  when:
+    - openwrt_wan_status_file is defined
+    - (openwrt_wan_status_file.stdout_lines | default([]) | length) > 0
+
+- name: require wan ipv4 after proto apply
+  ansible.builtin.assert:
+    that:
+      - (openwrt_wan_ipv4 | default('') | length) > 0
+    fail_msg: >-
+      WAN proto {{ tempxe_openwrt_ztp.wan.proto | default('') }} applied but
+      no IPv4 address. See logread pppd/pppoe on the router.
+  when: (tempxe_openwrt_ztp.wan.proto | default('') | string | trim | length) > 0

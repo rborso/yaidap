@@ -1,5 +1,8 @@
 ---
 
+- name: validate hypervisor storages catalog and os allow lists
+  ansible.builtin.import_tasks: validate_storages.yml
+
 - name: validate hypervisor interfaces_dynamic shape
   ansible.builtin.assert:
     that:

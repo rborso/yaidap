@@ -24,3 +24,56 @@
       not allowed. The uplink is inherited from uplinks[].name.
   loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
   when: (uplinks | default([]) | length) > 0
+
+- name: validate guest disks[].storage against hypervisor os
+  ansible.builtin.assert:
+    that:
+      - guest_storage_errors | length == 0
+    fail_msg: "{{ guest_storage_errors | join('\n') }}"
+  vars:
+    guest_storage_errors: >-
+      {%- set err = [] -%}
+      {%- set aliases = (storage_type_aliases | default({'local': 'dir'})) -%}
+      {%- for g in (groups['guests'] | default([])) -%}
+        {%- set loc = (hostvars[g].vm_location | default('') | string) -%}
+        {%- set catalog = (hostvars[g].storages | default([])) -%}
+        {%- set loc_os = ((hostvars[loc].os | default('') | string | lower) if (loc | length > 0 and loc in hostvars) else '') -%}
+        {%- set family = (loc_os.split('-')[0] if loc_os else '') -%}
+        {%- set allowed = (storage_types_by_os[family] | default([])) -%}
+        {%- for d in (hostvars[g].disks | default([])) -%}
+          {%- set sn = (d.storage | default('') | string) -%}
+          {%- if sn | length > 0 -%}
+            {%- set matches = (catalog | selectattr('name', 'equalto', sn) | list) -%}
+              {%- if (matches | length) == 0 -%}
+              {%- set _ = err.append(
+                g ~ ' disks[].storage=' ~ sn ~ ' is not in storages[]'
+              ) -%}
+            {%- elif loc | length == 0 -%}
+              {#- PXE/discovery targets may set storage before vm_location. -#}
+            {%- elif loc not in hostvars -%}
+              {%- set _ = err.append(g ~ ' vm_location=' ~ loc ~ ' is not in inventory') -%}
+            {%- else -%}
+              {%- set s = matches[0] -%}
+              {%- set raw_type = (s.type | default('dir') | string | lower) -%}
+              {%- set stype = (aliases[raw_type] | default(raw_type)) -%}
+              {%- set hosts = s.hosts | default([]) -%}
+              {%- set os_list = s.os | default([]) | map('lower') | list -%}
+              {%- set host_ok = (hosts | length == 0) or (loc in hosts) -%}
+              {%- set os_ok = (os_list | length == 0) or (family in os_list) or (loc_os in os_list) -%}
+              {%- if not host_ok or not os_ok -%}
+                {%- set _ = err.append(
+                  g ~ ' disks[].storage=' ~ sn ~
+                  ' does not apply to hypervisor ' ~ loc
+                ) -%}
+              {%- elif family | length > 0 and stype not in allowed -%}
+                {%- set _ = err.append(
+                  g ~ ' disks[].storage=' ~ sn ~ ' type=' ~ stype ~
+                  ' is not valid for ' ~ loc ~ ' os=' ~ (hostvars[loc].os | default(''))
+                ) -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ err }}
+  when: (groups['guests'] | default([]) | length) > 0

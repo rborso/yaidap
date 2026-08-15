@@ -3,6 +3,41 @@ allow_management_nic_rewire: false
 validate_hypervisor_vm_network_uplinks: true
 validate_hypervisor_vm_network_unique_ips: true
 
+# storages[].type aliases and per-OS allow lists (same contract as configure-common).
+# Disk-backed types default to unused in inventory so extra SSDs are not wiped.
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
+
+storage_types_require_disk:
+  - lvmthin
+  - lvm
+  - zfspool
+  - extend_local_lvm
+
+storage_types_all:
+  - dir
+  - nfs
+  - lvmthin
+  - lvm
+  - zfspool
+  - unused
+  - extend_local_lvm
+
+
 gpu_passthrough_host:
   enabled: false
   reboot_allowed: true

@@ -1,0 +1,11 @@
+{% set ns = namespace(records={}, lines=[]) %}
+{% for item in (openwrt_internal_dns_records_effective | default([])) %}
+{% if (item.name | default('') | trim | length) > 0 and (item.ip | default('') | trim | length) > 0 %}
+{% set _ = ns.records.update({ (item.name | lower): item.ip }) %}
+{% endif %}
+{% endfor %}
+{% for name, ip in (ns.records | dictsort) %}
+{% set short = (name.split('.', 1)[0] if ('.' in name) else '') %}
+{% set _ = ns.lines.append(ip ~ ' ' ~ name ~ ((' ' ~ short) if short else '')) %}
+{% endfor %}
+{{ ns.lines | join('\n') }}

@@ -38,6 +38,8 @@ YAML snippets: [`inventory/demo/examples/`](../inventory/demo/examples/).
          |                    |                    |
          |              demo-vm-rocky         demo-vm-pve
          |                 .170                   .171
+         |                    |                    |
+         |              openwrt01 on virt01 (.1) — WAN VLAN 10 ↔ lab
          +--------------------+--------------------+
                               |
                     172.16.10.0/24  lab_nw (VLAN 10 on trunk)
@@ -72,6 +74,7 @@ homelab as VLAN 10. TempXE runs on **virt01** and answers PXE on **mgmt**
 
 | Guest | Hypervisor | Lab IP | Provider |
 |---|---|---|---|
+| `openwrt01` | `virt01` | `172.16.10.1` | libvirt OpenWrt ZTP (LAN DHCP off, WAN VLAN 10) |
 | `demo-vm-rocky` | `virt02` | `172.16.10.170` | libvirt cloud-init |
 | `demo-vm-pve` | `virt03` | `172.16.10.171` | Proxmox cloud-init |
 
@@ -251,33 +254,38 @@ ansible-playbook playbooks/configure-tempxe.yml \
 
 ---
 
-## Step 6 — Collect discovery archives
+## Step 6 — Collect discovery archives → `generated/host_vars/`
 
-Archives land in the TempXE container:
+Tarballs are bind-mounted on the controller at:
 
 ```text
-/var/www/html/discovery-data/<timestamp>__<hostname>__<mac>.tgz
+inventory/demo/generated/pxe-discovery/<timestamp>__<hostname>__<mac>.tgz
 ```
 
-List and copy out (on virt01):
+(and still inside the container at `/var/www/html/discovery-data/` while it runs).
+
+Collect drafts (also happens automatically on `tempxe_stop`):
 
 ```bash
-sudo podman exec pxe-server ls -la /var/www/html/discovery-data/
+ansible-playbook playbooks/configure-tempxe.yml \
+  --tags collect_discovery -i inventory/demo --limit virt02,virt03
+```
 
-sudo podman cp pxe-server:/var/www/html/discovery-data/20260812T120000Z__virt02__80e82c9dab99.tgz /tmp/
-sudo podman cp pxe-server:/var/www/html/discovery-data/20260812T120000Z__virt03__88d7f62c173b.tgz /tmp/
+Writes:
 
-mkdir -p /tmp/discovery/{virt02,virt03}
-tar -xzf /tmp/20260812T120000Z__virt02__80e82c9dab99.tgz -C /tmp/discovery/virt02
-tar -xzf /tmp/20260812T120000Z__virt03__88d7f62c173b.tgz -C /tmp/discovery/virt03
+```text
+inventory/demo/generated/host_vars/virt02.yml
+inventory/demo/generated/host_vars/virt02.notes.json
+inventory/demo/generated/hosts/virt02.yml
 ```
 
 Inspect hardware notes:
 
 ```bash
-jq . /tmp/discovery/virt02/notes.json
-jq '.disks[] | {name, inventory_disk, model, size_bytes}' /tmp/discovery/virt02/notes.json
-jq '.nics[]' /tmp/discovery/virt02/notes.json
+jq . inventory/demo/generated/host_vars/virt02.notes.json
+jq '.disks[] | {name, inventory_disk, model, size_bytes}' \
+  inventory/demo/generated/host_vars/virt02.notes.json
+jq '.nics[]' inventory/demo/generated/host_vars/virt02.notes.json
 ```
 
 Typical files inside the archive:
@@ -291,30 +299,24 @@ Typical files inside the archive:
 
 ---
 
-## Step 7 — Draft install host_vars from notes
+## Step 7 — Draft install host_vars from generated drafts
 
-There is **no** playbook yet that converts PXE discovery tarballs into
-`generated/host_vars/` automatically. Draft `host_vars` manually (or use SSH
-`discover-hosts.yml` later once an OS exists).
+Copy the generated draft, then replace every `CHANGE_ME` (`os`, `physical_network`,
+`network_name`, IPs if DHCP leftovers). Disk `by-id` paths and NIC MACs are already filled.
 
-### 7.1 Create a working directory
-
-```bash
-mkdir -p inventory/demo/generated/notes
-cp /tmp/discovery/virt02/notes.json inventory/demo/generated/notes/virt02.notes.json
-cp /tmp/discovery/virt03/notes.json inventory/demo/generated/notes/virt03.notes.json
-```
-
-### 7.2 Copy install-phase templates
+### 7.1 Copy generated drafts into live host_vars
 
 ```bash
-cp inventory/demo/examples/02-install/host_vars/virt02.yml \
+cp inventory/demo/generated/host_vars/virt02.yml \
    inventory/demo/host_vars/virt02.yml
-cp inventory/demo/examples/02-install/host_vars/virt03.yml \
+cp inventory/demo/generated/host_vars/virt03.yml \
    inventory/demo/host_vars/virt03.yml
 ```
 
-### 7.3 Overwrite from `notes.json`
+Phase templates in `examples/02-install/` remain a reference for `os`,
+`install_os`, and uplink L1/L3 choices.
+
+### 7.2 Fill `CHANGE_ME` from `notes.json` / lab topology
 
 | Inventory field | Source in `notes.json` | Why |
 |---|---|---|
@@ -325,7 +327,7 @@ cp inventory/demo/examples/02-install/host_vars/virt03.yml \
 
 Replace every `CHANGE_ME` / `disk/by-id/CHANGE_ME` in the install host_vars.
 
-### 7.4 virt02-specific (Rocky libvirt HV)
+### 7.3 virt02-specific (Rocky libvirt HV)
 
 | Field | Demo value | Why |
 |---|---|---|
@@ -335,7 +337,7 @@ Replace every `CHANGE_ME` / `disk/by-id/CHANGE_ME` in the install host_vars.
 | `uplinks[].networks` | mgmt + lab (tag `10`) | Trunk bridges for VMs |
 | `vm_network: true` | both attachments | `prepare` creates libvirt bridges |
 
-### 7.5 virt03-specific (Proxmox HV)
+### 7.4 virt03-specific (Proxmox HV)
 
 | Field | Demo value | Why |
 |---|---|---|
@@ -347,7 +349,7 @@ Replace every `CHANGE_ME` / `disk/by-id/CHANGE_ME` in the install host_vars.
 
 **Warning:** Proxmox install **wipes all disks** on virt03.
 
-### 7.6 Validate again
+### 7.5 Validate again
 
 ```bash
 ansible-playbook playbooks/validate-all.yml --tags validate -i inventory/demo
@@ -408,29 +410,165 @@ Set `install_os: false` in both `host_vars` so a later PXE run does not reinstal
 First soak: keep `configure_firewalld: false` if you want to validate bridges
 before applying zones — see [prepare-safety.md](prepare-safety.md).
 
+**Do not `prepare` virt01** (controller SSH / live bridges). **Do not `prepare`
+virt03** until nested Proxmox prepare has soaked on `nested-pve9`. Live PVE uses
+ifupdown; the old NM prepare path would fight `vmbr0`.
+
+### 9.1 virt02 (Rocky / libvirt)
+
+Already prepared in this lab (`n0p0_lab_nw`, `n0p1_mgmt_nw`). Re-run is
+idempotent:
+
 ```bash
 ansible-playbook playbooks/configure-hypervisors.yml \
-  --tags prepare -i inventory/demo --limit virt02,virt03
+  --tags prepare \
+  -i inventory/demo/controllers.yml \
+  -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml \
+  --limit virt02
 ```
 
-**virt02 (Rocky)** — packages, `n0p0_mgmt_nw` + `n0p0_homelab_nw`, libvirt pool,
-Rocky GenericCloud image.
+```bash
+ssh linux@192.168.1.210 'ip -br a | grep n0p; virsh list --all'
+```
 
-**virt03 (Proxmox)** — `prepare` is lighter; bridges/`vmbr0` come from the PVE
-installer. Re-run is idempotent where applicable.
+### 9.2 nested-pve9 (Proxmox prepare soak)
 
-Check:
+Create a fake-BM PVE 9 VM on virt02, PXE-install it, then `prepare` **that**
+host. It is in both `guests` (libvirt create) and `hypervisors` (PVE prepare).
+`create` attaches to virt02 bridges; `prepare` writes `vmbr0`/`vmbr1` inside
+the VM.
 
 ```bash
-ssh linux@192.168.1.210 'ip -br a | grep n0p0; virsh pool-list'
-ssh root@192.168.1.203 'ip -br a | grep vmbr; pvesm status'
+INV="-i inventory/demo/controllers.yml -i inventory/demo/hypervisors.yml -i inventory/demo/guests.yml"
+
+# Arm TempXE for this MAC only (not virt02/virt03).
+ansible-playbook playbooks/configure-tempxe.yml --tags configure_tempxe $INV --limit nested-pve9
+ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start $INV --limit nested-pve9 -e tempxe_confirm=true
+
+ansible-playbook playbooks/provision-vms.yml --tags create $INV --limit nested-pve9
+# Wait for automated PVE install (webhook → local boot). Then:
+ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_stop $INV --limit nested-pve9
+# Set install_os: false in host_vars/nested-pve9.yml after first install.
+
+ansible-playbook playbooks/configure-hypervisors.yml --tags prepare $INV --limit nested-pve9
+```
+
+Expect after prepare: `vmbr0` = lab `172.16.10.174` (no default route),
+`vmbr1` = mgmt `192.168.1.211` (gateway `192.168.1.1`), extra disk as `pvesm`
+storage `disk1` (`storages[].name=disk1`, `type: lvmthin`). SSH `root@172.16.10.174` must still work.
+
+### 9.2.1 Nested Rocky 10 + shared NFS
+
+Cloud-init `nested-rocky10` on virt02 soaks libvirt extra-disk `dir` and NFS
+without `prepare` on live virt02. Shared NFS export is on virt01
+(`/export/yaidap-nfs` → `172.16.10.0/24`).
+
+```bash
+ansible-playbook playbooks/provision-vms.yml --tags create $INV --limit nested-rocky10
+ansible-playbook playbooks/configure-hypervisors.yml --tags prepare $INV \
+  --limit nested-pve9,nested-rocky10
+```
+
+Expect: nested-rocky10 `n0p0_lab_nw` = `172.16.10.175`, extra disk ext4 at
+`/mnt/nested-rocky-data`, both HVs mount `nfs-iso`. Nested Rocky skips `dnf`
+(`skip_dnf_packages: true`) because the cloud image cannot reach Rocky/EPEL
+mirrors reliably; `nfs-utils` is already on the image.
+
+If iPXE gets `172.16.10.136` (or any address other than `.174`) and `Nothing to
+boot`, a DHCP server on VLAN 10 is leaking through openwrt01 `br-lan`
+(`eth0` + `eth1.10`). TempXE is offering the right lease; the guest picked the
+other offer. Isolate PXE (drop DHCP from `172.16.10.1` toward that TAP) or
+stop the leak on the OpenWrt bridge, then `virsh reset nested-pve9`.
+
+### 9.3 virt03 (live Proxmox)
+
+Skip until 9.2 passes. Then `--limit virt03` only (same playbook/tags). Do not
+combine with virt02 in the first live apply.
+
+The Toshiba SSD is `storages[].name: toshiba` / `type: unused` in
+`group_vars/all/all.yml` until you pick a layout (`lvmthin`, `lvm`, `dir`,
+`zfspool`, or `extend_local_lvm`). See [inventory-model.md](inventory-model.md)
+(`storages`).
+
+```bash
+# After nested soak only:
+# ansible-playbook playbooks/configure-hypervisors.yml --tags prepare $INV --limit virt03
+# ssh root@172.16.10.4 'ip -br a | grep vmbr; pvesm status'
 ```
 
 ---
 
 ## Step 10 — Create guest VMs
 
-### 10.1 Guest inventory
+Create **openwrt01 first** if it is not already the lab gateway. Other guests
+on `lab_nw` use `172.16.10.1` as `gw`.
+
+Do **not** `prepare` virt01 (live controller bridges / SSH). Do **not**
+`--tags destroy` openwrt01 while it is the gateway (that drops `172.16.10.0/24`
+for virt02/virt03). Keep `tempxe_openwrt_ztp.lan.dhcp: false` while TempXE is
+the DHCP server.
+
+### 10.0 OpenWrt on virt01
+
+`inventory/demo/guests.yml` includes `openwrt01` (`ansible_host: 172.16.10.1`,
+`vm_location: virt01`). Host vars: combined BIOS image, LAN uplink first,
+`cloudinit: false`, `wan.lab_vlan: 10`.
+
+```bash
+ansible-playbook playbooks/provision-vms.yml --tags create \
+  -i inventory/demo/controllers.yml \
+  -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml \
+  --limit openwrt01
+```
+
+If LAN already answers, create is idempotent: SSH apply only (hostname /
+UCI), no `virsh destroy` / nbd. First create downloads the image, injects
+LAN/WAN + DHCP-off + VLAN 10 offline, then starts the VM.
+
+```bash
+ssh root@172.16.10.1 'uci get system.@system[0].hostname; uci get dhcp.lan.ignore; brctl show'
+```
+
+Expect `openwrt01`, `ignore=1`, `br-lan` ports `eth0` and `eth1.10`.
+
+### 10.0.1 DynDNS + reverse proxy + ACME
+
+After LAN answers, configure router services. Demo WAN is RFC1918, so ACME
+uses Pebble on virt01 (same HTTP-01 path as Let's Encrypt). Lab DynDNS
+publishes `ottholhu.ddns.net` and `*.homelab.otthol.hu` to the WAN IPv4.
+`app.homelab.otthol.hu` proxies to nested-rocky10 `:8080`. HTTP-01 cannot
+issue a wildcard certificate; other `*.homelab.otthol.hu` names HTTP-redirect
+to the app host. Public resolvers may still show the house WAN until No-IP
+credentials and port-forwarding are in play — the lab updater overlays these
+names on virt01 (`/etc/hosts` + `:5353`).
+
+```bash
+ansible-playbook playbooks/configure-routers.yml --tags prepare,configure \
+  -i inventory/demo/controllers.yml \
+  -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml \
+  -i inventory/demo/routers.yml \
+  --limit openwrt01
+```
+
+Expect: DynDNS `ottholhu.ddns.net` → WAN IPv4, `*.homelab.otthol.hu` → same,
+nginx on :80/:443, ACME cert under `/etc/acme/app.homelab.otthol.hu_ecc/`.
+LAN DHCP stays `ignore=1`.
+
+```bash
+# HTTP-01 style DynDNS + HTTPS reverse proxy (Pebble CA on virt01)
+curl -fsS http://172.16.10.2:8053/lookup?name=ottholhu.ddns.net
+curl -fsS http://172.16.10.2:8053/lookup?name=app.homelab.otthol.hu
+curl -fsS http://172.16.10.2:8053/lookup?name=foo.homelab.otthol.hu
+curl -sSI --resolve app.homelab.otthol.hu:80:192.168.1.234 http://app.homelab.otthol.hu/
+curl -fsS --resolve app.homelab.otthol.hu:443:192.168.1.234 \
+  --cacert /var/lib/yaidap-pebble/pebble-root.pem https://app.homelab.otthol.hu/
+# expect yaidap-backend-ok
+```
+
+### 10.1 Other guest inventory
 
 `inventory/demo/guests.yml`:
 
@@ -438,6 +576,9 @@ ssh root@192.168.1.203 'ip -br a | grep vmbr; pvesm status'
 ---
 guests:
   hosts:
+    openwrt01:
+      ansible_host: 172.16.10.1
+      vm_location: virt01
     demo-vm-rocky:
       ansible_host: 172.16.10.170
       vm_location: virt02
@@ -479,8 +620,10 @@ ansible-playbook playbooks/provision-vms.yml \
 
 | Component | Address | Check |
 |---|---|---|
+| openwrt01 | `172.16.10.1` | `ssh root@172.16.10.1` (LAN DHCP off) |
 | virt02 HV | `192.168.1.210` / `172.16.10.3` | `virsh list --all` |
-| virt03 HV | `192.168.1.203` / `172.16.10.4` | `qm list` |
+| virt03 HV | `192.168.1.203` / `172.16.10.4` | `qm list` (do not prepare until nested-pve9 soaks) |
+| nested-pve9 | `172.16.10.174` / `192.168.1.211` | nested PVE 9 on virt02 (prepare soak) |
 | demo-vm-rocky | `172.16.10.170` | `ssh linux@172.16.10.170` |
 | demo-vm-pve | `172.16.10.171` | `ssh linux@172.16.10.171` |
 
@@ -504,8 +647,16 @@ ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start -i inventory
 # PXE both hosts, then tempxe_stop
 
 # Hypervisor + guests
-ansible-playbook playbooks/configure-hypervisors.yml --tags prepare -i inventory/demo --limit virt02,virt03
-ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/demo --limit demo-vm-rocky,demo-vm-pve
+ansible-playbook playbooks/configure-hypervisors.yml --tags prepare \
+  -i inventory/demo/controllers.yml -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml --limit virt02
+# Proxmox prepare: --limit nested-pve9 first; do not prepare virt03 until that soaks.
+ansible-playbook playbooks/provision-vms.yml --tags create \
+  -i inventory/demo/controllers.yml -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml --limit openwrt01
+ansible-playbook playbooks/provision-vms.yml --tags create \
+  -i inventory/demo/controllers.yml -i inventory/demo/hypervisors.yml \
+  -i inventory/demo/guests.yml --limit demo-vm-rocky,demo-vm-pve
 ```
 
 ---

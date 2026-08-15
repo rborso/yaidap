@@ -21,6 +21,9 @@ tempxe_dhcp_deny_unknown_clients: false
 # Host NIC/bridge for ProxyDHCP (e.g. n0p0_homelab_nw). Empty = all interfaces.
 # Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
 tempxe_bind_interface: ""
+# Where PXE discovery tarballs are bind-mounted and collected into drafts.
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
+tempxe_discovery_data_dir: "{{ check_host_details_output_dir }}/pxe-discovery"
 
 
 proxmox_ai:
@@ -56,8 +59,15 @@ tempxe_openwrt_ztp:
     netmask: 255.255.255.0
     gateway: ""
     dns: ""
+    # Stock OpenWrt serves LAN DHCP. Set false when TempXE (or another
+    # server) already answers DHCP on the lab network.
+    dhcp: true
   wan:
     proto: dhcp
     pppoe_username: ""
     pppoe_password: ""
+    # Optional 802.1Q VID for the PPPoE session (Telekom GPON often 1035).
+    pppoe_vlan: ""
+    # Optional 802.1Q VID on the WAN NIC, bridged onto br-lan (VLAN converter).
+    lab_vlan: ""
   root_authorized_keys: []

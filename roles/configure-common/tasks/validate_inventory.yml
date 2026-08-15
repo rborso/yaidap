@@ -136,3 +136,47 @@
       {{ out }}
   when: (uplinks | default([]) | length) > 0
   tags: [ always ]
+
+- name: validate storages catalog is a list of unique names
+  ansible.builtin.assert:
+    that:
+      - storages | default([]) is sequence
+      - storages | default([]) is not string
+      - (storages | default([]) | map(attribute='name') | list | unique | length) == (storages | default([]) | length)
+    fail_msg: >-
+      storages must be a list of objects with unique name fields.
+  when: storages is defined
+  tags: [ always ]
+
+- name: validate storages entry types
+  ansible.builtin.assert:
+    that:
+      - (item.name | default('') | string | length) > 0
+      - storage_type_canonical in (storage_types_all | default([]))
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} type={{ item.type | default('?') }}
+      is not supported on {{ inventory_hostname }}.
+      Allowed: {{ (storage_types_all | default([])) | join(', ') }} (alias local → dir).
+  vars:
+    storage_type_canonical: >-
+      {{
+        (storage_type_aliases | default({})).get(
+          (item.type | default('dir') | string | lower),
+          (item.type | default('dir') | string | lower)
+        )
+      }}
+  loop: "{{ storages | default([]) }}"
+  when: storages is defined
+  tags: [ always ]
+
+- name: validate storages os and hosts are lists
+  ansible.builtin.assert:
+    that:
+      - item.os is not defined or (item.os is sequence and item.os is not string)
+      - item.hosts is not defined or (item.hosts is sequence and item.hosts is not string)
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} must use list values for
+      os: and hosts: (for example os: [rocky] or hosts: [virt03]).
+  loop: "{{ storages | default([]) }}"
+  when: storages is defined
+  tags: [ always ]

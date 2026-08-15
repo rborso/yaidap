@@ -37,7 +37,16 @@ Override the output tree:
 Alternative entrypoint (hypervisors group only): `playbooks/check-host-details.yml`.
 
 PXE-based discovery (`tempxe_discovery.enabled: true`) uses the same collector
-during Anaconda; see `configure-tempxe` and [getting-started.md](getting-started.md).
+during Anaconda. After hosts POST their tarball, collect drafts:
+
+```bash
+ansible-playbook -i inventory/mine playbooks/configure-tempxe.yml \
+  --tags collect_discovery --limit my-hv01
+```
+
+`tempxe_stop` runs the same collect before it removes the container. Output
+matches SSH discovery (`generated/host_vars/<host>.yml` + `.notes.json`).
+Raw tarballs stay in `generated/pxe-discovery/`.
 
 ## 2. Edit the draft
 
@@ -112,6 +121,11 @@ Set `cloudinit_password` (required for cloud-init guests, not in role defaults):
 If the HV exposes the same `network_name` on multiple uplinks, set
 `hypervisor_uplink` on the guest attachment.
 
+OpenWrt lab gateway: `tempxe_openwrt_ztp.enabled` + `mode: virtualized_qcow_cloudinit`,
+LAN uplink first, `cloudinit: false`, `lan.dhcp: false` while TempXE is DHCP,
+optional `wan.lab_vlan`. Create with `provision-vms.yml --tags create --limit openwrt01`.
+Do not nbd-bootstrap / destroy it while it is the live gateway.
+
 ## 6. Create (and destroy)
 
 ```bash
@@ -126,7 +140,8 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 
 | Step | Playbook | Tag |
 |---|---|---|
-| Discover | `discover-hosts.yml` | `check_host_details` |
+| Discover (SSH) | `discover-hosts.yml` | `check_host_details` |
+| Discover (PXE) | `configure-tempxe.yml` | `collect_discovery` (also on `tempxe_stop`) |
 | Validate | `validate-all.yml` | `validate` |
 | Prepare HV | `configure-hypervisors.yml` | `prepare` |
 | GPU host prep | `configure-hypervisors.yml` | `prepare_gpu_passthrough` |

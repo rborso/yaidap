@@ -24,6 +24,8 @@ cp -a inventory/example inventory/mine
 
 Edit `group_vars/all/all.yml` (`networks`, `ssh_pubkey`, `storages`), set real
 IPs in `hypervisors.yml` / `guests.yml`, and MACs in `host_vars/`.
+Scope `storages[]` with `os:` / `hosts:` so Rocky and Proxmox share one catalog
+(see [inventory-model.md](inventory-model.md)).
 See `inventory/example/README.md` for trunk, dual-L1, and bond patterns.
 
 ## Common commands
@@ -56,8 +58,12 @@ ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_status \
   -i inventory/mine --limit pxe-test01
 ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start \
   -i inventory/mine --limit pxe-test01 -e tempxe_confirm=true
-# ... PXE install ...
+# ... PXE install or discovery ...
 ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_stop -i inventory/mine
+# tempxe_stop also writes PXE discovery drafts to generated/host_vars/
+# Or collect without stopping:
+ansible-playbook playbooks/configure-tempxe.yml --tags collect_discovery \
+  -i inventory/mine --limit pxe-test01
 ```
 
 `configure_tempxe` builds the image and boot files; it does **not** start the
@@ -67,7 +73,8 @@ container until `tempxe_start`.
 
 | Tag | Playbook | Purpose |
 |---|---|---|
-| `check_host_details` | `discover-hosts.yml` | Hardware draft + `notes` |
+| `check_host_details` | `discover-hosts.yml` | Hardware draft + `notes` (SSH) |
+| `collect_discovery` | `configure-tempxe.yml` | PXE tarball → `generated/host_vars/` |
 | `validate` | `validate-all.yml` | Schema check on controller |
 | `prepare` | `configure-hypervisors.yml` | Packages, bridges, optional firewalld |
 | `prepare_gpu_passthrough` | `configure-hypervisors.yml` | IOMMU / VFIO host prep |
@@ -75,6 +82,7 @@ container until `tempxe_start`.
 | `create` / `destroy` | `provision-vms.yml` | Guest VM lifecycle |
 | `configure_tempxe` | `configure-tempxe.yml` | Build tempxe artifacts |
 | `tempxe_status` / `tempxe_start` / `tempxe_stop` | `configure-tempxe.yml` | Arming / run / disarm |
+| `prepare` / `configure` | `configure-routers.yml` | OpenWrt DynDNS, nginx reverse proxy, ACME |
 
 ## firewalld
 

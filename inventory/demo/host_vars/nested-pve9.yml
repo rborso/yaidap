@@ -1,0 +1,92 @@
+---
+# Nested Proxmox VE 9 fake-BM on virt02. Used to soak Proxmox `prepare`
+# (ifupdown vmbr1 + extra pvesm) without touching live virt03.
+#
+# Dual-role: libvirt guest of virt02 (create) and PVE hypervisor (prepare).
+# Guest bridge_name is vmbr* for prepare; create prefers virt02 host_bridge_name.
+os: proxmox-9
+legacy: true
+install_os: false
+configure_firewalld: false
+allow_management_nic_rewire: true
+ansible_user: root
+ansible_python_interpreter: /usr/bin/python3
+vm_location: virt02
+provisioning_provider: libvirt
+
+memory: 8192
+cores: 2
+
+tempxe_discovery:
+  enabled: false
+
+proxmox_ai:
+  enabled: true
+  network_source: from-answer
+  embed_iso_in_initrd: false
+  root_password: "yaidap-lab-only"
+  disk_list:
+    - vda
+  fqdn: "nested-pve9.lab.local"
+
+proxmox_bridge_map:
+  lab_nw: vmbr0
+  mgmt_nw: vmbr1
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 32
+    storage: local
+  - name: disk1
+    disk: vdb
+    bootdisk: false
+    device: 1
+    format: qcow2
+    size: 8
+    storage: local
+    # Extra-disk pvesm is storages[].name=disk1 (type lvmthin) in group_vars.
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:de:09:01"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: e1000
+        cloudinit: false
+        pxe: true
+        vm_network: true
+        hypervisor_uplink: n0p0
+        tag: ""
+        bridge_name: vmbr0
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+          - 8006
+          - 5900-5999
+        udp_open: []
+        services_open: []
+  - name: n0p1
+    physical_network: mgmt_access_l1
+    mac_address: "52:54:00:de:09:02"
+    networks:
+      - zone: external
+        network_name: mgmt_nw
+        model: e1000
+        cloudinit: false
+        pxe: false
+        vm_network: true
+        hypervisor_uplink: n0p1
+        tag: ""
+        bridge_name: vmbr1
+        ip: "192.168.1.211"
+        tcp_open:
+          - 22
+          - 8006
+        udp_open: []
+        services_open: []

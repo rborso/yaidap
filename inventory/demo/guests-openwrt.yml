@@ -1,4 +1,6 @@
 ---
+# openwrt01 also lives in guests.yml (provision-vms.yml hosts: guests).
+# Keep this file so older -i guests-openwrt.yml invocations still work.
 guests:
   hosts:
     openwrt01:

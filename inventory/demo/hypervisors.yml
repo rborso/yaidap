@@ -10,3 +10,9 @@ hypervisors:
     # Proxmox VE 9 hypervisor (installed). SSH on lab until vmbr1/mgmt is up.
     virt03:
       ansible_host: 172.16.10.4
+    # Nested PVE 9 on virt02 — soak Proxmox prepare here, not on live virt03.
+    nested-pve9:
+      ansible_host: 172.16.10.174
+    # Nested Rocky 10 on virt02 — soak libvirt prepare storage here, not on live virt02.
+    nested-rocky10:
+      ansible_host: 172.16.10.175

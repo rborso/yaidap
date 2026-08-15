@@ -274,6 +274,7 @@
   when:
     - configure_ignore_lid_switch | default(true) | bool
     - (ansible_service_mgr | default('')) == 'systemd'
+    - not ((os | default('') | string | lower).startswith('proxmox'))
 
 - name: configure ntp
   import_tasks: configure_ntp.yml

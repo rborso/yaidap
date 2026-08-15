@@ -1,0 +1,55 @@
+---
+- name: validate openwrt reverse proxy engine
+  ansible.builtin.assert:
+    that:
+      - (openwrt_reverse_proxy_engine | default('nginx')) == 'nginx'
+    fail_msg: >-
+      openwrt_reverse_proxy_engine must be 'nginx' in this YAIDAP role
+      (Caddy/Authelia are not ported).
+
+- name: validate reverse proxy route list type
+  ansible.builtin.assert:
+    that:
+      - openwrt_reverse_proxy_routes | default([]) is sequence
+      - openwrt_reverse_proxy_routes | default([]) is not string
+    fail_msg: "openwrt_reverse_proxy_routes must be a list."
+
+- name: validate internal dns record list type
+  ansible.builtin.assert:
+    that:
+      - openwrt_internal_dns_records | default([]) is sequence
+      - openwrt_internal_dns_records | default([]) is not string
+    fail_msg: "openwrt_internal_dns_records must be a list."
+
+- name: validate ddns flag
+  ansible.builtin.assert:
+    that:
+      - (openwrt_ddns_enabled | default(false)) in [true, false]
+    fail_msg: "openwrt_ddns_enabled must be a boolean."
+
+- name: validate acme dns validation method
+  ansible.builtin.assert:
+    that:
+      - (openwrt_acme_dns_validation_method | default('public')) in ['public', 'hosts']
+    fail_msg: "openwrt_acme_dns_validation_method must be 'public' or 'hosts'."
+
+- name: validate public dns domain
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (openwrt_public_dns_domain_enabled | default(false) | bool)
+        or ((openwrt_public_dns_domain | default('') | string | trim | length) > 0)
+      - '"*" not in (openwrt_public_dns_domain | default(""))'
+    fail_msg: >-
+      openwrt_public_dns_domain_enabled=true requires openwrt_public_dns_domain
+      (apex only, no wildcard character).
+
+- name: validate pppoe credentials when wan proto is pppoe
+  ansible.builtin.assert:
+    that:
+      - (vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default('')) | string | trim | length) > 0
+      - (vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default('')) | string | trim | length) > 0
+    fail_msg: >-
+      tempxe_openwrt_ztp.wan.proto=pppoe requires vault_openwrt_pppoe_username
+      and vault_openwrt_pppoe_password from the homelab vault.
+  when: (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'

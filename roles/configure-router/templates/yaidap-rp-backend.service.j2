@@ -1,0 +1,14 @@
+[Unit]
+Description=YAIDAP lab reverse-proxy backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{ openwrt_lab_backend_dir }}
+ExecStart=/usr/bin/python3 -m http.server {{ openwrt_lab_backend_port | int }} --bind 0.0.0.0
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

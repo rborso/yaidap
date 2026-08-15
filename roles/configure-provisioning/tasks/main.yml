@@ -68,6 +68,13 @@
   changed_when: false
   tags: [ never, create, destroy, configure_pxe ]
 
+- name: index storages catalog by name
+  ansible.builtin.set_fact:
+    storage_by_name: >-
+      {{ dict((storages | default([]) | map(attribute='name') | map('lower') | list) | zip(storages | default([]))) }}
+  changed_when: false
+  tags: [ never, create, destroy, configure_pxe ]
+
 - name: validate provisioning provider
   ansible.builtin.assert:
     that:
@@ -75,9 +82,34 @@
     fail_msg: "Unsupported provisioning_provider='{{ provisioning_provider_effective }}'. Supported: libvirt, proxmox."
   tags: [ never, create, destroy, configure_pxe ]
 
+- name: require guest disks to name a storages[] entry
+  ansible.builtin.assert:
+    that:
+      - (item.storage | default('') | string | length) > 0
+      - (item.storage | lower) in storage_by_name
+    fail_msg: >-
+      Guest {{ inventory_hostname }} disks[].storage='{{ item.storage | default('') }}'
+      is not a storages[].name. Add it to the storages catalog.
+  loop: "{{ disks | default([]) }}"
+  when: (disks | default([]) | length) > 0
+  tags: [ never, create, destroy ]
+
+- name: require libvirt storages to have a path
+  ansible.builtin.assert:
+    that:
+      - (storage_by_name[item.storage | lower].path | default('') | string | length) > 0
+    fail_msg: >-
+      Guest {{ inventory_hostname }} disks[].storage='{{ item.storage }}' has no
+      path in storages[] (required for libvirt create/destroy).
+  loop: "{{ disks | default([]) }}"
+  when:
+    - provisioning_provider_effective == 'libvirt'
+    - (disks | default([]) | length) > 0
+  tags: [ never, create, destroy ]
+
 - name: ensure guest workspace directory exists on hypervisor
   ansible.builtin.file:
-    path: "{{ (storages | selectattr('name', 'search', disks[0].storage | lower) | map(attribute='path') | first) }}/{{ inventory_hostname }}"
+    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}"
     state: directory
     mode: '0755'
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
@@ -85,7 +117,6 @@
   when:
     - provisioning_provider_effective == 'libvirt'
     - disks | default([]) | length > 0
-    - (storages | selectattr('name', 'search', disks[0].storage | lower) | map(attribute='path') | list | length) > 0
   tags: [ never, create ]
 
 - name: destroy virtual machine on libvirt
@@ -108,6 +139,7 @@
   when:
     - provisioning_provider_effective == 'libvirt'
     - (interfaces | selectattr('cloudinit', 'defined') | selectattr('cloudinit') | list | length) > 0
+    - not ((((tempxe_openwrt_ztp | default({})).enabled) | default(false)) | bool)
   tags: [ never, create ]
 
 - name: create virtual machine on libvirt

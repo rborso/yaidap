@@ -38,6 +38,11 @@ storages:
     type: local
     shared: false
     path: /opt/local
+    os: [rocky]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true
+    os: [proxmox]
 
 networks:
   - network_name: mgmt_nw

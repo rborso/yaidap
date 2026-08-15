@@ -16,7 +16,7 @@ Apache-2.0 — see [LICENSE](LICENSE).
 | [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
-| [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / guests |
+| [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / `storages` / `disks` |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
 
 ## Quick start
@@ -39,7 +39,7 @@ Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
 
 ```text
 playbooks/          tag-driven entrypoints
-roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe
+roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe, configure-router
 inventory/example/  sanitized starter inventory
 docs/
 ```
@@ -79,17 +79,18 @@ incomplete automation.
 | **Bare-metal `prepare`** | Single-NIC soak **PASS**; dual-NIC bond mid-prepare can drop SSH — see [prepare-safety.md](docs/prepare-safety.md) |
 | **Fake-BM PXE guests** | SeaBIOS + e1000 often needs **`pxe-e1000.rom`** in domain XML and **`/etc/qemu/bridge.conf`** on the hypervisor (not automated by `create` / `prepare`) |
 | **TempXE container** | Role **builds** image and prints `podman run`; operator starts it. SELinux: ISO tree may need copy + `container_file_t` label (documented in lab notes) |
-| **PXE discovery → inventory** | Discovery tarball lands in tempxe; **no** playbook yet to unpack into `generated/host_vars/` (SSH discovery path does) |
+| **PXE discovery → inventory** | `collect_discovery` (also on `tempxe_stop`) unpacks tarballs into `generated/host_vars/` |
 | **Disk `by-id` in kickstart** | Filters + kickstart templates support `disk/by-id/…`; BM reinstall with by-id inventory not fully regression-tested |
 | **Discovery naming** | PXE discovery menu still requires `install_os: true` (misleading; does not install OS when `tempxe_discovery` is set) |
-| **OpenWrt ZTP** | `tempxe_openwrt_ztp` templates in `configure-tempxe` (flat LAN/WAN by MAC); **not** lab-tested here; full router config is out of repo scope |
+| **OpenWrt ZTP** | Virtualized create bootstraps LAN/WAN, optional WAN VLAN→LAN, LAN DHCP off; PXE/bare-metal templates exist |
+| **OpenWrt router services** | DynDNS + nginx reverse proxy + ACME (`configure-routers.yml`). Lab soak uses Pebble; production LE needs a public hostname |
 | **LACP / real switches** | Bond schema only; `active-backup` validated, LACP not |
 
 ### Not there or untested
 
 | Item | Notes |
 |---|---|
-| **OpenWrt router role** | Out of v1 scope (homelab-only elsewhere); no VLAN trunk modeling in ZTP |
+| **OpenWrt router extras** | WireGuard and Authelia are not in this repo (homelab-only) |
 | **Kubernetes / addons** | Out of scope |
 | **Physical bare-metal PXE** | Deferred to operator; fake-BM VM path is the test substitute |
 | **Multi-hypervisor scheduling** | Beyond `vm_location` pointer — not a scheduler |

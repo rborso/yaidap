@@ -24,6 +24,107 @@
       tempxe_openwrt_ztp.enabled=true.
   when: openwrt_ztp_enabled
 
+- name: resolve pppoe vault credentials into ztp wan
+  ansible.builtin.set_fact:
+    tempxe_openwrt_ztp: >-
+      {{
+        tempxe_openwrt_ztp | combine({
+          'wan': {
+            'pppoe_username': vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default('')),
+            'pppoe_password': vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default(''))
+          }
+        }, recursive=True)
+      }}
+  no_log: true
+  when:
+    - openwrt_ztp_enabled
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vault_openwrt_pppoe_username | default('') | string | length) > 0
+
+- name: require pppoe credentials for openwrt ztp wan
+  ansible.builtin.assert:
+    that:
+      - (vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default('')) | string | trim | length) > 0
+      - (vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default('')) | string | trim | length) > 0
+    fail_msg: >-
+      WAN proto is pppoe but vault_openwrt_pppoe_username/password did not
+      resolve. Include inventory/demo/routers.yml and .vault-pw.
+  no_log: true
+  when:
+    - openwrt_ztp_enabled
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+
+- name: resolve hypervisor wan uplink for pppoe promiscuous mode
+  ansible.builtin.set_fact:
+    openwrt_wan_hv_ifname: >-
+      {{
+        (
+          (hostvars[vm_location].uplinks | default([]))
+          | selectattr('name', 'equalto', (
+              uplinks | default([])
+              | map(attribute='networks')
+              | flatten
+              | selectattr('zone', 'defined')
+              | selectattr('zone', 'equalto', 'wan')
+              | map(attribute='hypervisor_uplink')
+              | list
+              | first
+              | default('')
+            ))
+          | map(attribute='interface')
+          | list
+          | first
+          | default('')
+        ) | trim
+      }}
+    openwrt_wan_hv_bridge: >-
+      {{
+        (
+          uplinks | default([])
+          | map(attribute='networks')
+          | flatten
+          | selectattr('zone', 'defined')
+          | selectattr('zone', 'equalto', 'wan')
+          | map(attribute='bridge_name')
+          | list
+          | first
+          | default('')
+        ) | trim
+      }}
+  when:
+    - openwrt_ztp_enabled
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vm_location | default('') | string | length) > 0
+
+- name: enable promiscuous mode on hypervisor wan uplink for pppoe
+  ansible.builtin.shell: |
+    set -eu
+    IFACE='{{ openwrt_wan_hv_ifname }}'
+    BRIDGE='{{ openwrt_wan_hv_bridge }}'
+    [ -n "${IFACE}" ] || exit 0
+    [ -e "/sys/class/net/${IFACE}" ] || exit 0
+    ip link set "${IFACE}" promisc on
+    RULE=/etc/udev/rules.d/80-yaidap-wan-uplink-promisc.rules
+    printf 'ACTION=="add|change", SUBSYSTEM=="net", KERNEL=="%s", RUN+="/usr/sbin/ip link set %%k promisc on"\n' "${IFACE}" > "${RULE}"
+    chmod 644 "${RULE}"
+    if [ -n "${BRIDGE}" ]; then
+      SLAVE="slave-${IFACE}-to-${BRIDGE}"
+      if nmcli -t -f NAME connection show 2>/dev/null | grep -Fxq "${SLAVE}"; then
+        nmcli connection modify "${SLAVE}" 802-3-ethernet.accept-all-mac-addresses 1 >/dev/null 2>&1 || true
+      fi
+    fi
+  args:
+    executable: /bin/bash
+  become: true
+  delegate_to: "{{ vm_location }}"
+  changed_when: true
+  when:
+    - openwrt_ztp_enabled
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vm_location | default('') | string | length) > 0
+    - (openwrt_wan_hv_ifname | default('') | string | length) > 0
+    - (vm_location | default('') | string | length) > 0
+
 - name: verify required host bridges exist for vm interfaces
   ansible.builtin.set_fact:
     vm_interfaces_resolved: []
@@ -85,8 +186,8 @@
               {
                 'selected_hypervisor_uplink': selected_uplink,
                 'bridge_name': (
-                  item.bridge_name
-                  | default(host_bridge_name, true)
+                  host_bridge_name
+                  | default(item.bridge_name, true)
                   | default(((selected_uplink | string) ~ '_' ~ (item.network_name | string)), true)
                 ),
               }
@@ -181,6 +282,29 @@
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
 
+- name: detect e1000 pxe rom on hypervisor
+  ansible.builtin.stat:
+    path: "{{ pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-e1000.rom') }}"
+  register: pxe_e1000_rom
+  changed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - vm_location is defined
+    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | selectattr('model', 'equalto', 'e1000') | list | length) > 0
+
+- name: require e1000 pxe rom when a pxe nic uses e1000
+  ansible.builtin.assert:
+    that:
+      - pxe_e1000_rom.stat.exists | default(false)
+    fail_msg: >-
+      VM {{ inventory_hostname }} has an e1000 PXE NIC but
+      {{ pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-e1000.rom') }}
+      is missing on {{ vm_location }}. SeaBIOS will not PXE without that ROM.
+  when:
+    - vm_location is defined
+    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | selectattr('model', 'equalto', 'e1000') | list | length) > 0
+
 - name: validate openwrt virtualized ztp image url
   ansible.builtin.assert:
     that:
@@ -204,7 +328,7 @@
     url: "{{ openwrt_virtualized_image_url }}"
     dest: "{{ openwrt_virtualized_source_path }}"
     mode: '0644'
-    force: true
+    force: false
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when: openwrt_ztp_virtualized
@@ -241,7 +365,7 @@
 - name: import disk for os
   ansible.builtin.copy:
     src: "{{ openwrt_virtualized_qcow_path if openwrt_ztp_virtualized else (libvirt_dir ~ '/' ~ os ~ '.qcow2') }}"
-    dest: "{{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    dest: "{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
     remote_src: true
     owner: qemu
     group: qemu
@@ -249,6 +373,7 @@
   loop: "{{ disks }}"
   loop_control:
     index_var: index
+  register: vm_boot_disk_import
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: True
   when:
@@ -260,8 +385,8 @@
 
 - name: create blank boot disk for pxe installer flows
   ansible.builtin.shell:
-    cmd: "qemu-img create -f {{ item.format }} {{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }} {{ item.size }}G"
-    creates: "{{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    cmd: "qemu-img create -f {{ item.format }} {{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }} {{ item.size }}G"
+    creates: "{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
   loop: "{{ disks }}"
   loop_control:
     index_var: index
@@ -275,8 +400,8 @@
 
 - name: create non-boot disk for vm
   ansible.builtin.shell:
-    cmd: "qemu-img create -f {{ item.format }} {{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }} {{ item.size }}G"
-    creates: "{{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    cmd: "qemu-img create -f {{ item.format }} {{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }} {{ item.size }}G"
+    creates: "{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
     #creates: "{{ libvirt_dir }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
   loop: "{{ disks }}"
   loop_control:
@@ -287,7 +412,7 @@
 
 - name: enlarge disks to wanted size
   ansible.builtin.command:
-    cmd: "qemu-img info --output=json {{ storages | selectattr('name','search', item.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    cmd: "qemu-img info --output=json {{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
   register: vm_disk_info
   changed_when: false
   failed_when: false
@@ -299,7 +424,7 @@
 
 - name: enlarge disks to wanted size
   ansible.builtin.shell:
-    cmd: "qemu-img resize {{ storages | selectattr('name','search', disk.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ disk_index }}.{{ disk.format }} {{ disk.size }}G"
+    cmd: "qemu-img resize {{ storage_by_name[disk.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ disk_index }}.{{ disk.format }} {{ disk.size }}G"
   loop: "{{ vm_disk_info.results }}"
   loop_control:
     index_var: result_index
@@ -330,7 +455,7 @@
   ansible.builtin.shell:
     cmd: |
       set -euo pipefail
-      DISK_PATH="{{ storages | selectattr('name','search', (item.storage | lower)) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ disk_index }}.{{ item.format }}"
+      DISK_PATH="{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ disk_index }}.{{ item.format }}"
       QEMU_NBD_BIN="$(command -v qemu-nbd)"
       E2FSCK_BIN="$(command -v e2fsck)"
       RESIZE2FS_BIN="$(command -v resize2fs)"
@@ -355,6 +480,25 @@
         exit 0
       fi
 
+      SGDISK_BIN="$(command -v sgdisk || true)"
+      GROWPART_BIN="$(command -v growpart || true)"
+      PARTED_BIN="$(command -v parted || true)"
+      SFDISK_BIN="$(command -v sfdisk || true)"
+      if [ -n "${SGDISK_BIN}" ]; then
+        "${SGDISK_BIN}" -e /dev/nbd0 >/dev/null 2>&1 || true
+      fi
+      if [ -n "${GROWPART_BIN}" ]; then
+        "${GROWPART_BIN}" /dev/nbd0 2 || true
+      elif [ -n "${PARTED_BIN}" ]; then
+        "${PARTED_BIN}" -s /dev/nbd0 resizepart 2 100% || true
+      elif [ -n "${SFDISK_BIN}" ]; then
+        printf ',+\n' | "${SFDISK_BIN}" -N 2 --no-reread /dev/nbd0 || true
+      fi
+      if [ -n "${PARTPROBE_BIN}" ]; then
+        "${PARTPROBE_BIN}" /dev/nbd0 || true
+      fi
+      sleep 1
+
       PART_SECTORS="$(cat /sys/class/block/nbd0p2/size)"
       PART_BYTES="$(( PART_SECTORS * 512 ))"
       FS_BLOCKS="$("${DUMPE2FS_BIN}" -h /dev/nbd0p2 2>/dev/null | awk '/^Block count:/ { print $3 }')"
@@ -371,8 +515,10 @@
         exit 0
       fi
 
+      set +e
       "${E2FSCK_BIN}" -fy /dev/nbd0p2
       RC="$?"
+      set -e
       if [ "${RC}" -gt 1 ]; then
         echo "FSCK_FAILED"
         exit "${RC}"
@@ -397,14 +543,14 @@
 - name: generate vm xml file
   ansible.builtin.template:
     src: vm-template.xml.j2
-    dest: "{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    dest: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   register: vm_xml
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: True
 
 - name: remove empty mac address tags from vm xml
   ansible.builtin.replace:
-    path: "{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
     regexp: "\\s*<mac address=['\\\"]\\s*['\\\"]\\s*/>\\n?"
     replace: ""
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
@@ -412,7 +558,7 @@
 
 - name: verify vm xml has no empty mac address tags
   ansible.builtin.command:
-    cmd: "grep -n \"<mac address=['\\\"'][[:space:]]*['\\\"']\" {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    cmd: "grep -n \"<mac address=['\\\"'][[:space:]]*['\\\"']\" {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   register: vm_xml_empty_mac_check
   changed_when: false
   failed_when: vm_xml_empty_mac_check.rc == 0
@@ -430,7 +576,7 @@
 
 - name: define vm from xml
   ansible.builtin.command:
-    cmd: "virsh define {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    cmd: "virsh define {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when: vm_dominfo.rc != 0
@@ -453,6 +599,7 @@
   when:
     - vm_state.rc == 0
     - (vm_state.stdout | trim | lower) != 'running'
+    - not ((openwrt_ztp_virtualized | default(false) | bool) and (vm_boot_disk_import is defined) and (vm_boot_disk_import is changed))
   changed_when: true
 
 - name: check vm autostart status
@@ -490,7 +637,7 @@
 - name: wait for openwrt ztp to write installed disk content
   ansible.builtin.shell:
     cmd: >
-      test $(stat -c %s {{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk0.{{ disks[0].format }}) -gt 50000000
+      test $(stat -c %s {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk0.{{ disks[0].format }}) -gt 50000000
   register: openwrt_disk_written
   retries: 30
   delay: 5
@@ -564,7 +711,7 @@
   ansible.builtin.shell:
     cmd: >
       set -e;
-      VM_XML_PATH="{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml";
+      VM_XML_PATH="{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml";
       TMP_XML="$(mktemp)";
       virsh dumpxml {{ inventory_hostname }} > "${TMP_XML}";
       sed "/<boot dev='network'\\/>/d" "${TMP_XML}" > "${VM_XML_PATH}";
@@ -595,11 +742,24 @@
   ansible.builtin.shell:
     cmd: "{{ lookup('ansible.builtin.template', 'openwrt-offline-bootstrap.sh.j2', template_path=role_path ~ '/templates') }}"
   changed_when: false
+  no_log: true
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when:
     - openwrt_ztp_enabled
-    - ((openwrt_boot_disk_create is defined and (openwrt_boot_disk_create is changed)) or (openwrt_ipv4_precheck.rc | default(1) != 0))
+    - openwrt_ipv4_precheck.rc | default(1) != 0
+
+- name: ensure openwrt vm is running after offline bootstrap
+  ansible.builtin.command:
+    cmd: "virsh start {{ inventory_hostname }}"
+  register: openwrt_post_bootstrap_start
+  changed_when: openwrt_post_bootstrap_start.rc == 0
+  failed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - openwrt_ztp_enabled
+    - openwrt_ipv4_precheck.rc | default(1) != 0
 
 - name: verify openwrt is reachable on configured lan ipv4
   ansible.builtin.shell:
@@ -615,11 +775,47 @@
   when:
     - openwrt_ztp_enabled
 
-- name: set openwrt root password after host becomes reachable
+- name: render openwrt live-apply script on hypervisor
+  ansible.builtin.template:
+    src: openwrt-apply-network.sh.j2
+    dest: "/tmp/yaidap-{{ inventory_hostname }}-openwrt-apply.sh"
+    mode: "0755"
+  become: false
+  no_log: true
+  delegate_to: "{{ vm_location }}"
+  when:
+    - openwrt_ztp_enabled
+    - openwrt_ipv4_reachable.rc | default(1) == 0
+
+- name: apply openwrt lan/wan bootstrap over ssh when reachable
   ansible.builtin.shell:
-    cmd: "printf '%s\\n%s\\n' {{ (openwrt_root_password | string) | quote }} {{ (openwrt_root_password | string) | quote }} | passwd root >/dev/null 2>&1"
+    cmd: |
+      set -euo pipefail
+      SCRIPT="/tmp/yaidap-{{ inventory_hostname }}-openwrt-apply.sh"
+      REMOTE="{{ ansible_user | default('root') }}@{{ ansible_host }}"
+      ssh-keygen -R "{{ ansible_host }}" >/dev/null 2>&1 || true
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+        "${REMOTE}" 'cat > /tmp/yaidap-openwrt-apply.sh' < "${SCRIPT}"
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+        "${REMOTE}" 'chmod 700 /tmp/yaidap-openwrt-apply.sh; sh /tmp/yaidap-openwrt-apply.sh </dev/null'
+      rm -f "${SCRIPT}"
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+        "${REMOTE}" 'rm -f /tmp/yaidap-openwrt-apply.sh' || true
+  become: false
+  no_log: true
+  delegate_to: "{{ vm_location }}"
+  register: openwrt_live_apply
+  changed_when: "'CHANGED' in (openwrt_live_apply.stdout | default(''))"
+  when:
+    - openwrt_ztp_enabled
+    - openwrt_ipv4_reachable.rc | default(1) == 0
+
+- name: set openwrt root password after host becomes reachable
+  ansible.builtin.raw: "printf '%s\\n%s\\n' {{ (openwrt_root_password | string) | quote }} {{ (openwrt_root_password | string) | quote }} | passwd root >/dev/null 2>&1"
+  become: false
   no_log: true
   changed_when: false
   failed_when: false
   when:
     - openwrt_ztp_enabled
+    - openwrt_ipv4_reachable.rc | default(1) == 0

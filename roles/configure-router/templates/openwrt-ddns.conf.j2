@@ -1,0 +1,35 @@
+config ddns 'global'
+    option ddns_dateformat '%F %R'
+    option ddns_loglines '250'
+    option upd_privateip '{{ 1 if (openwrt_lab_acme | default(false) | bool) else 0 }}'
+
+config service 'openwrt_public'
+    option enabled '1'
+{% if (openwrt_ddns_update_url_effective | default('') | string | trim | length) > 0 %}
+    option update_url '{{ openwrt_ddns_update_url_effective }}'
+{% elif (openwrt_ddns_update_script | default('') | string | trim | length) > 0 %}
+    option update_script '{{ openwrt_ddns_update_script }}'
+{% else %}
+    option service_name '{{ openwrt_ddns_service_name }}'
+{% endif %}
+    option lookup_host '{{ openwrt_dyndns_domain }}'
+    option domain '{{ openwrt_dyndns_domain }}'
+    option username '{{ openwrt_ddns_username_effective }}'
+    option password '{{ openwrt_dyndns_password }}'
+    option interface '{{ openwrt_ddns_interface }}'
+{% if (openwrt_ddns_bind_network_effective | default('') | string | trim | length) > 0 %}
+    option bind_network '{{ openwrt_ddns_bind_network_effective }}'
+{% endif %}
+    option ip_source '{{ openwrt_ddns_ip_source }}'
+{% if (openwrt_ddns_ip_source | default('network')) == 'network' %}
+    option ip_network '{{ openwrt_ddns_ip_network }}'
+{% endif %}
+{% if (openwrt_ddns_ip_url | default('') | string | trim | length) > 0 %}
+    option ip_url '{{ openwrt_ddns_ip_url }}'
+{% endif %}
+    option use_api_check '{{ openwrt_ddns_use_api_check }}'
+    option use_ipv6 '0'
+    option force_interval '10'
+    option force_unit 'minutes'
+    option check_interval '5'
+    option check_unit 'minutes'

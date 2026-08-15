@@ -1,0 +1,190 @@
+---
+# Proxmox VE prepare: ifupdown vmbr* from inventory + extra pvesm storage.
+# Installer is expected to leave a minimal node (one NIC, vmbr0, SSH).
+
+- name: require proxmox node marker
+  ansible.builtin.stat:
+    path: /etc/pve
+  register: proxmox_etc_pve
+
+- name: fail when os is proxmox but this host is not a pve node
+  ansible.builtin.assert:
+    that:
+      - proxmox_etc_pve.stat.exists | default(false)
+    fail_msg: >-
+      Host {{ inventory_hostname }} has os={{ os | default('') }} but /etc/pve
+      is missing. Refusing NetworkManager-incompatible ifupdown prepare.
+
+- name: reject bond uplinks on proxmox prepare
+  ansible.builtin.assert:
+    that:
+      - (uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | length) == 0
+    fail_msg: >-
+      Proxmox prepare does not configure bond uplinks yet. Remove type: bond
+      from {{ inventory_hostname }} or extend prepare_proxmox.yml.
+
+- name: validate vm network interfaces resolve to local NIC names
+  ansible.builtin.assert:
+    that:
+      - item.ifname is defined
+      - (item.ifname | string | trim | length) > 0
+    fail_msg: >-
+      vm_network interface for network '{{ item.network_name | default('undefined') }}'
+      on {{ inventory_hostname }} has no resolved ifname.
+      Verify MAC mapping in host_vars (do not hard-code installer NIC names).
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  when: item.vm_network | default(false) | bool
+
+- name: build proxmox ifupdown plan from inventory
+  ansible.builtin.set_fact:
+    proxmox_ifupdown_physical: >-
+      {{
+        interfaces_dynamic
+        | default([])
+        | selectattr('vm_network', 'defined')
+        | selectattr('vm_network')
+        | map(attribute='ifname')
+        | map('string')
+        | map('trim')
+        | reject('equalto', '')
+        | unique
+        | list
+      }}
+    proxmox_ifupdown_vlans: >-
+      {%- set out = [] -%}
+      {%- for item in (interfaces_dynamic | default([])) -%}
+        {%- if (item.vm_network | default(false) | bool) -%}
+          {%- set tag = (item.tag | default('') | string | trim) -%}
+          {%- if tag | length > 0 -%}
+            {%- set _ = out.append({
+              'ifname': item.ifname,
+              'tag': tag,
+              'port': ((item.ifname | string) ~ '.' ~ tag)
+            }) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    proxmox_ifupdown_bridges: >-
+      {%- set ns = namespace(idx=0, out=[]) -%}
+      {%- for item in (interfaces_dynamic | default([])) -%}
+        {%- if (item.vm_network | default(false) | bool) -%}
+          {%- set tag = (item.tag | default('') | string | trim) -%}
+          {%- set port = (((item.ifname | string) ~ '.' ~ tag) if (tag | length > 0) else (item.ifname | string)) -%}
+          {%- set mapped = (proxmox_bridge_map | default({})).get(item.network_name, '') | string -%}
+          {%- set br = (item.bridge_name | default('') | string) -%}
+          {%- if br is not match('^vmbr[0-9]+$') -%}
+            {%- set br = (mapped if (mapped is match('^vmbr[0-9]+$')) else ('vmbr' ~ ns.idx)) -%}
+          {%- endif -%}
+          {%- set _ = ns.out.append({
+            'name': br,
+            'port': port,
+            'network_name': item.network_name,
+            'ip': (item.ip | default('') | string),
+            'prefix': (item.cidr | ansible.utils.ipaddr('prefix')),
+            'gateway': (item.gw | ansible.utils.ipaddr('address')),
+            'default_route': (item.default_route | default(false) | bool)
+          }) -%}
+          {%- set ns.idx = ns.idx + 1 -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.out }}
+  changed_when: false
+
+- name: require at least one proxmox vmbr from inventory
+  ansible.builtin.assert:
+    that:
+      - (proxmox_ifupdown_bridges | default([]) | length) > 0
+    fail_msg: >-
+      Proxmox prepare on {{ inventory_hostname }} found no vm_network uplinks
+      to turn into vmbr*. Set interfaces[].vm_network=true.
+
+- name: require unique proxmox bridge names
+  ansible.builtin.assert:
+    that:
+      - (proxmox_ifupdown_bridges | map(attribute='name') | list | unique | length) == (proxmox_ifupdown_bridges | length)
+    fail_msg: >-
+      Duplicate vmbr names in Proxmox prepare plan for {{ inventory_hostname }}:
+      {{ proxmox_ifupdown_bridges | map(attribute='name') | list }}.
+      Set unique bridge_name (vmbr0, vmbr1, …) or proxmox_bridge_map.
+
+- name: require at most one default route on proxmox bridges
+  ansible.builtin.assert:
+    that:
+      - (proxmox_ifupdown_bridges | selectattr('default_route') | list | length) <= 1
+    fail_msg: >-
+      More than one default_route=true among Proxmox bridges on
+      {{ inventory_hostname }}. ifupdown can only have one gateway.
+
+- name: keep ansible ssh address on a planned bridge
+  ansible.builtin.assert:
+    that:
+      - (proxmox_ifupdown_bridges | selectattr('ip', 'equalto', ansible_host | string) | list | length) > 0
+        or (allow_management_nic_rewire | default(false) | bool)
+    fail_msg: >-
+      Ansible SSH address {{ ansible_host }} is not assigned to any planned
+      vmbr on {{ inventory_hostname }}. Refusing to rewrite
+      /etc/network/interfaces (set allow_management_nic_rewire=true only with
+      console access).
+
+- name: render proxmox /etc/network/interfaces from inventory
+  ansible.builtin.template:
+    src: proxmox-interfaces.j2
+    dest: /etc/network/interfaces
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  register: proxmox_interfaces_write
+
+- name: reload ifupdown after interfaces change
+  ansible.builtin.command:
+    cmd: ifreload -a
+  register: proxmox_ifreload
+  when: proxmox_interfaces_write is changed
+  failed_when: false
+  changed_when: proxmox_ifreload.rc | default(1) == 0
+
+- name: wait for ssh after proxmox ifreload
+  ansible.builtin.wait_for_connection:
+    delay: 3
+    sleep: 2
+    timeout: 90
+  when: proxmox_interfaces_write is changed
+
+- name: validate planned proxmox bridges exist
+  ansible.builtin.command:
+    cmd: "ip -o link show {{ item.name }}"
+  loop: "{{ proxmox_ifupdown_bridges | default([]) }}"
+  changed_when: false
+
+- name: plan proxmox storages from inventory
+  ansible.builtin.import_tasks: plan_storages.yml
+
+- name: install nfs client for proxmox nfs storages
+  ansible.builtin.package:
+    name: nfs-common
+    state: present
+  when: (host_storages_plan | default([]) | selectattr('type', 'equalto', 'nfs') | list | length) > 0
+
+- name: render proxmox storage scripts
+  ansible.builtin.template:
+    src: proxmox-prepare-storage.sh.j2
+    dest: "/root/yaidap-pve-storage-{{ item.name }}.sh"
+    owner: root
+    group: root
+    mode: '0700'
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type != 'unused'
+    - not (item.builtin | default(false) | bool)
+
+- name: apply proxmox storages
+  ansible.builtin.command:
+    cmd: "/root/yaidap-pve-storage-{{ item.name }}.sh"
+  loop: "{{ host_storages_plan | default([]) }}"
+  register: proxmox_storage_add
+  changed_when: "'STATUS=changed' in (stdout | default(''))"
+  when:
+    - item.type != 'unused'
+    - not (item.builtin | default(false) | bool)

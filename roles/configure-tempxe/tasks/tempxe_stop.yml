@@ -5,6 +5,9 @@
   ansible.builtin.include_tasks: tempxe_container_facts.yml
   run_once: true
 
+- name: collect PXE discovery drafts before removing the container
+  ansible.builtin.import_tasks: collect_discovery.yml
+
 - name: stop tempxe pxe container when present
   ansible.builtin.command:
     cmd: "{{ tempxe_podman_cmd }} rm -f {{ tempxe_container_name_effective }}"
@@ -34,6 +37,7 @@
   ansible.builtin.debug:
     msg:
       - "TempXE container '{{ tempxe_container_name_effective }}' stopped/removed — PXE disarmed at runtime."
+      - "PXE discovery drafts (if any) were written under {{ check_host_details_output_dir }}/host_vars/."
       - "Boot files under roles/configure-tempxe/container/ are unchanged; rebuild if you need different arming."
       - "Check inventory intent anytime with --tags tempxe_status"
   run_once: true

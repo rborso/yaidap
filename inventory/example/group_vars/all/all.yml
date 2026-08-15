@@ -18,6 +18,7 @@ tempxe_openwrt_ztp:
   install_disk: ""
   reboot_delay_seconds: 2
 check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
 raid: false
 legacy: true
 dns: 8.8.8.8
@@ -30,6 +31,19 @@ storages:
     type: local
     shared: false
     path: /opt/local
+    os: [rocky]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true
+    os: [proxmox]
+  # Shared NFS ISO/backup (uncomment and set server/export, then prepare):
+  # - name: nfs-iso
+  #   type: nfs
+  #   server: 192.168.1.10
+  #   export: /export/iso
+  #   path: /mnt/nfs-iso
+  #   content: iso,vztmpl,backup
+  #   shared: true
 
 networks:
   - network_name: mgmt_nw

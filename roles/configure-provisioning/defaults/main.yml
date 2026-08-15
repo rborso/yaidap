@@ -1,5 +1,22 @@
 ---
 provisioning_provider: libvirt
+
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
 proxmox_disk_bus: virtio
 proxmox_vm_id: null
 proxmox_destroy_data: true

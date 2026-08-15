@@ -26,7 +26,80 @@ encoding on different NICs.
 
 ### `storages`
 
-Backends used when creating VM disks (`local` path pools today).
+Catalog of backends (like `networks`). Guest `disks[].storage` and hypervisor
+`prepare` both use this list. Scope an entry with `os:` (family prefix) and/or
+`hosts:` so Rocky/libvirt and Proxmox can share one catalog.
+
+```yaml
+storages:
+  - name: local
+    type: local          # alias of dir; libvirt file pool
+    path: /opt/local
+    os: [rocky]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true        # installer-created; prepare does not touch it
+    os: [proxmox]
+  - name: toshiba
+    type: unused         # extra disk; change type when you want prepare to use it
+    disk: disk1          # disks[].name on that host
+    hosts: [virt03]
+  - name: nfs-iso
+    type: nfs
+    server: 172.16.10.2
+    export: /export/iso
+    path: /mnt/nfs-iso
+    content: iso,vztmpl,backup
+    shared: true
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Id referenced by guest `disks[].storage`; Proxmox `pvesm` id |
+| `type` | Backend kind (see below). `local` is an alias of `dir` |
+| `path` | Directory or mountpoint (`dir` / `nfs` / libvirt disk files) |
+| `disk` | Extra local disk: `disks[].name` or a device path |
+| `server` / `export` | NFS server and export path (`type: nfs`) |
+| `content` | Proxmox `pvesm` content (optional) |
+| `builtin` | Already exists (PVE installer `local-lvm`); prepare skips create |
+| `os` | List of `os` families or exact values (`rocky`, `proxmox`, `proxmox-9`) |
+| `hosts` | List of inventory hostnames this entry applies to |
+| `shared` | Hint that more than one HV may use it (NFS) |
+
+`--tags validate` and `prepare` refuse a type that is not valid for the
+hypervisor `os`:
+
+| `os` family | Allowed `type` |
+|---|---|
+| `rocky*` | `dir` (`local`), `nfs`, `unused` |
+| `proxmox*` | `dir`, `nfs`, `lvmthin`, `lvm`, `zfspool`, `unused`, `extend_local_lvm` |
+
+Guest `disks[].storage` must exist in the catalog **and** apply to
+`vm_location` (same `os` / `hosts` filters). Dual-role hosts (nested PVE as a
+libvirt guest) keep `disks[].storage: local` for the qcow2 on the parent HV;
+the extra disk backend is a separate `storages[]` row with `disk: disk1`.
+
+### Extra local disks (`storages[].disk`)
+
+The installer uses `disks[].bootdisk: true`. Any other disk is left alone until
+a `storages[]` entry points at it. Default extra-disk type is **`unused`**.
+
+| `type` | What prepare does | Typical Proxmox content |
+|---|---|---|
+| `unused` | Nothing | — |
+| `lvmthin` | New VG + thin pool, `pvesm add lvmthin` | `images,rootdir` |
+| `lvm` | New VG, `pvesm add lvm` (thick) | `images,rootdir` |
+| `dir` | `ext4` + fstab if `disk` is set; `mkdir` / `pvesm add dir` | `iso,vztmpl,backup,snippets` |
+| `zfspool` | `zpool create`, `pvesm add zfspool` | `images,rootdir` |
+| `extend_local_lvm` | `pvcreate` + `vgextend pve` + grow thin pool `data` | existing `local-lvm` |
+| `nfs` | Rocky: fstab + mount. Proxmox: `pvesm add nfs` | `iso,vztmpl,backup` |
+
+Optional keys: `path` (dir/nfs mount, default `/mnt/<name>`), `vg_name`,
+`thinpool`, `extend_vg` (default `pve`), `extend_thinpool` (default `data`),
+`options` (NFS mount/`pvesm --options`).
+
+Changing `type` on a disk that already has a filesystem of a different kind is
+refused.
 
 ### `disks`
 
@@ -34,11 +107,11 @@ Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 
 | Field | Meaning |
 |---|---|
-| `name` | Inventory label (`bootdisk`, `datadisk`, …) |
+| `name` | Inventory label (`bootdisk`, `disk1`, …). `storages[].disk` can point here |
 | `disk` | Block device selector (see below) |
 | `bootdisk` | Whether this disk is the OS install target |
 | `size` | Size in GiB (planning / VM create) |
-| `storage` | libvirt storage pool name (VM guests) |
+| `storage` | `storages[].name` (VM guests; parent HV pool) |
 | `format` | VM disk format (`qcow2`, `raw`) |
 | `mountpoint` | Optional post-install mount (bare metal) |
 
@@ -62,15 +135,21 @@ Example (virt03-style bare metal):
 ```yaml
 disks:
   - name: bootdisk
-    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX
-    bootdisk: true
-    size: 256
-    use_full_disk: true
-  - name: datadisk
     disk: disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B
-    bootdisk: false
-    size: 120
+    bootdisk: true
+    size: 112
     use_full_disk: true
+  - name: disk1
+    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX
+    bootdisk: false
+    size: 239
+    use_full_disk: true
+
+storages:
+  - name: toshiba
+    type: unused
+    disk: disk1
+    hosts: [virt03]
 ```
 
 Find ids on a live host: `ls -l /dev/disk/by-id` (skip `*-part*` entries).
@@ -110,7 +189,7 @@ Important fields:
 | `networks[].network_name` | Must exist in `networks` |
 | `networks[].tag` | Optional override of `networks[].tag` for this attachment only (`""` = untagged) |
 | `networks[].physical_network` | Optional override of fabric name for this attachment |
-| `networks[].vm_network` | Hypervisor creates a libvirt/bridge for guests |
+| `networks[].vm_network` | Hypervisor creates a guest bridge (`n0p0_lab_nw` on libvirt / `vmbr*` on Proxmox) |
 | `networks[].bridge_name` | Optional explicit bridge name |
 | `networks[].zone` | firewalld zone when `configure_firewalld` is true |
 | `tcp_open` / `udp_open` / `services_open` | firewalld openings for that interface |
@@ -154,8 +233,12 @@ uplinks:
         bridge_name: n0p1_lab_nw
 ```
 
-Joining those L1s into one broadcast domain (e.g. OpenWrt as a VLAN converter)
-is outside YAIDAP scope.
+Joining those L1s into one broadcast domain is **OpenWrt VM ZTP**: set
+`tempxe_openwrt_ztp.wan.lab_vlan` to the lab VID and
+`tempxe_openwrt_ztp.lan.dhcp: false` when TempXE already serves DHCP.
+Create uses `provision-vms.yml --tags create` (libvirt image + offline
+disk inject, or SSH apply when LAN is already reachable). DynDNS, nginx
+reverse proxy, and ACME are `playbooks/configure-routers.yml` (`configure-router`).
 
 Concrete inventory copies live under `inventory/example/` (`hv-dual-l1`,
 `vm-lab-trunk`, `vm-lab-access`; also classic trunk `hv01` and bond `hv-bond`).
@@ -170,12 +253,55 @@ guests must set `hypervisor_uplink` (on the guest attachment) to pick the bridge
 path. Without it, create fails if more than one candidate matches the guest's
 effective `physical_network`.
 
+## OpenWrt VM (`tempxe_openwrt_ztp`)
+
+Virtualized mode (`virtualized_qcow` / `virtualized_qcow_cloudinit`) downloads
+the combined ext4 image, imports it as the guest disk, and bootstraps LAN/WAN
+from inventory. Put LAN first in `uplinks` (eth0) and WAN second (eth1).
+
+| Field | Meaning |
+|---|---|
+| `tempxe_openwrt_ztp.lan.*` | Static LAN address on `br-lan` |
+| `tempxe_openwrt_ztp.lan.dhcp` | `false` disables dnsmasq/odhcpd on LAN (required while TempXE is DHCP) |
+| `tempxe_openwrt_ztp.wan.proto` | `dhcp` / `static` / `pppoe` |
+| `tempxe_openwrt_ztp.wan.pppoe_username` / `pppoe_password` | PPPoE credentials (demo: `vault_openwrt_pppoe_*` from the homelab vault) |
+| `tempxe_openwrt_ztp.wan.pppoe_vlan` | Optional 802.1Q VID for the PPPoE session |
+| `tempxe_openwrt_ztp.wan.lab_vlan` | Optional 802.1Q VID on the WAN NIC, bridged onto `br-lan` |
+| `openwrt_root_password` | Root password written at first bootstrap |
+| `openwrt_managed` | Skip Python fact gathering in `configure-common` |
+
+## OpenWrt router services (`configure-router`)
+
+| Field | Meaning |
+|---|---|
+| `openwrt_ddns_enabled` | Render `/etc/config/ddns` and restart `ddns` |
+| `openwrt_dyndns_domain` | Hostname the updater publishes (`ottholhu.ddns.net` in the demo) |
+| `openwrt_public_dns_domain` | Apex whose A record and `*.apex` should land on this OpenWrt (`homelab.otthol.hu` in the demo) |
+| `openwrt_public_dns_domain_enabled` | When true, lab DynDNS answers the wildcard, OpenWrt dnsmasq overrides the zone, and nginx `:80` catch-all redirects to the first reverse-proxy host |
+| `openwrt_ddns_redirect_target` | Optional HTTPS target for the DynDNS hostname; default is the first reverse proxy `host` |
+| `openwrt_ddns_update_url` | Generic HTTP updater (`[DOMAIN]`, `[IP]`); empty uses `openwrt_ddns_service_name` (no-ip.com) |
+| `openwrt_ddns_bind_network` | Network wget binds to; empty uses WAN. Lab ACME defaults this to `lan` so the updater on `172.16.10.2` is reachable |
+| `openwrt_reverse_proxy_routes` | List of `{host, backend_host, backend_port, backend_scheme, acme}` (explicit names only; HTTP-01 cannot issue `*.` certs) |
+| `openwrt_acme_server` | ACME directory URL; empty = Let's Encrypt (or staging if `openwrt_acme_staging`) |
+| `openwrt_lab_acme` | Start Pebble + HTTP DynDNS on the controller (lab HTTP-01 without a public IP) |
+
+Production Let's Encrypt needs a public A record and WAN :80 from the internet.
+The demo inventory uses Pebble on virt01 because OpenWrt WAN is RFC1918.
+
+NICs must use `cloudinit: false` (stock combined images ignore nocloud). If the
+guest already answers on `ansible_host`, create applies UCI over SSH and does
+**not** `virsh destroy` / nbd-mount the disk (do not take down a live lab
+gateway).
+
 ## Discovery
 
 `playbooks/discover-hosts.yml` (`check_host_details`) writes a draft
 `host_vars/<host>.yml` with `CHANGE_ME` placeholders plus `notes` (hardware
-detail not consumed by prepare/create). Physical NICs only — no bridges, bonds,
-or taps. Full workflow: [discovery-to-create.md](discovery-to-create.md).
+detail not consumed by prepare/create). PXE discovery tarballs are collected
+into the same `generated/host_vars/` tree with
+`configure-tempxe.yml --tags collect_discovery` (also runs on `tempxe_stop`).
+Physical NICs only — no bridges, bonds, or taps. Full workflow:
+[discovery-to-create.md](discovery-to-create.md).
 
 ## Related
 

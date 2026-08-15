@@ -47,3 +47,15 @@
         name: configure-tempxe
         tasks_from: validate.yml
       tags: [validate]
+
+- name: Validate configure-router
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tasks:
+    - name: validate configure-router
+      ansible.builtin.import_role:
+        name: configure-router
+        tasks_from: validate.yml
+      tags: [validate]

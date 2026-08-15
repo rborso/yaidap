@@ -35,14 +35,14 @@
 {% for disk in disks %}
     <disk type='file' device='disk'>
       <driver name='qemu' type='{{ disk.format }}'/>
-      <source file='{{ storages | selectattr('name','search', disk.storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ loop.index0 }}.{{ disk.format }}'/>
+      <source file='{{ storage_by_name[disk.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ loop.index0 }}.{{ disk.format }}'/>
       <target dev='vd{{ alphabet[loop.index0] }}' bus='virtio'/>
     </disk>
 {% endfor %}
 {% if has_cloudinit %}
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
-      <source file='{{ storages | selectattr('name','search', disks[0].storage | lower) | map(attribute='path') | first }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img'/>
+      <source file='{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img'/>
       <backingStore/>
       <target dev='hdb' bus='ide'/>
       <readonly/>
@@ -93,6 +93,9 @@
 {% endif %}
       <source bridge='{{ bridge_name }}'/>
       <model type='{{ interface.model | default("virtio") }}'/>
+{% if (interface.pxe | default(false) | bool) and ((interface.model | default('virtio')) | lower) == 'e1000' %}
+      <rom file='{{ pxe_rom_file | default("/usr/share/ipxe/qemu/pxe-e1000.rom") }}'/>
+{% endif %}
     </interface>
 {% endif %}
 {% endfor %}

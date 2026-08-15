@@ -1,21 +1,24 @@
 # Prepare and firewalld safety
 
-`prepare` rewrites NetworkManager (bridges, VLANs, bonds) and, when enabled,
-firewalld zones. That can drop SSH or block ports if inventory does not match
-how you actually reach the host.
+`prepare` rewrites host networking from inventory. On Rocky/libvirt that is
+NetworkManager (bridges, VLANs, bonds). On Proxmox (`os: proxmox-*`) it rewrites
+`/etc/network/interfaces` (`vmbr*`) and can `ifreload -a`. Either path can drop
+SSH if inventory does not match how you actually reach the host.
 
 Nested VMs and spare lab NICs are the safe learning path. Bare-metal `prepare`
 has passed in lab (single-NIC, isolated bridge) but multi-NIC bond + bridge
-rewires have stranded SSH.
+rewires have stranded SSH. Soak Proxmox prepare on a nested PVE VM (demo:
+`nested-pve9` on virt02) before live virt03.
 
 ## What `prepare` changes
 
 | Layer | Role | Effect |
 |---|---|---|
-| Packages / NTP | `configure-common` | Installs host packages; optional NTP |
-| firewalld | `configure-common` | Zones, interface bindings, `DROP` targets, opened ports — only when `configure_firewalld: true` |
-| Bonds | `configure-hypervisor` | Creates NM bond connections and member slaves |
-| Bridges | `configure-hypervisor` | Creates per-`vm_network` bridges (untagged or VLAN subinterface → bridge) |
+| Packages / NTP | `configure-common` | Installs host packages on RPM hosts; optional NTP. Skips `dnf` on Proxmox. |
+| firewalld | `configure-common` | Zones, interface bindings, `DROP` targets, opened ports — only when `configure_firewalld: true` (keep **false** on Proxmox) |
+| Bonds | `configure-hypervisor` | libvirt: NM bond connections. Proxmox: not implemented (prepare fails if `type: bond`) |
+| Bridges | `configure-hypervisor` | libvirt: per-`vm_network` NM bridges. Proxmox: `vmbr*` in ifupdown from the same schema |
+| Extra disks / NFS | `configure-hypervisor` | `storages[]` (`dir`/`local`, `nfs`, `unused`; Proxmox also `lvmthin` / `lvm` / `zfspool` / `extend_local_lvm`). Extra disks stay unused until `storages[].type` says otherwise. |
 
 `configure_firewalld` defaults to **`false`** in the role. The example inventory
 sets it to `true`; discovery drafts set it to `false`.

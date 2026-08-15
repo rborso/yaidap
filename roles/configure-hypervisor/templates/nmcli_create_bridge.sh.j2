@@ -91,6 +91,9 @@ if ! nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
 else
   nmcli connection modify "${slave_conn}" connection.interface-name "${port_ifname}" connection.master "${bridge_ifname}" connection.slave-type bridge connection.autoconnect yes
 fi
+# USB NICs often skip PROMISC when enslaved; VM unicast (PPPoE PADO) is dropped.
+nmcli connection modify "${slave_conn}" 802-3-ethernet.accept-all-mac-addresses 1 >/dev/null 2>&1 || true
+ip link set "${port_ifname}" promisc on >/dev/null 2>&1 || true
 
 active_names="$(nmcli -t -f NAME connection show --active || true)"
 if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then

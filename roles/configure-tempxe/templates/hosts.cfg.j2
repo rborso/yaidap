@@ -28,10 +28,16 @@ host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endi
     fixed-address {{ host_ip }};
     option host-name {{ inventory_hostname }};
     option domain-name "{{ domain }}";
+    next-server {{ pxe_server_ip }};
 {% if is_proxmox_ai and (install_os | default(false) | bool) %}
 {% if legacy | default(false) | bool %}
-    # BIOS: chain pxelinux/undionly -> iPXE -> host boot script (HTTP embedded initrd).
+    # BIOS: native iPXE ROM (qemu e1000) and UNDI both need next-server.
+    # Option 175 / user-class iPXE → host script; otherwise chain undionly.
     if exists user-class and option user-class = "iPXE" {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+    } elsif exists ipxe-encap-opts {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+    } elsif substring (option vendor-class-identifier, 0, 4) = "iPXE" {
         filename "boot-{{ inventory_hostname }}.ipxe";
     } else {
         filename "undionly.kpxe";

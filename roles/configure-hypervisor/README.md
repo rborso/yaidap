@@ -1,12 +1,17 @@
 # configure-hypervisor
 
-Prepares libvirt hypervisors and guest network bridges from the YAIDAP uplink schema.
+Prepares hypervisors from the YAIDAP uplink schema.
+
+- **libvirt / Rocky:** NetworkManager bonds + bridges, libvirt packages, `storages[]` dirs and NFS mounts.
+- **Proxmox (`os: proxmox-*`):** ifupdown `/etc/network/interfaces` (`vmbr*`) and `pvesm` from `storages[]` (`unused` / `builtin` skipped). Does not install libvirt or run `nmcli`.
+
+Soak Proxmox prepare on a nested PVE VM first. Do not `prepare` the Ansible controller. Do not `prepare` a live PVE node until that soak passes.
 
 ## Tags
 
 | Tag | Purpose |
 |---|---|
-| `prepare` | Install/configure hypervisor packages and create bridges |
+| `prepare` | Platform-specific hypervisor network + storage |
 | `prepare_gpu_passthrough` | Optional host GPU passthrough prep |
 | `validate` | Role input validation |
 

@@ -10,11 +10,18 @@ TempXE copies all `drivers/net/ethernet` + `drivers/net/usb` plus common NIC fir
 
 `discover-hosts.yml --tags check_host_details` compares each physical NIC’s PCI/USB ID against `roles/configure-common/files/http-iso-nic-support.json` and records `http_iso_nic_check` in `notes.json`. Unsupported chipsets will PXE-boot with `ip a` showing only `lo` (or no address) until you embed the ISO (`embed_iso_in_initrd: true`, needs plenty of RAM) or extend that catalog.
 
-The installer also configures **one** network (the PXE NIC). Extra NICs (USB mgmt, etc.) need `/etc/network/interfaces` / `vmbr1` after install. YAIDAP `prepare` does not create Proxmox bridges.
+The installer also configures **one** network (the PXE NIC). Extra NICs (USB mgmt, etc.)
+are left unconfigured. YAIDAP `prepare` on `os: proxmox-*` writes the rest of
+`/etc/network/interfaces` (`vmbr1`, …) from `vm_network` uplinks. Extra disks
+stay unused until a `storages[]` entry sets `type` (`lvmthin`, `lvm`, `dir`,
+`zfspool`, or `extend_local_lvm`) with `disk:` pointing at that inventory disk.
+Soak that path on a nested PVE VM before a live node. Do not `prepare` virt03
+until that soak passes.
 
 ## Other
 
 - **16 GiB hosts:** do not embed the ~1.7 GiB ISO in initrd (`ramdisk_size=16G` OOMs). Use HTTP ISO fetch.
 - **`prepare` + firewalld** on the live SSH NIC can strand you — see [docs/prepare-safety.md](docs/prepare-safety.md).
 - **OpenWrt LAN DHCP** must stay off while TempXE is the DHCP server on `lab_nw`.
+- **OpenWrt ACME:** production Let's Encrypt HTTP-01 needs a public A record and WAN :80. The demo uses Pebble on the controller (`openwrt_lab_acme`) and overlays `ottholhu.ddns.net` / `*.homelab.otthol.hu` on that lab DNS. Wildcard certificates need DNS-01 (not in this role).
 - Example/demo inventory is the schema contract; personal hosts, vault, and Kubernetes are out of scope.

@@ -1,6 +1,9 @@
 ---
 guests:
   hosts:
+    openwrt01:
+      ansible_host: 172.16.10.1
+      vm_location: virt01
     demo-vm-rocky:
       ansible_host: 172.16.10.170
       vm_location: virt02
@@ -13,3 +16,9 @@ guests:
     demo-vm-pve10:
       ansible_host: 172.16.10.173
       vm_location: virt03
+    nested-pve9:
+      ansible_host: 172.16.10.174
+      vm_location: virt02
+    nested-rocky10:
+      ansible_host: 172.16.10.175
+      vm_location: virt02

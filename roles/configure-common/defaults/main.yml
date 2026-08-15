@@ -14,3 +14,38 @@ check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generate
 
 # Optional extra firewalld service XML files shipped under roles/configure-common/files/
 firewalld_extra_service_files: []
+skip_dnf_packages: false
+
+# storages[].type aliases and per-OS allow lists. `local` is the historical
+# libvirt directory pool type; prepare treats it as `dir`.
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
+
+storage_types_require_disk:
+  - lvmthin
+  - lvm
+  - zfspool
+  - extend_local_lvm
+
+storage_types_all:
+  - dir
+  - nfs
+  - lvmthin
+  - lvm
+  - zfspool
+  - unused
+  - extend_local_lvm

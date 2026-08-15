@@ -1,0 +1,134 @@
+---
+# Build host_storages_plan from storages[] for this inventory_hostname.
+# A catalog entry applies when hosts[] is empty or contains this host, and
+# os[] is empty or matches this host's os family (rocky / proxmox) or exact os.
+
+- name: plan hypervisor storages from inventory
+  ansible.builtin.set_fact:
+    host_os_family: "{{ (os | default('') | string | lower).split('-')[0] }}"
+    host_storages_plan: >-
+      {%- set ns = namespace(out=[]) -%}
+      {%- set host_os = (os | default('') | string | lower) -%}
+      {%- set family = (host_os.split('-')[0] if host_os else '') -%}
+      {%- set aliases = (storage_type_aliases | default({'local': 'dir'})) -%}
+      {%- for s in (storages | default([])) -%}
+        {%- set hosts = s.hosts | default([]) -%}
+        {%- set os_list = s.os | default([]) | map('lower') | list -%}
+        {%- set host_ok = (hosts | length == 0) or (inventory_hostname in hosts) -%}
+        {%- set os_ok = (os_list | length == 0) or (family in os_list) or (host_os in os_list) -%}
+        {%- if host_ok and os_ok -%}
+          {%- set raw_type = (s.type | default('dir') | string | lower) -%}
+          {%- set stype = aliases.get(raw_type, raw_type) -%}
+          {%- set disk_ref = (s.disk | default('') | string) -%}
+          {%- set named = (disks | default([]) | selectattr('name', 'equalto', disk_ref) | list) -%}
+          {%- if (named | length) > 0 -%}
+            {%- set disk_raw = (named[0].disk | default('') | string) -%}
+          {%- else -%}
+            {%- set disk_raw = disk_ref -%}
+          {%- endif -%}
+          {%- if disk_raw | length == 0 -%}
+            {%- set dev = '' -%}
+          {%- elif disk_raw is match('^/') -%}
+            {%- set dev = disk_raw -%}
+          {%- else -%}
+            {%- set dev = '/dev/' ~ disk_raw -%}
+          {%- endif -%}
+          {%- if stype == 'nfs' -%}
+            {%- set content_default = 'iso,vztmpl,backup' -%}
+          {%- elif stype == 'dir' -%}
+            {%- set content_default = 'iso,vztmpl,backup,snippets' -%}
+          {%- else -%}
+            {%- set content_default = 'images,rootdir' -%}
+          {%- endif -%}
+          {%- set _ = ns.out.append({
+            'name': (s.name | default('') | string),
+            'type': stype,
+            'builtin': (s.builtin | default(false) | bool),
+            'shared': (s.shared | default(false) | bool),
+            'disk_ref': disk_ref,
+            'disk_dev': dev,
+            'content': (s.content | default(content_default) | string),
+            'path': (s.path | default('/mnt/' ~ (s.name | default('storage') | string)) | string),
+            'server': (s.server | default('') | string),
+            'export': (s.export | default('') | string),
+            'options': (s.options | default('') | string),
+            'vg_name': (s.vg_name | default('vg_' ~ ((s.name | default('disk')) | regex_replace('[^A-Za-z0-9_]+', '_'))) | string),
+            'thinpool': (s.thinpool | default('data') | string),
+            'extend_vg': (s.extend_vg | default('pve') | string),
+            'extend_thinpool': (s.extend_thinpool | default('data') | string)
+          }) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.out }}
+  changed_when: false
+
+- name: require os on hypervisor when storages are planned
+  ansible.builtin.assert:
+    that:
+      - (os | default('') | string | length) > 0
+    fail_msg: >-
+      Host {{ inventory_hostname }} has storages to prepare but os is unset.
+      Set os: rocky-* or os: proxmox-*.
+  when: (host_storages_plan | default([]) | length) > 0
+
+- name: validate planned storage types against host os
+  ansible.builtin.assert:
+    that:
+      - item.type in (storage_types_by_os[host_os_family] | default([]))
+    fail_msg: >-
+      storages[].type={{ item.type }} (name={{ item.name }}) is not valid for
+      {{ inventory_hostname }} os={{ os | default('') }} (family={{ host_os_family }}).
+      Allowed: {{ (storage_types_by_os[host_os_family] | default([])) | join(', ') }}.
+      Scope the entry with hosts: or os:, or pick a type this hypervisor supports.
+  loop: "{{ host_storages_plan | default([]) }}"
+  when: (host_storages_plan | default([]) | length) > 0
+
+- name: validate planned storage names
+  ansible.builtin.assert:
+    that:
+      - item.name | default('') | string | length > 0
+      - item.name is match('^[A-Za-z][A-Za-z0-9_\\-]*$')
+      - (item.name | string | length) <= 32
+    fail_msg: >-
+      storages[].name='{{ item.name }}' on {{ inventory_hostname }} must match
+      ^[A-Za-z][A-Za-z0-9_-]*$ and be at most 32 characters.
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type not in ['unused', 'extend_local_lvm']
+
+- name: validate disk-backed storages reference a host disk
+  ansible.builtin.assert:
+    that:
+      - (item.disk_dev | default('') | string | length) > 0
+    fail_msg: >-
+      storages[].name={{ item.name }} type={{ item.type }} on
+      {{ inventory_hostname }} needs storages[].disk (disks[].name or a
+      device path). Installer-created pools set builtin: true instead.
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type in (storage_types_require_disk | default([]))
+    - not (item.builtin | default(false) | bool)
+
+- name: validate nfs storages have server, export, and path
+  ansible.builtin.assert:
+    that:
+      - (item.server | default('') | string | length) > 0
+      - (item.export | default('') | string | length) > 0
+      - (item.path | default('') | string | length) > 0
+    fail_msg: >-
+      NFS storage '{{ item.name }}' on {{ inventory_hostname }} requires
+      server, export, and path.
+  loop: "{{ host_storages_plan | default([]) }}"
+  when: item.type == 'nfs'
+
+- name: validate dir storages have a path
+  ansible.builtin.assert:
+    that:
+      - (item.path | default('') | string | length) > 0
+    fail_msg: >-
+      Directory storage '{{ item.name }}' on {{ inventory_hostname }} requires
+      path (libvirt pool / pvesm dir mount).
+  loop: "{{ host_storages_plan | default([]) }}"
+  when:
+    - item.type == 'dir'
+    - not (item.builtin | default(false) | bool)

@@ -67,36 +67,41 @@ MNT="/mnt/openwrt-root"
 mkdir -p "${MNT}"
 if [ -n "${ROOT_PART}" ] && mount "${ROOT_PART}" "${MNT}"; then
   mkdir -p "${MNT}/etc/uci-defaults"
+  cat > "${MNT}/etc/config/network" <<'EOF_OPENWRT_NETWORK'
+{% include 'openwrt-network.config.j2' %}
+EOF_OPENWRT_NETWORK
+{% if not ((owrt_lan.dhcp | default(true)) | bool) %}
+  if [ -f "${MNT}/etc/config/dhcp" ]; then
+    tmp_dhcp="$(mktemp)"
+    awk '
+      BEGIN { skip=0 }
+      /^config dhcp '\''lan'\''/ {
+        print "config dhcp '\''lan'\''"
+        print "\toption interface '\''lan'\''"
+        print "\toption start '\''100'\''"
+        print "\toption limit '\''150'\''"
+        print "\toption leasetime '\''12h'\''"
+        print "\toption dhcpv4 '\''disabled'\''"
+        print "\toption dhcpv6 '\''disabled'\''"
+        print "\toption ra '\''disabled'\''"
+        print "\toption ignore '\''1'\''"
+        skip=1
+        next
+      }
+      skip && /^config / { skip=0 }
+      skip { next }
+      { print }
+    ' "${MNT}/etc/config/dhcp" > "${tmp_dhcp}"
+    cat "${tmp_dhcp}" > "${MNT}/etc/config/dhcp"
+    rm -f "${tmp_dhcp}"
+  fi
+{% endif %}
+  if [ -f "${MNT}/etc/config/system" ]; then
+    sed -i "s/option hostname .*/option hostname '{{ inventory_hostname }}'/" "${MNT}/etc/config/system"
+  fi
+  printf '%s\n' '{{ inventory_hostname }}' > "${MNT}/etc/hostname"
   cat > "${MNT}/etc/uci-defaults/99-ztp-network" <<'EOF_ZTP'
-#!/bin/sh
-set -e
-
-uci set network.lan.proto='{{ owrt_lan.proto | default("static") }}'
-{% if owrt_lan.ipaddr is defined and owrt_lan.ipaddr %}
-uci set network.lan.ipaddr='{{ owrt_lan.ipaddr }}'
-{% else %}
-uci set network.lan.ipaddr='{{ ansible_host }}'
-{% endif %}
-uci set network.lan.netmask='{{ owrt_lan.netmask | default("255.255.255.0") }}'
-{% if owrt_lan.gateway is defined and owrt_lan.gateway %}
-uci set network.lan.gateway='{{ owrt_lan.gateway }}'
-{% endif %}
-{% if owrt_lan.dns is defined and owrt_lan.dns %}
-uci set network.lan.dns='{{ owrt_lan.dns }}'
-{% endif %}
-
-uci set network.wan.proto='{{ owrt_wan.proto | default("dhcp") }}'
-{% if (owrt_wan.proto | default("dhcp")) == "pppoe" %}
-{% if owrt_wan.pppoe_username is defined and owrt_wan.pppoe_username %}
-uci set network.wan.username='{{ owrt_wan.pppoe_username }}'
-{% endif %}
-{% if owrt_wan.pppoe_password is defined and owrt_wan.pppoe_password %}
-uci set network.wan.password='{{ owrt_wan.pppoe_password }}'
-{% endif %}
-{% endif %}
-
-uci commit network
-/etc/init.d/network restart || true
+{% include 'openwrt-apply-network.sh.j2' %}
 EOF_ZTP
   chmod +x "${MNT}/etc/uci-defaults/99-ztp-network"
 

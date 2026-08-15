@@ -1,0 +1,8 @@
+---
+# Inventory-driven OpenWrt router services: DynDNS, nginx reverse proxy, ACME.
+- name: Configure OpenWrt routers
+  hosts: routers
+  gather_facts: false
+  become: false
+  roles:
+    - configure-router

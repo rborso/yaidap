@@ -1,0 +1,83 @@
+---
+# Nested Rocky 10 fake-HV on virt02. Soaks libvirt `prepare` storage
+# (dir extra disk + NFS) without rewriting live virt02.
+#
+# Dual-role: libvirt guest of virt02 (create) and Rocky hypervisor (prepare).
+# Guest bridge_name is the nested HV bridge; create prefers virt02 host_bridge_name.
+os: rocky-10
+legacy: false
+install_os: false
+configure_firewalld: false
+allow_management_nic_rewire: true
+vm_location: virt02
+provisioning_provider: libvirt
+
+memory: 4096
+cores: 2
+# Public DNS: OpenWrt 172.16.10.1 did not resolve Rocky mirrors during soak.
+dns: 8.8.8.8
+# Nested cloud image has no reliable path to EPEL/Rocky mirrors (slow/hung dnf).
+# Storage soak still runs; nfs-utils is installed from virt02 rpm cache.
+skip_dnf_packages: true
+# Skip cloud-image download during nested soak; virt02 already has the seeds.
+images: []
+
+tempxe_discovery:
+  enabled: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 20
+    storage: local
+  - name: disk1
+    disk: vdb
+    bootdisk: false
+    device: 1
+    format: qcow2
+    size: 8
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:de:10:01"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: true
+        hypervisor_uplink: n0p0
+        tag: ""
+        bridge_name: n0p0_lab_nw
+        ip: "{{ ansible_host }}"
+        default_route: true
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open: []
+        services_open: []
+  - name: n0p1
+    physical_network: mgmt_access_l1
+    mac_address: "52:54:00:de:10:02"
+    networks:
+      - zone: external
+        network_name: mgmt_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: true
+        hypervisor_uplink: n0p1
+        tag: ""
+        bridge_name: n0p1_mgmt_nw
+        ip: "192.168.1.212"
+        default_route: false
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []
