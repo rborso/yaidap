@@ -1,8 +1,7 @@
 ---
-# OpenWrt lab router VM on virt01.
-# LAN (first NIC) = untagged lab_nw; WAN (second NIC) = mgmt_nw PPPoE
-# passthrough (Huawei AC) + VLAN 10 bridged onto br-lan so mgmt-trunk
-# hosts can reach lab_nw.
+# OpenWrt lab router VM on bck (Fedora libvirt). Do not prepare bck.
+# LAN (first NIC) = USB-A untagged lab_nw (n0p1_lab_nw).
+# WAN (second NIC) = onboard family mgmt_nw PPPoE + VLAN 10 onto br-lan.
 # LAN DHCP stays off while TempXE is the lab DHCP server.
 os: openwrt-23
 legacy: false
@@ -11,7 +10,7 @@ openwrt_managed: true
 openwrt_root_password: "yaidap-lab-only"
 ansible_user: root
 ansible_remote_tmp: /tmp/.ansible/tmp
-vm_location: virt01
+vm_location: bck
 provisioning_provider: libvirt
 memory: 1024
 cores: 2
@@ -36,8 +35,8 @@ uplinks:
         pxe: false
         network_name: lab_nw
         vm_network: false
-        bridge_name: n0p0_homelab_nw
-        hypervisor_uplink: n0p0
+        bridge_name: n0p1_lab_nw
+        hypervisor_uplink: n0p1
         ip: "172.16.10.1"
         tcp_open:
           - 22
@@ -60,7 +59,7 @@ uplinks:
         network_name: mgmt_nw
         vm_network: false
         bridge_name: n0p0_mgmt_nw
-        hypervisor_uplink: n0p1
+        hypervisor_uplink: n0p0
         tcp_open:
           - 22
           - 80

@@ -26,6 +26,10 @@ storage_types_by_os:
     - dir
     - nfs
     - unused
+  fedora:
+    - dir
+    - nfs
+    - unused
   proxmox:
     - dir
     - nfs

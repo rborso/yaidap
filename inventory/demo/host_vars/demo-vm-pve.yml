@@ -1,22 +1,21 @@
 ---
-# Proxmox cloud-init guest on virt03 (Rocky 9).
+# libvirt cloud-init guest on virt03 (Rocky 9). Was Proxmox while virt03 ran PVE.
 os: rocky-9
 legacy: false
 configure_firewalld: false
-provisioning_provider: proxmox
+provisioning_provider: libvirt
 vm_location: virt03
-proxmox_vm_id: 100
 memory: 2048
 cores: 2
 
 disks:
   - name: bootdisk
-    disk: scsi0
+    disk: vda
     bootdisk: true
     device: 0
     format: qcow2
-    size: 8
-    storage: local-lvm
+    size: 15
+    storage: local
 
 uplinks:
   - name: n0p0
@@ -30,9 +29,7 @@ uplinks:
         pxe: false
         vm_network: false
         hypervisor_uplink: n0p0
-        bridge_name: vmbr0
-        # vmbr0 is untagged lab on the onboard NIC; do not inherit lab_nw VLAN 10.
-        tag: ""
+        bridge_name: n0p0_lab_nw
         ip: "{{ ansible_host }}"
         tcp_open:
           - 22

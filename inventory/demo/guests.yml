@@ -3,7 +3,7 @@ guests:
   hosts:
     openwrt01:
       ansible_host: 172.16.10.1
-      vm_location: virt01
+      vm_location: bck
     demo-vm-rocky:
       ansible_host: 172.16.10.170
       vm_location: virt02

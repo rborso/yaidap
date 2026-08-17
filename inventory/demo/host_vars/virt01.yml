@@ -1,5 +1,5 @@
 ---
-# Controller + TempXE. Hosts OpenWrt VM (openwrt01) on lab/mgmt bridges.
+# Rocky 9 libvirt HV (former Ansible/TempXE controller). OpenWrt now lives on bck.
 os: rocky-9
 legacy: false
 install_os: false

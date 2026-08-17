@@ -282,6 +282,28 @@
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
 
+- name: resolve qemu emulator path on hypervisor
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      for p in /usr/libexec/qemu-kvm /usr/bin/qemu-kvm /usr/bin/qemu-system-x86_64; do
+        if [ -x "$p" ]; then
+          echo "$p"
+          exit 0
+        fi
+      done
+      echo "/usr/libexec/qemu-kvm"
+      exit 1
+  register: qemu_emulator_probe
+  changed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+
+- name: set qemu emulator path for libvirt xml
+  ansible.builtin.set_fact:
+    qemu_emulator_path: "{{ qemu_emulator_probe.stdout | trim }}"
+  changed_when: false
+
 - name: detect e1000 pxe rom on hypervisor
   ansible.builtin.stat:
     path: "{{ pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-e1000.rom') }}"

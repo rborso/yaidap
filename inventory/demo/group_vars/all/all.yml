@@ -1,11 +1,11 @@
 ---
-# Live demo deployment on virt02 (Rocky libvirt) + virt03 (Proxmox target).
+# Live demo: controller virt03 (Rocky 10), HVs virt01/virt02, OpenWrt on bck.
 #
 # Dual L1 (after USB NIC cabling):
 #   onboard (n0p0) → homelab switch, lab_nw untagged (172.16.10.0/24)
 #   USB (n0p1)     → family mgmt, mgmt_nw untagged (192.168.1.0/24)
 # Mgmt-only hosts without USB homelab L1 reach lab_nw via VLAN 10 on mgmt trunk
-# (default_l2). OpenWrt on virt01 bridges n0p1 VLAN 10 ↔ n0p0 untagged lab.
+# (default_l2). OpenWrt on bck bridges WAN VLAN 10 ↔ USB untagged lab.
 memory: 2048
 cores: 2
 domain: lab.local
@@ -17,9 +17,9 @@ tempxe_dhcp_mode: server
 tempxe_dhcp_deny_unknown_clients: true
 # Provider DHCP off for PXE window — TempXE leases lab addresses (100–199).
 # Restore tempxe_dhcp_mode: proxy after tempxe_stop when router DHCP is back.
-# TempXE on virt01; bind to onboard homelab bridge (isolated from family Wi‑Fi).
-tempxe_server_ip: "172.16.10.2"
-tempxe_bind_interface: "n0p0_homelab_nw"
+# TempXE on virt03; bind to onboard lab bridge (isolated from family Wi‑Fi).
+tempxe_server_ip: "172.16.10.4"
+tempxe_bind_interface: "n0p0_lab_nw"
 tempxe_network_name: lab_nw
 proxmox_ai:
   enabled: false
@@ -47,7 +47,7 @@ storages:
     type: local
     shared: false
     path: /opt/local
-    os: [rocky]
+    os: [rocky, fedora]
   - name: local-lvm
     type: lvmthin
     builtin: true

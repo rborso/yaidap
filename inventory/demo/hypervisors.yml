@@ -1,15 +1,20 @@
 ---
 hypervisors:
   hosts:
+    # Rocky 9 libvirt HV (former controller). SSH lab .2 / family .225.
     virt01:
-      ansible_host: 192.168.1.225
-      ansible_connection: local
-    # Rocky 10 libvirt hypervisor (prepared). SSH lab .3 / mgmt .210.
+      ansible_host: 172.16.10.2
+    # Rocky 10 libvirt hypervisor (prepared). USB-A moved to bck; SSH lab .3 only.
     virt02:
-      ansible_host: 192.168.1.210
-    # Proxmox VE 9 hypervisor (installed). SSH on lab until vmbr1/mgmt is up.
+      ansible_host: 172.16.10.3
+    # Production Fedora libvirt host. Inventory-only HV for OpenWrt create.
+    # NEVER run --tags prepare / configure_firewalld against this host.
+    bck:
+      ansible_host: 192.168.1.40
+    # Rocky 10 controller + libvirt HV. SSH lab .4 / USB-C mgmt .203.
     virt03:
       ansible_host: 172.16.10.4
+      ansible_connection: local
     # Nested PVE 9 on virt02 — soak Proxmox prepare here, not on live virt03.
     nested-pve9:
       ansible_host: 172.16.10.174
