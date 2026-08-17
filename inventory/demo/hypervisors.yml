@@ -7,10 +7,6 @@ hypervisors:
     # Rocky 10 libvirt hypervisor (prepared). USB-A moved to bck; SSH lab .3 only.
     virt02:
       ansible_host: 172.16.10.3
-    # Production Fedora libvirt host. Inventory-only HV for OpenWrt create.
-    # NEVER run --tags prepare / configure_firewalld against this host.
-    bck:
-      ansible_host: 192.168.1.40
     # Rocky 10 controller + libvirt HV. SSH lab .4 / USB-C mgmt .203.
     virt03:
       ansible_host: 172.16.10.4

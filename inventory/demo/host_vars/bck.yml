@@ -1,13 +1,11 @@
 ---
 # Production Fedora 43 app host (Caddy, CoreDNS, NFS, WireGuard, Podman).
-# Inventory-only libvirt hypervisor for openwrt01. NEVER run:
-#   playbooks/configure-hypervisors.yml --tags prepare --limit bck
-#   playbooks/configure-hypervisors.yml --tags configure_firewalld --limit bck
+# Not in the hypervisors group. Present so openwrt01 vm_location resolves.
 # Host L2 is maintained by hand: onboard family stays n0p0_mgmt_nw (.40).
 # USB-A is untagged lab n0p1_lab_nw (.5). Do not nmcli connection up that
 # bridge while openwrt01 is running — NM drops the libvirt tap.
 # Existing VLAN 10 n0p0_homelab_nw is unused for host IP (cannot hairpin to
-# the local WAN tap). NEVER prepare / configure_firewalld this host.
+# the local WAN tap). NEVER add this host to hypervisors.yml or run prepare.
 os: fedora-43
 legacy: false
 install_os: false
