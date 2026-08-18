@@ -19,8 +19,9 @@ root-password-hashed = "$2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYd
 {% endif %}
 {% if pve.root_ssh_keys is defined and pve.root_ssh_keys | length > 0 %}
 root-ssh-keys = [{% for key in pve.root_ssh_keys %}"{{ key }}"{% if not loop.last %}, {% endif %}{% endfor %}]
-{% elif ssh_pubkey is defined %}
-root-ssh-keys = ["{{ ssh_pubkey }}"]
+{% elif ssh_pubkey is defined or (ssh_pubkeys | default([]) | length) > 0 %}
+{% set _root_keys = (([ssh_pubkey] if ssh_pubkey is defined and (ssh_pubkey | string | length) > 0 else []) + (ssh_pubkeys | default([]))) | unique | list %}
+root-ssh-keys = [{% for key in _root_keys %}"{{ key }}"{% if not loop.last %}, {% endif %}{% endfor %}]
 {% endif %}
 
 [network]

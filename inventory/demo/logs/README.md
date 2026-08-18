@@ -1,7 +1,9 @@
 # Demo deployment run logs
 
-Full `ansible-playbook -vv` output from live runs. Referenced from
-[docs/demo-deployment-run.md](../../../docs/demo-deployment-run.md).
+Full `ansible-playbook -vv` output from live runs. The 2026-08-12 index is
+[docs/demo-deployment-run.md](../../../docs/demo-deployment-run.md)
+(historical topology). Current procedure:
+[docs/demo-deployment.md](../../../docs/demo-deployment.md).
 
 | File | Step | Command |
 |---|---|---|

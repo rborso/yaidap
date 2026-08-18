@@ -1,19 +1,9 @@
 ---
 hypervisors:
   hosts:
-    # Rocky 9 libvirt HV (former controller). SSH lab .2 / family .225.
     virt01:
       ansible_host: 172.16.10.2
-    # Rocky 10 libvirt hypervisor (prepared). USB-A moved to bck; SSH lab .3 only.
     virt02:
       ansible_host: 172.16.10.3
-    # Rocky 10 controller + libvirt HV. SSH lab .4 / USB-C mgmt .203.
     virt03:
       ansible_host: 172.16.10.4
-      ansible_connection: local
-    # Nested PVE 9 on virt02 — soak Proxmox prepare here, not on live virt03.
-    nested-pve9:
-      ansible_host: 172.16.10.174
-    # Nested Rocky 10 on virt02 — soak libvirt prepare storage here, not on live virt02.
-    nested-rocky10:
-      ansible_host: 172.16.10.175

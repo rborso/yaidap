@@ -38,6 +38,7 @@
         'attach_mode': (nw.attach_mode | default('bridge')),
         'tag_override': (nw.tag is defined),
         'tag': (nw.tag if (nw.tag is defined) else ''),
+        'default_route': (nw.default_route if (nw.default_route is defined) else none),
         'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
       }) -%}
       {%- endfor -%}
@@ -600,6 +601,12 @@
       ROOTFS_DIR="${WORKDIR}/rootfs";
       rm -rf "${ROOTFS_DIR}";
       mkdir -p "${ROOTFS_DIR}";
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}
+      renice -n {{ tempxe_build_nice | int }} $$ >/dev/null 2>&1 || true;
+      {% endif %}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}
+      taskset -cp {{ tempxe_build_cpus }} $$ >/dev/null 2>&1 || true;
+      {% endif %}
       bsdtar -xzf {{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz -C "${ROOTFS_DIR}";
       install -m 0755 "${WORKDIR}/init" "${ROOTFS_DIR}/init";
       install -m 0644 {{ role_path }}/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz "${ROOTFS_DIR}/openwrt.img.gz";
@@ -926,6 +933,12 @@
   ansible.builtin.shell:
     cmd: |
       set -euo pipefail
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}
+      renice -n {{ tempxe_build_nice | int }} $$ >/dev/null 2>&1 || true
+      {% endif %}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}
+      taskset -cp {{ tempxe_build_cpus }} $$ >/dev/null 2>&1 || true
+      {% endif %}
       WORK="{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}"
       ROOT="${WORK}/root"
       ORIG_INITRD="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}/{{ tempxe_proxmox_iso_entry.initrd_path }}"
@@ -961,7 +974,7 @@
         test -f "${SQ}"
         NETMOD="${WORK}/netmods"
         rm -rf "${NETMOD}"
-        /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" \
+        /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" \
           "usr/lib/modules/${KVER}/kernel/drivers/net/ethernet" \
           "usr/lib/modules/${KVER}/kernel/drivers/net/usb" \
           "usr/lib/modules/${KVER}/kernel/drivers/net/mii.ko" \
@@ -971,11 +984,11 @@
           python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("firmware_paths") or []))' "${CATALOG}" > "${WORK}/fw-paths.txt"
           while IFS= read -r fwrel; do
             [ -n "${fwrel}" ] || continue
-            /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" \
+            /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" \
               "usr/lib/firmware/${fwrel}" || true
           done < "${WORK}/fw-paths.txt"
         else
-          /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs "${SQ}" "usr/lib/firmware/rtl_nic" || true
+          /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" "usr/lib/firmware/rtl_nic" || true
         fi
         mkdir -p "${ROOT}/lib/modules/${KVER}/kernel/drivers/net" "${ROOT}/lib/firmware"
         cp -a "${NETMOD}/usr/lib/modules/${KVER}/kernel/drivers/net/." "${ROOT}/lib/modules/${KVER}/kernel/drivers/net/"
@@ -1135,7 +1148,7 @@
       rm -f "${OUT}"
       (
         cd "${ROOT}"
-        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T0 -f -o "${OUT}"
+        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T{{ tempxe_build_threads | default(0) | int }} -f -o "${OUT}"
       )
   become: true
   connection: local
@@ -1159,11 +1172,17 @@
 - name: build image
   ansible.builtin.shell:
     cmd: >-
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}nice -n {{ tempxe_build_nice | int }}{% endif %}
       podman
       {% if tempxe_podman_root | default('') | length > 0 %}--root {{ tempxe_podman_root }}{% endif %}
       {% if tempxe_podman_runroot | default('') | length > 0 %}--runroot {{ tempxe_podman_runroot }}{% endif %}
-      build -t tempxe:rocky9 ./
+      build
+      --jobs {{ tempxe_build_jobs | default(1) | int }}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}--cpuset-cpus {{ tempxe_build_cpus }}{% endif %}
+      {% if (tempxe_build_memory | default('') | string | length) > 0 %}--memory {{ tempxe_build_memory }}{% endif %}
+      -t tempxe:rocky9 ./
     chdir: "{{ role_path }}/container/"
+  environment: "{{ {'GOMAXPROCS': (tempxe_build_threads | string)} if (tempxe_build_threads | default(0) | int) > 0 else {} }}"
   become: true
   connection: local
   delegate_facts: True

@@ -26,7 +26,7 @@
 
 - name: gather facts
   ansible.builtin.setup:
-  tags: [never, destroy, configure, prepare, configure_firewalld, check_host_details]
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details]
   when: not (openwrt_managed | default(false) | bool)
 
 - name: normalize host interfaces from uplinks when provided
@@ -57,6 +57,7 @@
         'attach_mode': (nw.attach_mode | default('bridge')),
         'tag_override': (nw.tag is defined),
         'tag': (nw.tag if (nw.tag is defined) else ''),
+        'default_route': (nw.default_route if (nw.default_route is defined) else none),
         'ifname': (nw.ifname | default(uplink.ifname | default(none))),
         'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
       }) -%}
@@ -102,30 +103,25 @@
   become: false
   throttle: 1
 
-- name: list physical network interfaces
-  ansible.builtin.shell:
-    cmd: |
-      for d in /sys/class/net/*; do
-        [ -L "$d" ] || continue
-        target="$(readlink "$d")"
-        case "$target" in
-          *virtual*) continue ;;
-        esac
-        basename "$d"
-      done
-  register: phy_if_list
+- name: list physical NICs with MAC addresses
+  ansible.builtin.script:
+    cmd: list_physical_nics.py
+  args:
+    executable: python3
+  register: phy_nic_map_raw
   changed_when: false
   tags: [never, configure, prepare, configure_firewalld]
+  when: not (openwrt_managed | default(false) | bool)
 
 - name: build mac to interface name map
   ansible.builtin.set_fact:
-    if_list: "{{ if_list|default([]) + [ {'ifname': item, 'mac_address': mac_address } ] }}"
-  loop: "{{ phy_if_list.stdout_lines }}"
-  vars:
-    mac_address: "{{ vars['ansible_' + item].macaddress }}"
-  when: item != 'lo'
+    if_list: "{{ phy_nic_map_raw.stdout | default('[]', true) | from_json }}"
   changed_when: false
   tags: [never, configure, prepare, configure_firewalld]
+  when:
+    - not (openwrt_managed | default(false) | bool)
+    - phy_nic_map_raw is defined
+    - phy_nic_map_raw.stdout is defined
 
 - name: make sure interfaces_dynamic is empty
   ansible.builtin.set_fact:
@@ -154,7 +150,7 @@
     interfaces_dynamic: "{{ interfaces_dynamic | default([]) + [ {'ip': ip, 'ifname': ifname, 'network_name': network_name, 'infra_dhcp': infra_dhcp, 'mac_address': mac_address, 'vm_network': vm_network, 'uplink': uplink, 'physical_network': physical_network, 'bridge_name': bridge_name, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'masquerade': masquerade, 'vrrp': vrrp, 'tcp_open': tcp_open, 'udp_open': udp_open, 'services_open': services_open, 'cidr': cidr, 'gw': gw, 'dns': dns, 'domain': domain, 'tag': tag, 'default_route': default_route } ] }}"
   loop: "{{ interfaces | flatten(levels=1) }}"
   vars:
-    ifname: "{{ (item.interface | default((if_list | selectattr('mac_address', 'search', item.mac_address | lower) | map(attribute='ifname') | first), true)) | default(omit, true) }}"
+    ifname: "{{ if_list | default([]) | yaidap_ifname_for_mac(item.mac_address) }}"
     zone: "{{ item.zone }}"
     model: "{{ item.model | default(omit) }}"
     cloudinit: "{{ item.cloudinit | default(false) }}"
@@ -185,7 +181,18 @@
           | default('')
         )
       }}
-    default_route: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='default_route') | first | default(true) }}"
+    default_route: >-
+      {{
+        item.default_route
+        if (item.default_route is defined and item.default_route is not none)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='default_route')
+          | first
+          | default(true)
+        )
+      }}
     bridge_name: >-
       {{
         item.bridge_name
@@ -209,14 +216,9 @@
       {{
         item.interface
         | default(
-            (
-              phy_if_list.stdout_lines[index]
-              if (
-                phy_if_list is defined
-                and (phy_if_list.stdout_lines | default([]) | length) > index
-              )
-              else omit
-            ),
+            item.uplink
+            if ((item.uplink_type | default('physical')) | string | lower) == 'bond'
+            else omit,
             true
           )
       }}
@@ -248,7 +250,18 @@
           | default('')
         )
       }}
-    default_route: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='default_route') | first | default(true) }}"
+    default_route: >-
+      {{
+        item.default_route
+        if (item.default_route is defined and item.default_route is not none)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='default_route')
+          | first
+          | default(true)
+        )
+      }}
     bridge_name: >-
       {{
         item.bridge_name
@@ -257,12 +270,28 @@
     tcp_open: "{{ item.tcp_open }}"
     udp_open: "{{ item.udp_open }}"
     services_open: "{{ item.services_open }}"
-  loop_control:
-    index_var: index
   tags: [never, destroy, configure, prepare, configure_firewalld]
   changed_when: false
   when:
     - item.mac_address is not defined or item.mac_address is none or (item.mac_address | string | trim | length) == 0
+
+- name: require a live NIC for every inventory MAC
+  ansible.builtin.assert:
+    that:
+      - (item.ifname | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Host {{ inventory_hostname }} has no live NIC for MAC
+      {{ item.mac_address | default('?') }}
+      (uplink={{ item.uplink | default('?') }}, network={{ item.network_name | default('?') }}).
+      Kernel ifnames are resolved from MAC at prepare time; inventory interface:
+      is ignored. Live NICs: {{ if_list | default([]) | map(attribute='ifname') | list }}.
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  when:
+    - if_list is defined
+    - item.mac_address is defined
+    - item.mac_address is not none
+    - (item.mac_address | string | trim | length) > 0
+  tags: [never, configure, prepare, configure_firewalld]
 
 - name: configure hosts
   import_tasks: configure_hosts.yml
@@ -274,7 +303,6 @@
   when:
     - configure_ignore_lid_switch | default(true) | bool
     - (ansible_service_mgr | default('')) == 'systemd'
-    - not ((os | default('') | string | lower).startswith('proxmox'))
 
 - name: configure ntp
   import_tasks: configure_ntp.yml

@@ -1,9 +1,12 @@
-# Demo deployment run log — 2026-08-12
+# Demo deployment run log — 2026-08-12 (historical)
 
-Live execution on **virt01** (controller). Full Ansible output is in
+**This log is not the current walkthrough.** Topology at the time: virt01 was
+the Ansible/TempXE controller; virt02 Rocky; virt03 targeted as Proxmox; USB
+wiring differed. Follow [demo-deployment.md](demo-deployment.md) for the
+current empty-inventory → discovery → install → guests procedure.
+
+Live execution on **virt01** (then the controller). Full Ansible output is in
 [`inventory/demo/logs/`](../inventory/demo/logs/) (`ansible-playbook -vv`).
-
-Walkthrough reference: [demo-deployment.md](demo-deployment.md).
 
 ---
 
@@ -262,6 +265,6 @@ discovery was used for virt02 instead.
 
 ## Related
 
-- [demo-deployment.md](demo-deployment.md) — canonical step-by-step
+- [demo-deployment.md](demo-deployment.md) — current walkthrough (this file is a 2026-08-12 log)
 - [inventory/demo/logs/README.md](../inventory/demo/logs/README.md) — log index
 - [inventory/demo/generated/session-status.json](../inventory/demo/generated/session-status.json) — machine-readable status

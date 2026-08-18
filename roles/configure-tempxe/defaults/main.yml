@@ -9,6 +9,16 @@ tempxe_container_name: pxe-server
 # Prefer this writable, SELinux-labeled content tree for ISO binds when present
 # (e.g. /var/lib/yaidap-tempxe/rocky-9). Falls back to role container/<iso>.
 tempxe_content_root: /var/lib/yaidap-tempxe
+# Cap controller CPU during TempXE image / initrd builds on a shared host.
+# threads: zstd -T and unsquashfs -processors; 0 = zstd -T0 (all cores).
+# jobs: podman build parallel stages. cpus/memory: podman --cpuset-cpus / --memory.
+# nice: nice(1) for podman build and local packing; 0 = unchanged.
+tempxe_build_threads: 0
+tempxe_build_jobs: 1
+tempxe_build_cpus: ""
+tempxe_build_memory: ""
+tempxe_build_nice: 0
+tempxe_unsquashfs_processors_opt: "{{ ('-processors ' ~ (tempxe_build_threads | int)) if (tempxe_build_threads | default(0) | int) > 0 else '' }}"
 # tempxe_start refuses when reinstall-armed hosts are in the play unless confirmed.
 tempxe_require_confirm: true
 tempxe_confirm: false

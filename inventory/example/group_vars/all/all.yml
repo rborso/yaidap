@@ -7,6 +7,12 @@ configure_ntp: false
 configure_firewalld: true
 tempxe_server_ip: "{{ hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1') }}"
 tempxe_dhcp_mode: server
+# Optional: cap TempXE image/initrd CPU on a shared controller (0 threads = all cores).
+# tempxe_build_threads: 1
+# tempxe_build_jobs: 1
+# tempxe_build_cpus: "0,1"
+# tempxe_build_memory: "2g"
+# tempxe_build_nice: 10
 proxmox_ai:
   enabled: false
   network_source: from-dhcp

@@ -71,7 +71,7 @@
     fail_msg: >-
       vm_network interface for network '{{ item.network_name | default('undefined') }}'
       on hypervisor {{ inventory_hostname }} has no resolved ifname.
-      Verify interface MAC mapping and host_vars interface mac_address values.
+      Verify MAC mapping in host_vars (do not hard-code installer NIC names).
   loop: "{{ interfaces_dynamic | default([]) }}"
   when: item.vm_network | default(false) | bool
 
@@ -89,15 +89,8 @@
       {%- set out = [] -%}
       {%- for member_name in (item.members | default([])) -%}
         {%- set member_uplink = (uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
-        {%- set explicit_ifname = (member_uplink.interface | default('')) -%}
-        {%- set mapped_ifname = (
-              if_list | default([])
-              | selectattr('mac_address', 'search', (member_uplink.mac_address | default('') | lower))
-              | map(attribute='ifname')
-              | first
-              | default('')
-            ) -%}
-        {%- set member_ifname = (explicit_ifname if (explicit_ifname | string | trim | length) > 0 else mapped_ifname) -%}
+        {%- set mapped_ifname = (if_list | default([]) | yaidap_ifname_for_mac(member_uplink.mac_address | default(''))) -%}
+        {%- set member_ifname = mapped_ifname -%}
         {%- if (member_ifname | string | trim | length) > 0 -%}
           {%- set _ = out.append(member_ifname) -%}
         {%- endif -%}
@@ -107,15 +100,8 @@
       {%- set missing = [] -%}
       {%- for member_name in (item.members | default([])) -%}
         {%- set member_uplink = (uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
-        {%- set explicit_ifname = (member_uplink.interface | default('')) -%}
-        {%- set mapped_ifname = (
-              if_list | default([])
-              | selectattr('mac_address', 'search', (member_uplink.mac_address | default('') | lower))
-              | map(attribute='ifname')
-              | first
-              | default('')
-            ) -%}
-        {%- set member_ifname = (explicit_ifname if (explicit_ifname | string | trim | length) > 0 else mapped_ifname) -%}
+        {%- set mapped_ifname = (if_list | default([]) | yaidap_ifname_for_mac(member_uplink.mac_address | default(''))) -%}
+        {%- set member_ifname = mapped_ifname -%}
         {%- if (member_ifname | string | trim | length) == 0 -%}
           {%- set _ = missing.append(member_name) -%}
         {%- endif -%}
@@ -140,8 +126,8 @@
       - item.unresolved_members | length == 0
     fail_msg: >-
       Bond uplink '{{ item.name }}' on {{ inventory_hostname }} has unresolved members:
-      {{ item.unresolved_members }}. Ensure each member uplink has interface or mac_address
-      that maps to a local NIC.
+      {{ item.unresolved_members }}. Ensure each member uplink has mac_address
+      that maps to a live NIC (inventory interface: is ignored).
   loop: "{{ hypervisor_bond_configs | default([]) }}"
   when: (hypervisor_bond_configs | default([]) | length) > 0
 

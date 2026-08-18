@@ -1,42 +1,27 @@
 # Demo inventory (`inventory/demo/`)
 
-Step-by-step lab deployment on **virt01** (controller + TempXE), **virt02**
-(Rocky libvirt), **virt03** (Proxmox).
+Runnable lab copy. Walkthrough:
+[docs/demo-deployment.md](../../docs/demo-deployment.md)
+(empty inventory → discovery → virt01 Proxmox 9 / virt02 Rocky 10 / virt03
+Rocky 9 → four guests → destroy). Controller is **bck**. Never `prepare` bck.
 
-**Live run (2026-08-12):** [docs/demo-deployment-run.md](../../docs/demo-deployment-run.md)  
-**Full `-vv` logs:** [logs/](logs/)
+**Historical run log (2026-08-12, old topology):**
+[docs/demo-deployment-run.md](../../docs/demo-deployment-run.md)
 
 ## Layout
 
 ```text
 inventory/demo/
-  group_vars/all/all.yml     # shared networks, tempxe, ssh key
-  hypervisors.yml            # virt02, virt03
-  guests.yml                 # openwrt01, demo-vm-*, nested-pve9 (libvirt create)
-  host_vars/                 # current phase host + guest vars
+  group_vars/all/all.yml
+  controllers.yml            # bck, local connection
+  hypervisors.yml            # virt01, virt02, virt03
+  guests.yml
+  host_vars/                 # live host + guest vars (not reset by the walkthrough text)
   examples/
-    01-discovery/host_vars/  # Phase 4 — PXE discovery only
-    02-install/host_vars/  # Phase 7–8 — OS install
+    01-discovery/host_vars/  # PXE discovery stubs
+    02-install/host_vars/    # OS install (PVE 9 / Rocky 10 / Rocky 9)
+    03-guests/               # four demo VMs + guests.yml snippet
 ```
 
-## Phases (quick index)
-
-| Phase | What | Key files |
-|---|---|---|
-| 1 | `cp -a inventory/example inventory/demo` | whole tree |
-| 2 | Shared lab network + tempxe on virt01 | `group_vars/all/all.yml` |
-| 3 | Register targets | `hypervisors.yml` |
-| 4–5 | PXE discovery | `examples/01-discovery/host_vars/*.yml` |
-| 6–7 | Notes → install host_vars | `generated/host_vars/*.yml` (`collect_discovery`) |
-| 8 | PXE install Rocky + Proxmox | `host_vars/virt02.yml`, `virt03.yml` |
-| 9 | `prepare` hypervisors | virt02 libvirt; nested-pve9 PVE soak; not virt03 until soak |
-| 10 | Create guests | `guests.yml` (`openwrt01` on virt01 first), `demo-vm-*.yml` |
-
-## Current lab state (operator notes)
-
-| Host | As of last run | Notes |
-|---|---|---|
-| virt02 | Rocky 10, libvirt prepared | `demo-vm-rocky` @ `.170` **running**; nested-pve9 soak target |
-| virt03 | Proxmox VE 9 installed | SSH `root@172.16.10.4`; **do not prepare** until nested-pve9 soaks |
-
-Update this table as you progress through the walkthrough.
+Copy from `examples/` into `host_vars/` / `guests.yml` as the walkthrough says.
+Do not treat live `host_vars/` as the phase snippets.

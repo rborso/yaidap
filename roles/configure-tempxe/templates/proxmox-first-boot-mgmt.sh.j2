@@ -9,6 +9,21 @@ BRIDGE="{{ interfaces[0].bridge_name | default('vmbr0') }}"
 
 log() { echo "yaidap-first-boot-mgmt: $*"; }
 
+ignore_lid() {
+  install -d -m 0755 /etc/systemd/logind.conf.d
+  cat > /etc/systemd/logind.conf.d/99-yaidap-lid.conf <<'EOF'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+  systemctl daemon-reload || true
+  systemctl restart systemd-logind || true
+  log "lid close set to ignore"
+}
+
+ignore_lid
+
 if_by_mac() {
   local want="$1" iface mac
   want="$(echo "$want" | tr 'A-F' 'a-f')"

@@ -1,8 +1,9 @@
 ---
-# Phase 4 — PXE discovery only. Onboard homelab; USB mgmt (PXE NIC).
+# PXE discovery only. Onboard lab only (no USB).
+# install_os: true arms the PXE menu; discovery kickstart does not wipe disks.
 os: rocky-9
 legacy: false
-install_os: false
+install_os: true
 configure_firewalld: false
 
 tempxe_discovery:
@@ -30,21 +31,7 @@ uplinks:
         tag: ""
         vm_network: false
         ip: "172.16.10.4"
-        tcp_open:
-          - 22
-        udp_open: []
-        services_open: []
-  - name: n0p1
-    physical_network: mgmt_access_l1
-    mac_address: "60:7d:09:7d:d1:c9"
-    networks:
-      - zone: external
-        model: e1000
-        cloudinit: false
-        pxe: false
-        network_name: mgmt_nw
-        vm_network: false
-        ip: "192.168.1.203"
+        default_route: true
         tcp_open:
           - 22
         udp_open: []

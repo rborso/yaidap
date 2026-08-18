@@ -114,6 +114,20 @@
   when: (uplinks | default([]) | length) > 0
   tags: [ always ]
 
+- name: require mac_address on physical hypervisor uplinks
+  ansible.builtin.assert:
+    that:
+      - (item.mac_address | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Uplink '{{ item.name | default('?') }}' on {{ inventory_hostname }} is
+      physical and must set mac_address. Kernel ifnames are resolved from that
+      MAC at prepare time; do not rely on interface: across OS reinstalls.
+  loop: "{{ uplinks | default([]) }}"
+  when:
+    - inventory_hostname in (groups['hypervisors'] | default([]))
+    - (item.type | default('physical') | string | lower) != 'bond'
+  tags: [ always ]
+
 - name: validate host IPs are unique per network_name
   ansible.builtin.assert:
     that:

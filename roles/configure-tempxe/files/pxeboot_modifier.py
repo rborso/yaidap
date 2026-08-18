@@ -206,7 +206,8 @@ class MyRequestHandler(http.server.BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     PORT = int(os.getenv("TEMPXE_API_PORT", "18080"))
+    BIND = os.getenv("TEMPXE_BIND_IP") or "0.0.0.0"
     socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("0.0.0.0", PORT), MyRequestHandler) as httpd:
-        print(f"Serving at port {PORT} on all interfaces")
+    with socketserver.TCPServer((BIND, PORT), MyRequestHandler) as httpd:
+        print(f"Serving at port {PORT} on {BIND}")
         httpd.serve_forever()

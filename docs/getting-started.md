@@ -11,8 +11,9 @@ Ansible 2.14+, SSH as `remote_user` (default `linux`), Python `netaddr`.
 
 ## Main workflow
 
-**[Discovery → inventory → create](discovery-to-create.md)** — start here for the
-full path from hardware draft to a guest VM.
+**[Discovery → inventory → create](discovery-to-create.md)** — generic path from
+hardware draft to a guest VM. Concrete lab:
+**[demo-deployment.md](demo-deployment.md)**.
 
 Before bare-metal `prepare`, read **[prepare and firewalld safety](prepare-safety.md)**.
 

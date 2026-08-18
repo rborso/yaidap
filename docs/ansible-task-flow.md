@@ -31,8 +31,10 @@ normalize uplinks → interfaces    [prepare, configure, firewalld, check_host_d
 validate_inventory                [validate, prepare, configure, firewalld, destroy, check_host_details]
 list physical NICs + MAC map      [prepare, configure, firewalld]
 build interfaces_dynamic          [prepare, configure, firewalld]
+  (ifname from live MAC, not inventory interface:)
+require live NIC for each MAC     [prepare, configure, firewalld]
 configure_hosts (hostname, /etc/hosts)     [prepare]
-configure_lid_switch              [prepare, configure]
+configure_lid_switch              [prepare, configure]  (systemd, including Proxmox)
 configure_ntp                     [prepare, configure]  (if enabled)
 configure_firewalld               [prepare, configure_firewalld]  (if enabled)
 configure_packages                [prepare, configure]

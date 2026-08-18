@@ -1,14 +1,32 @@
 ---
-# Rocky 9 libvirt HV (former Ansible/TempXE controller). OpenWrt now lives on bck.
-os: rocky-9
+# Proxmox VE 9 install from 2026-08-18 discovery. Wipes nvme0n1 (not the 0B SD reader).
+os: proxmox-9
 legacy: false
 install_os: false
 configure_firewalld: false
 allow_management_nic_rewire: true
+ansible_user: root
+ansible_python_interpreter: /usr/bin/python3
+
+tempxe_discovery:
+  enabled: false
+
+proxmox_ai:
+  enabled: true
+  network_source: from-answer
+  embed_iso_in_initrd: false
+  root_password: "yaidap-lab-only"
+  disk_list:
+    - nvme0n1
+  fqdn: "virt01.lab.local"
+
+proxmox_bridge_map:
+  lab_nw: vmbr0
+  mgmt_nw: vmbr1
 
 disks:
   - name: bootdisk
-    disk: nvme0n1
+    disk: disk/by-id/nvme-Samsung_SSD_980_500GB_S64DNL0T501915W
     bootdisk: true
     device: 0
     size: 466
@@ -27,18 +45,18 @@ uplinks:
         network_name: lab_nw
         tag: ""
         vm_network: true
-        bridge_name: n0p0_homelab_nw
+        bridge_name: vmbr0
         ip: "172.16.10.2"
-        default_route: false
+        default_route: true
         tcp_open:
           - 22
-        udp_open:
-          - 67
-          - 68
+          - 8006
+          - 5900-5999
+        udp_open: []
         services_open: []
   - name: n0p1
     physical_network: mgmt_access_l1
-    interface: enp0s20f0u1
+    interface: enx000ec6af2649
     mac_address: "00:0e:c6:af:26:49"
     networks:
       - zone: external
@@ -47,11 +65,11 @@ uplinks:
         pxe: false
         network_name: mgmt_nw
         vm_network: true
-        bridge_name: n0p0_mgmt_nw
-        ip: "192.168.1.225"
-        default_route: true
+        bridge_name: vmbr1
+        ip: "192.168.1.2"
+        default_route: false
         tcp_open:
           - 22
-          - 18080
+          - 8006
         udp_open: []
         services_open: []

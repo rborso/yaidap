@@ -3,8 +3,9 @@
 Sanitized starter hosts. Copy this tree and replace MACs/IPs/keys.
 
 **End-to-end demo:** [demo-deployment.md](../../docs/demo-deployment.md) walks
-through `hv01` (blank disk → PXE → hypervisor) and `vm01` (first guest) with
-concrete commands.
+through `inventory/demo/` (virt01–03 discovery, OS install, guests) with
+concrete commands. This `example/` tree is the sanitized schema contract
+(`hv01`, dual-L1, bond).
 
 | Host | Role | Network pattern |
 |---|---|---|

@@ -15,7 +15,7 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 ## Read first
 
 - `README.md`
-- `docs/demo-deployment.md` — step-by-step virt01/virt02/virt03 walkthrough
+- `docs/demo-deployment.md` — example lab: empty inventory → discovery → virt01 PVE 9 / virt02 Rocky 10 / virt03 Rocky 9 → guests
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
 - `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`

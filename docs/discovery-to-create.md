@@ -58,7 +58,8 @@ Open `generated/host_vars/<hostname>.yml`. Replace every `CHANGE_ME`:
 | `uplinks[].networks[].network_name` | Entry from `group_vars/all` `networks` (e.g. `mgmt_nw`, `lab_nw`) |
 | `networks` in `group_vars/all` | CIDR, gateway, VLAN `tag`, DNS — shared lab objects |
 | `ansible_host` | Management IP in `hypervisors.yml` / `guests.yml` |
-| `mac_address` | Already filled; verify against `notes.nics` |
+| `mac_address` | Already filled; verify against `notes.nics`. This is the stable NIC id. |
+| `interface` | Discovery kernel name (hint). Do **not** treat it as required — `prepare` maps MAC → live ifname (Rocky `enp…` vs PVE `enx…`). |
 | `vm_network` | `true` on HV uplinks that should become libvirt bridges |
 | `configure_firewalld` | Leave `false` until bridges work; see [prepare-safety.md](prepare-safety.md) |
 
@@ -150,6 +151,7 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 
 ## Related
 
+- [demo-deployment.md](demo-deployment.md) — example lab (empty inventory → discovery → install → guests)
 - [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / guests
 - [getting-started.md](getting-started.md) — install deps, tempxe, tags
 - [prepare-safety.md](prepare-safety.md) — when `prepare` / firewalld is risky

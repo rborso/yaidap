@@ -31,6 +31,7 @@ uplinks:
           - 53
         services_open: []
   # Bond members — referenced by n0p1.members; no networks of their own.
+  # interface: is a hint; prepare binds members by mac_address.
   - name: n0p1m0
     interface: eth1
     mac_address: "00:11:22:33:44:71"

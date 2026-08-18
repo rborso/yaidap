@@ -1,6 +1,7 @@
 ---
 # Production Fedora 43 app host (Caddy, CoreDNS, NFS, WireGuard, Podman).
-# Not in the hypervisors group. Present so openwrt01 vm_location resolves.
+# Ansible / TempXE controller. Not in the hypervisors group.
+# Present so openwrt01 vm_location resolves.
 # Host L2 is maintained by hand: onboard family stays n0p0_mgmt_nw (.40).
 # USB-A is untagged lab n0p1_lab_nw (.5). Do not nmcli connection up that
 # bridge while openwrt01 is running — NM drops the libvirt tap.

@@ -41,6 +41,7 @@ uplinks:
   - name: n{{ loop.index0 }}p0
     physical_network: CHANGE_ME
     model: "{{ iface.model | default('virtio') }}"
+    # Discovery-time kernel name (hint only). prepare resolves ifname from mac_address.
     interface: "{{ iface.discovered_ifname }}"
     mac_address: "{{ iface.mac_address }}"
     networks:

@@ -1,0 +1,38 @@
+---
+# PXE discovery only. Onboard lab is the PXE NIC. USB MAC filled from notes.json.
+# install_os: true arms the PXE menu; discovery kickstart does not wipe disks.
+os: rocky-9
+legacy: false
+install_os: true
+configure_firewalld: false
+
+tempxe_discovery:
+  enabled: true
+  reboot_delay_seconds: 2
+
+disks:
+  - name: bootdisk
+    disk: CHANGE_ME_AFTER_DISCOVERY
+    bootdisk: true
+    device: 0
+    size: 100
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "e8:6a:64:56:e3:93"
+    networks:
+      - zone: lab
+        model: e1000
+        cloudinit: false
+        pxe: true
+        network_name: lab_nw
+        tag: ""
+        vm_network: false
+        ip: "172.16.10.2"
+        default_route: true
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

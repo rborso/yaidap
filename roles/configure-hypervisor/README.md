@@ -22,3 +22,5 @@ ansible-playbook playbooks/configure-hypervisors.yml --tags prepare --limit hv01
 ```
 
 Runs after `configure-common` in `configure-hypervisors.yml` so `interfaces_dynamic` is available.
+Physical bridge ports and bond members are matched by `mac_address` on the live host
+(Rocky `enp…` vs Debian/Proxmox `enx…` USB names). Do not pin installer ifnames.

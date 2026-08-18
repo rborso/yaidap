@@ -16,7 +16,7 @@ disks:
 uplinks:
   - name: n0p0
     physical_network: default_l2
-    # Prefer mac_address for stable NIC binding on bare metal.
+    # Prefer mac_address. prepare maps it to the live kernel ifname.
     mac_address: "00:11:22:33:44:55"
     networks:
       - zone: external

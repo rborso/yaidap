@@ -1,17 +1,39 @@
 ---
+# Laptop HVs (virt01) suspend on lid close by default. Ignore lid in logind
+# so prepare/create keep running with the lid shut. Does not cover the
+# Anaconda/PVE installer live environment (no target OS logind yet).
 
-- name: configure systemd-logind to ignore lid close
-  ansible.builtin.ini_file:
-    path: /etc/systemd/logind.conf
-    section: Login
-    option: HandleLidSwitch
-    value: ignore
-    no_extra_spaces: true
+- name: ensure systemd-logind drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    mode: "0755"
+
+- name: ignore laptop lid close in systemd-logind
+  ansible.builtin.template:
+    src: 99-yaidap-lid.conf.j2
+    dest: /etc/systemd/logind.conf.d/99-yaidap-lid.conf
     mode: "0644"
-  register: handle_lid_switch_config
+  register: yaidap_lid_logind
 
-- name: restart systemd-logind when lid switch configuration changes
+- name: check UPower lid config
+  ansible.builtin.stat:
+    path: /etc/UPower/UPower.conf
+  register: yaidap_upower_conf
+
+- name: ignore lid in UPower when present
+  ansible.builtin.lineinfile:
+    path: /etc/UPower/UPower.conf
+    regexp: '^#?IgnoreLid='
+    line: IgnoreLid=true
+  register: yaidap_lid_upower
+  when: yaidap_upower_conf.stat.exists | default(false)
+
+- name: restart systemd-logind when lid configuration changes
   ansible.builtin.systemd_service:
     name: systemd-logind
     state: restarted
-  when: handle_lid_switch_config is changed
+    daemon_reload: true
+  when: >-
+    (yaidap_lid_logind is changed)
+    or (yaidap_lid_upower is changed | default(false))

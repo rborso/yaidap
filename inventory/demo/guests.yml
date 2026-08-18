@@ -1,9 +1,7 @@
 ---
+# Walkthrough guests (Step 8). No VMs on virt03. Copy into inventory/demo/guests.yml.
 guests:
   hosts:
-    openwrt01:
-      ansible_host: 172.16.10.1
-      vm_location: bck
     demo-vm-rocky:
       ansible_host: 172.16.10.170
       vm_location: virt02
@@ -12,19 +10,11 @@ guests:
       vm_location: virt02
     demo-vm-pve:
       ansible_host: 172.16.10.171
-      vm_location: virt03
+      vm_location: virt01
     demo-vm-pve10:
       ansible_host: 172.16.10.173
-      vm_location: virt03
-    nested-pve9:
-      ansible_host: 172.16.10.174
-      vm_location: virt02
-    nested-rocky10:
-      ansible_host: 172.16.10.175
-      vm_location: virt02
+      vm_location: virt01
 
-# Production Fedora. Not in hypervisors — prepare will not target it.
-# Loaded with guests so openwrt01 vm_location: bck resolves.
 external:
   hosts:
     bck:

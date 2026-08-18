@@ -1,9 +1,11 @@
 ---
-# Live demo: controller virt03 (Rocky 10), HVs virt01/virt02, OpenWrt on bck.
+# Live demo: controller bck (Fedora), HVs virt01/virt02/virt03, OpenWrt on bck.
 #
-# Dual L1 (after USB NIC cabling):
+# virt01/virt03 dual L1:
 #   onboard (n0p0) → homelab switch, lab_nw untagged (172.16.10.0/24)
-#   USB (n0p1)     → family mgmt, mgmt_nw untagged (192.168.1.0/24)
+#   USB     (n0p1) → family mgmt, mgmt_nw untagged (192.168.1.0/24)
+# bck (controller) is reversed: onboard family n0p0_mgmt_nw (.40),
+# USB lab n0p1_lab_nw (.5). NEVER prepare bck.
 # Mgmt-only hosts without USB homelab L1 reach lab_nw via VLAN 10 on mgmt trunk
 # (default_l2). OpenWrt on bck bridges WAN VLAN 10 ↔ USB untagged lab.
 memory: 2048
@@ -17,10 +19,16 @@ tempxe_dhcp_mode: server
 tempxe_dhcp_deny_unknown_clients: true
 # Provider DHCP off for PXE window — TempXE leases lab addresses (100–199).
 # Restore tempxe_dhcp_mode: proxy after tempxe_stop when router DHCP is back.
-# TempXE on virt03; bind to onboard lab bridge (isolated from family Wi‑Fi).
-tempxe_server_ip: "172.16.10.4"
-tempxe_bind_interface: "n0p0_lab_nw"
+# TempXE on bck; bind to USB lab bridge (isolated from family Wi‑Fi / Caddy on .40).
+tempxe_server_ip: "172.16.10.5"
+tempxe_bind_interface: "n0p1_lab_nw"
 tempxe_network_name: lab_nw
+# bck is a 4-thread production host. Cap TempXE image/initrd CPU.
+tempxe_build_threads: 1
+tempxe_build_jobs: 1
+tempxe_build_cpus: "0,1"
+tempxe_build_memory: "2g"
+tempxe_build_nice: 10
 proxmox_ai:
   enabled: false
   network_source: from-answer
@@ -38,7 +46,10 @@ legacy: false
 dns: 172.16.10.1
 libvirt_dir: "/opt/local"
 alphabet: abcdefghijklmnopqrstuvwxyz
-ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local"
+ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDD2Ras6bni3y/ZjvGCEKPRvyWPyBb+tABG/fS11uSFDgByphnrvlgRBbW1MRjTJxOwet+6y4ZeDSksylRb12qFsh6TZJZ5ZtHAgqSZMCLjfZ0UjppiGvoeprcMSrr648Ij5eASezi1DKKDetpTAGwulg1DdLlINv+FBcLnnnm+WHT43RajRuYYm3fG8gZe+81XicnfprK5C76SLvgHmDH/MfLGwqj27cj6czcLn7zAwZ7HnhODJ1IcmkvC33/v2WaX/+6erUMHCZradNePGYKogsekZcmocF2GlyXQgjhnDKWOqY6vL5uRn1Bz7lOEaA+U4w9R7kbGpv8KNF8GXoSJO4LKJ02GCSkpJZIBbDL4bp2wpwjf9URA4hCf8Nqk0KBJHZQy/qV2Z3n81ZkqkBWsJ8fYaBVbhHRjnpDmnkbT8zkuBMxlemjsyqJzCbHYepqeLrQy8eWfcGcgcTIG3cVVvpMNkrkEBLfO19JgmBXxhEgu81EE8TYpzsEbL6+k4E="
+# Extra keys appended in kickstart %post (Anaconda sshkey takes one key).
+ssh_pubkeys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICc1HPI+d2zS/vgGc7pNvRUvB0GIEGJzAkENvMwEoUvI linux@bck.otthol.local"
 cloudinit_user: linux
 cloudinit_password: "yaidap-lab-only"
 
@@ -79,6 +90,9 @@ storages:
     shared: true
     hosts: [nested-pve9, nested-rocky10]
 
+# Catalog default_route is mgmt_nw. Dual-L1 HVs (virt01/virt03, nested soak)
+# override so lab_nw is the host default. bck keeps family as default
+# (Caddy on .40) — do not prepare bck.
 networks:
   - network_name: mgmt_nw
     cidr: 192.168.1.0/24

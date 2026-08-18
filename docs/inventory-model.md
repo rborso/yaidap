@@ -18,7 +18,7 @@ Canonical L2/L3 networks referenced by name from host `uplinks`.
 | `domain` | DNS suffix |
 | `tag` | Default VLAN tag; empty string means untagged |
 | `physical_network` | Default logical fabric / trunk name |
-| `default_route` | Whether this network should own the default route |
+| `default_route` | Catalog default for whether this L3 owns the host default route |
 
 `tag` and `physical_network` on `networks[]` are **defaults**. An uplink attachment may
 override them (see below) so the same L3 object can be presented with different L1
@@ -185,9 +185,11 @@ Important fields:
 |---|---|
 | `uplinks[].name` | Uplink id; default bridge names derive from it |
 | `uplinks[].physical_network` | Fabric name for this NIC (used when attachment omits override) |
-| `mac_address` / `ifname` | How the physical NIC is selected |
+| `mac_address` | Required on physical HV uplinks (and bond members). Kernel ifname is resolved from this MAC on the live host. |
+| `ifname` / `interface` | Optional discovery-time hint only. `prepare` / firewalld / bonds ignore it when a MAC is set. |
 | `networks[].network_name` | Must exist in `networks` |
 | `networks[].tag` | Optional override of `networks[].tag` for this attachment only (`""` = untagged) |
+| `networks[].default_route` | Optional override of `networks[].default_route` for this attachment only |
 | `networks[].physical_network` | Optional override of fabric name for this attachment |
 | `networks[].vm_network` | Hypervisor creates a guest bridge (`n0p0_lab_nw` on libvirt / `vmbr*` on Proxmox) |
 | `networks[].bridge_name` | Optional explicit bridge name |
@@ -198,15 +200,21 @@ Effective L1 after normalize:
 
 ```text
 effective_tag = attachment.tag if defined else networks[name].tag
+effective_default_route = attachment.default_route
+  if defined else networks[name].default_route
 effective_physical_network = attachment.physical_network
   if defined else uplink.physical_network
 ```
 
 `configure-common` normalizes `uplinks` into `interfaces` / `interfaces_dynamic`
-before hypervisor, firewalld, and provisioning logic runs. The same
+before hypervisor, firewalld, and provisioning logic runs. Physical NIC
+operations (`prepare` bridges/bonds, firewalld zone assignment) look up the
+live kernel ifname from `mac_address` via sysfs. Inventory `interface:` is not
+used for those operations when a MAC is present (Rocky vs Debian USB names). The same
 `network_name` may appear on multiple uplinks (same L3, different L1); each
 `(uplink, network_name)` pair must be unique, and non-empty host IPs must be
-unique per `network_name`.
+unique per `network_name`. At most one attachment per host should have
+`default_route: true` (Proxmox `prepare` refuses more than one).
 
 ### Same L3, different L1
 

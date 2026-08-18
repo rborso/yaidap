@@ -8,10 +8,22 @@ mkdir -p /var/www/html/discovery-data
 touch /var/log/dnsmasq-dhcp.log
 chmod 644 /var/log/dnsmasq-dhcp.log
 
+# Optional: bind HTTP/TFTP/API to the PXE/lab address so --net=host does not
+# steal :80 from Caddy (or anything else) on another NIC.
+bind_ip="${TEMPXE_BIND_IP:-}"
+
 # launch TFTP server (tftp-server package provides in.tftpd)
-in.tftpd -L -s /var/lib/tftpboot &
+if [ -n "${bind_ip}" ]; then
+  in.tftpd -L -a "${bind_ip}:69" -s /var/lib/tftpboot &
+else
+  in.tftpd -L -s /var/lib/tftpboot &
+fi
 
 # launch HTTP server (httpd package)
+if [ -n "${bind_ip}" ]; then
+  sed -i 's/^Listen 80/# Listen 80/' /etc/httpd/conf/httpd.conf
+  printf 'Listen %s:80\n' "${bind_ip}" > /etc/httpd/conf.d/00-listen.conf
+fi
 /usr/sbin/httpd -DFOREGROUND &
 
 # launch python modifier
