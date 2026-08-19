@@ -83,7 +83,7 @@ iron.
 | Pattern | Lab result |
 |---|---|
 | Nested HV `prepare` + bond failover | PASS |
-| BM single-NIC bridge + GPU PT (`lab-gpu01`) | PASS |
+| BM single-NIC bridge + GPU PT (`lab-gpu01`) | PASS — Rocky 10 libvirt and Proxmox 9; [gpu-passthrough.md](gpu-passthrough.md) |
 | Bond uplink + `vm_network` bridge | Fixed in bridge scripts (re-test on iron) |
 | BM dual-NIC bond mid-prepare | FAIL (SSH lost) — use mgmt NIC not in bond/bridge path |
 | BM bulk prepare on daily SSH NIC | Skipped by policy until layout is safe |
@@ -93,3 +93,4 @@ iron.
 - [discovery-to-create.md](discovery-to-create.md) — full workflow
 - [testing-strategy.md](testing-strategy.md) — lab VLAN / PXE safety
 - [lab-test-results.md](lab-test-results.md) — detailed regression log
+- [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 Rocky 10 then PVE 9

@@ -517,6 +517,25 @@ ansible lab-gpu01 -i inventory/lab -b -m shell \
 
 ---
 
+## Demo lab GPU PT — lab-gpu01 Rocky 10 then PVE 9 (2026-08-18)
+
+Controller **bck**, inventory `inventory/demo/`, host `172.16.10.7`. Procedure:
+[gpu-passthrough.md](gpu-passthrough.md). Logs `inventory/demo/logs/80-*` … `94-*`.
+
+| Step | Result |
+|---|---|
+| Rocky 10 TempXE (`legacy: true`) | **PASS** (first PXE needed physical F12) |
+| `prepare` + `prepare_gpu_passthrough` | **PASS** — `vfio-pci` on `10de:1f82` / `10de:10fa` |
+| Create `gpu-pt-vm01` @ `.178` | **PASS** |
+| In-guest nouveau + snd_hda_intel | **PASS** after `kernel-modules` |
+| Destroy libvirt GPU guest | **PASS** |
+| PVE 9 TempXE HTTP ISO | **PASS** — 9.2.2 |
+| PVE prepare + VFIO | **PASS** |
+| Create `gpu-pt-pve01` VMID 100 @ `.179` | **PASS** |
+| In-guest nouveau + snd_hda_intel | **PASS** after `kernel-modules` + extra sshkeys |
+
+---
+
 ## Next actions
 
 1. Optionally teach `configure-tempxe` to stage ISO content under a `container_file_t` path (instead of documenting the rsync by hand).
@@ -529,6 +548,7 @@ ansible lab-gpu01 -i inventory/lab -b -m shell \
 
 ## Related
 
+- [gpu-passthrough.md](gpu-passthrough.md)
 - [discovery-to-create.md](discovery-to-create.md)
 - [prepare-safety.md](prepare-safety.md)
 - [testing-strategy.md](testing-strategy.md)

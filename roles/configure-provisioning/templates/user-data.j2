@@ -25,4 +25,7 @@ users:
     plain_text_passwd: '{{ cloudinit_password }}'
     ssh_authorized_keys:
       - {{ ssh_pubkey }}
+{% for extra in ssh_pubkeys | default([]) %}
+      - {{ extra }}
+{% endfor %}
 {% endif %}

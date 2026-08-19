@@ -311,8 +311,27 @@ into the same `generated/host_vars/` tree with
 Physical NICs only — no bridges, bonds, or taps. Full workflow:
 [discovery-to-create.md](discovery-to-create.md).
 
+## GPU passthrough
+
+Host prep is `gpu_passthrough_host` on the hypervisor (`prepare_gpu_passthrough`).
+Guest attach is `gpu_passthrough` on the VM (`create`). Pin PCI addresses from
+`notes.gpus[].pci`. One guest at a time — the GPU cannot be bound in two VMs.
+
+| Field | Where | Meaning |
+|---|---|---|
+| `gpu_passthrough_host.enabled` | HV | Bind listed PCI funcs to `vfio-pci`, IOMMU kernel args, blacklist host nvidia/nouveau |
+| `gpu_passthrough_host.pci_devices` | HV | Sysfs addresses (`0000:01:00.0`) |
+| `gpu_passthrough_host.vfio_device_ids` | HV | Optional `vendor:device` ids for `vfio-pci` (`10de:1f82`) |
+| `gpu_passthrough_host.kernel_args` | HV | Default `intel_iommu=on iommu=pt` (Intel). Reboot when args change |
+| `gpu_passthrough.enabled` | guest | Attach those devices (`hostdev` / Proxmox `hostpci`) |
+| `gpu_passthrough.pci_devices` | guest | Same addresses as the HV list (or `auto_detect`) |
+| `gpu_passthrough.include_audio_function` | both | Include HDMI audio (`01:00.1`) |
+
+Lab soak (Rocky 10 libvirt, then Proxmox 9): [gpu-passthrough.md](gpu-passthrough.md).
+
 ## Related
 
 - [discovery-to-create.md](discovery-to-create.md)
+- [gpu-passthrough.md](gpu-passthrough.md)
 - [prepare-safety.md](prepare-safety.md)
 - [getting-started.md](getting-started.md)

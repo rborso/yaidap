@@ -3,9 +3,10 @@
 Sanitized starter hosts. Copy this tree and replace MACs/IPs/keys.
 
 **End-to-end demo:** [demo-deployment.md](../../docs/demo-deployment.md) walks
-through `inventory/demo/` (virt01–03 discovery, OS install, guests) with
-concrete commands. This `example/` tree is the sanitized schema contract
-(`hv01`, dual-L1, bond).
+from empty inventory through discovery, OS install, prepare, four guests, and
+destroy (`inventory/demo/`, controller **bck**). Phase YAML:
+[`inventory/demo/examples/`](../demo/examples/). This `example/` tree is the
+sanitized schema contract (`hv01`, dual-L1, bond).
 
 | Host | Role | Network pattern |
 |---|---|---|

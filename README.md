@@ -11,8 +11,9 @@ Apache-2.0 — see [LICENSE](LICENSE).
 
 | Doc | Purpose |
 |---|---|
-| [demo-deployment.md](docs/demo-deployment.md) | **Walkthrough** — empty inventory, discovery, OS install, guests, destroy |
-| [demo-deployment-run.md](docs/demo-deployment-run.md) | **Historical** live run log (2026-08-12; old topology) |
+| [demo-deployment.md](docs/demo-deployment.md) | **Walkthrough** — empty inventory → discovery → OS install → prepare → four guests → destroy (controller **bck**) |
+| [gpu-passthrough.md](docs/gpu-passthrough.md) | **GPU PT soak** — lab-gpu01 GTX 1650 on Rocky 10 (libvirt), then Proxmox 9 |
+| [demo-deployment-run.md](docs/demo-deployment-run.md) | **Historical** 2026-08-12 live log (old topology; virt01 was the controller) |
 | [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
@@ -33,7 +34,9 @@ ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/example 
 Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
 
 **Live lab demo:** [`inventory/demo/`](inventory/demo/) — virt01 Proxmox 9, virt02
-Rocky 10, virt03 Rocky 9; controller **bck**. See [demo-deployment.md](docs/demo-deployment.md).
+Rocky 10, virt03 Rocky 9; controller **bck**. Procedure:
+[demo-deployment.md](docs/demo-deployment.md). Phase YAML:
+[`inventory/demo/examples/`](inventory/demo/examples/).
 
 ## Layout
 
@@ -66,7 +69,7 @@ virt02 libvirt). Treat as greenfield-ready with the caveats in the next section.
 | **TempXE discovery** | Anaconda discovery collector → tarball in tempxe container |
 | **TempXE Proxmox** | PXE automated install PVE **8** and **9**; embedded initrd + iPXE path |
 | **Proxmox guests** | `provisioning_provider: proxmox` create/destroy; empty-NIC → `ip=manual` |
-| **GPU passthrough** | Bare-metal VFIO prepare + libvirt hostdev guest (`prepare_gpu_passthrough`) |
+| **GPU passthrough** | Bare-metal VFIO prepare + libvirt `hostdev` and Proxmox `hostpci` (`prepare_gpu_passthrough`; lab-gpu01 Rocky 10 then PVE 9) |
 | **TempXE lifecycle** | `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming |
 
 ### Implemented — partly tested or operator friction

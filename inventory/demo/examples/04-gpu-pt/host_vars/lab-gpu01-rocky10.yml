@@ -1,0 +1,59 @@
+---
+# Rocky 10 + libvirt GPU PT on lab-gpu01. BIOS iPXE. Wipes the Samsung 850 EVO.
+# Copy to inventory/demo/host_vars/lab-gpu01.yml
+os: rocky-10
+legacy: true
+install_os: true
+configure_firewalld: false
+allow_management_nic_rewire: true
+ansible_user: linux
+ansible_python_interpreter: /usr/bin/python3
+
+tempxe_discovery:
+  enabled: false
+
+disks:
+  - name: bootdisk
+    disk: disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J
+    bootdisk: true
+    device: 0
+    size: 112
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    model: e1000
+    interface: enp2s0
+    mac_address: "70:85:c2:d4:5a:95"
+    networks:
+      - zone: lab
+        cloudinit: false
+        pxe: true
+        vm_network: true
+        network_name: lab_nw
+        tag: ""
+        bridge_name: n0p0_lab_nw
+        ip: "172.16.10.7"
+        default_route: true
+        tcp_open:
+          - 22
+          - 5900-5999
+        udp_open: []
+        services_open: []
+
+gpu_passthrough_host:
+  enabled: true
+  reboot_allowed: true
+  disable_nvidia_host_driver: true
+  auto_detect: false
+  include_audio_function: true
+  kernel_args:
+    - intel_iommu=on
+    - iommu=pt
+  pci_devices:
+    - "0000:01:00.0"
+    - "0000:01:00.1"
+  vfio_device_ids:
+    - "10de:1f82"
+    - "10de:10fa"

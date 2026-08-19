@@ -13,7 +13,8 @@ Ansible 2.14+, SSH as `remote_user` (default `linux`), Python `netaddr`.
 
 **[Discovery → inventory → create](discovery-to-create.md)** — generic path from
 hardware draft to a guest VM. Concrete lab:
-**[demo-deployment.md](demo-deployment.md)**.
+**[demo-deployment.md](demo-deployment.md)** (empty inventory → guests; controller
+**bck**). GPU passthrough soak: **[gpu-passthrough.md](gpu-passthrough.md)**.
 
 Before bare-metal `prepare`, read **[prepare and firewalld safety](prepare-safety.md)**.
 
@@ -78,7 +79,7 @@ container until `tempxe_start`.
 | `collect_discovery` | `configure-tempxe.yml` | PXE tarball → `generated/host_vars/` |
 | `validate` | `validate-all.yml` | Schema check on controller |
 | `prepare` | `configure-hypervisors.yml` | Packages, bridges, optional firewalld |
-| `prepare_gpu_passthrough` | `configure-hypervisors.yml` | IOMMU / VFIO host prep |
+| `prepare_gpu_passthrough` | `configure-hypervisors.yml` | IOMMU / VFIO host prep ([gpu-passthrough.md](gpu-passthrough.md)) |
 | `configure_firewalld` | `configure-hypervisors.yml` | Firewalld only |
 | `create` / `destroy` | `provision-vms.yml` | Guest VM lifecycle |
 | `configure_tempxe` | `configure-tempxe.yml` | Build tempxe artifacts |

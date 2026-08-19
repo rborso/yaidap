@@ -5,6 +5,7 @@ legacy: false
 configure_firewalld: false
 vm_location: virt01
 provisioning_provider: proxmox
+proxmox_vm_id: 100
 memory: 2048
 cores: 2
 
@@ -32,6 +33,7 @@ uplinks:
         bridge_name: vmbr0
         tag: ""
         ip: "{{ ansible_host }}"
+        default_route: true
         tcp_open:
           - 22
         udp_open: []

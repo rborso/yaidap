@@ -19,6 +19,7 @@ Soak Proxmox prepare on a nested PVE VM first. Do not `prepare` the Ansible cont
 
 ```bash
 ansible-playbook playbooks/configure-hypervisors.yml --tags prepare --limit hv01
+# GPU: --tags prepare,prepare_gpu_passthrough  (see docs/gpu-passthrough.md)
 ```
 
 Runs after `configure-common` in `configure-hypervisors.yml` so `interfaces_dynamic` is available.

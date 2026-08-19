@@ -1,5 +1,7 @@
 ---
 # Proxmox VE 9 install. Wipes nvme0n1. Copy disks/MACs/interface from notes.json.
+# USB interface: from notes (often enp* on Rocky). After PVE it may be enx<mac>;
+# prepare binds the live ifname from mac_address — do not treat interface as stable.
 os: proxmox-9
 legacy: false
 install_os: true
@@ -64,6 +66,7 @@ uplinks:
         cloudinit: false
         pxe: false
         network_name: mgmt_nw
+        tag: ""
         vm_network: true
         bridge_name: vmbr1
         ip: "192.168.1.2"

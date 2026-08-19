@@ -35,6 +35,23 @@ INV="-i inventory/demo"
  Step 9  Destroy those guests
 ```
 
+```mermaid
+flowchart LR
+  provider["provider 192.168.1.0/24"]
+  lab["lab 172.16.10.0/24"]
+  bck["bck controller TempXE .5"]
+  v01["virt01 PVE9 USB+onboard"]
+  v02["virt02 Rocky10 USB+onboard"]
+  v03["virt03 Rocky9 onboard only"]
+  provider --> bck
+  provider --> v01
+  provider --> v02
+  lab --> bck
+  lab --> v01
+  lab --> v02
+  lab --> v03
+```
+
 ```text
   provider / mgmt_nw  192.168.1.0/24     lab_nw  172.16.10.0/24
   ISP router .1                          gateway .1
@@ -62,11 +79,11 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 **mgmt trunk**. Dual-L1 HVs override with `tag: ""` on the onboard attachment
 (untagged lab access).
 
-| Host | NICs | After install | Lab | Provider USB | PXE MAC (onboard) |
+| Host | NICs | After install | Lab | Provider | PXE MAC (onboard) |
 |---|---|---|---|---|---|
-| **bck** | onboard family, USB lab | Fedora controller | `.5` | `.40` | — |
-| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` | `e8:6a:64:56:e3:93` |
-| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` | `80:e8:2c:9d:ab:99` |
+| **bck** | onboard family, USB lab | Fedora controller | `.5` (USB) | `.40` (onboard, Caddy) | — |
+| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `e8:6a:64:56:e3:93` |
+| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `80:e8:2c:9d:ab:99` |
 | **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `88:d7:f6:2c:17:3b` |
 
 Guests (Step 8): none on virt03.
@@ -123,6 +140,7 @@ Replace `hypervisors.yml` and `guests.yml` with:
 
 ```yaml
 # inventory/demo/hypervisors.yml
+# Walkthrough HVs only — no nested soak VMs, no extra boxes.
 ---
 hypervisors:
   hosts:
@@ -210,8 +228,9 @@ ansible-playbook playbooks/validate-all.yml --tags validate $INV
 
 ## Step 3 — Discovery host_vars
 
-TempXE needs the **onboard PXE MAC** before the first boot. USB MACs can wait
-for `notes.json`. Copy the stubs:
+TempXE needs the **onboard PXE MAC** before the first boot. USB MACs can stay
+`CHANGE_ME` until `notes.json` (`pxe: false` so they are not armed). Copy the
+stubs:
 
 ```bash
 cp inventory/demo/examples/01-discovery/host_vars/virt0{1,2,3}.yml \
@@ -220,7 +239,8 @@ cp inventory/demo/examples/01-discovery/host_vars/virt0{1,2,3}.yml \
 
 Each stub has:
 
-- onboard `mac_address`, `pxe: true`, `network_name: lab_nw`, intended lab IP
+- onboard `mac_address`, `pxe: true` on `lab_nw` only, intended lab IP
+- virt01/virt02 USB uplink with `mac_address: CHANGE_ME`, `pxe: false`, `mgmt_nw`
 - `tempxe_discovery.enabled: true`
 - **`install_os: true`** — this only **arms the PXE menu**. Discovery kickstart
   does **not** wipe disks. Without `install_os`, GRUB defaults to local disk.
@@ -303,8 +323,8 @@ Do not leave `CHANGE_ME`.
 | virt01 `proxmox_ai.disk_list` | **kernel name** (`nvme0n1`), not by-id |
 | `uplinks[].mac_address` | `nics[].mac_address` (keep lowercase with colons). **Required.** `prepare` binds the live kernel ifname from this MAC. |
 | `uplinks[].interface` | Optional hint from discovery; ignored at prepare when MAC is set (USB names change Rocky → Proxmox). |
-| virt01/virt02 USB uplink | second NIC in notes; `pxe: false`, `network_name: mgmt_nw` |
-| virt03 USB uplink | **delete** — this host is onboard only |
+| virt01/virt02 USB uplink | second NIC in notes; replace `CHANGE_ME`; `pxe: false`, `network_name: mgmt_nw` |
+| virt03 USB uplink | **delete** if generated — this host is onboard only |
 
 Ignore provider DHCP leftovers (`.209`, `.203`, `.225`). Inventory IPs are
 lab `.2/.3/.4` and USB `.2/.3`.
@@ -426,22 +446,28 @@ cp inventory/demo/examples/03-guests/host_vars/demo-vm-*.yml \
    inventory/demo/host_vars/
 ```
 
-| Guest | `vm_location` | `provisioning_provider` | `os` | Disk storage | Bridge |
-|---|---|---|---|---|---|
-| `demo-vm-rocky` | virt02 | libvirt | `rocky-9` | `local` | `n0p0_lab_nw` |
-| `demo-vm-rocky10` | virt02 | libvirt | `rocky-10` | `local` | `n0p0_lab_nw` |
-| `demo-vm-pve` | virt01 | proxmox | `rocky-9` | `local-lvm` | `vmbr0` |
-| `demo-vm-pve10` | virt01 | proxmox | `rocky-10` | `local-lvm` | `vmbr0` |
+| Guest | `vm_location` | Provider | `os` | Storage | Bridge | Extra |
+|---|---|---|---|---|---|---|
+| `demo-vm-rocky` | virt02 | libvirt | `rocky-9` | `local` | `n0p0_lab_nw` | `tag: ""`, `default_route: true` |
+| `demo-vm-rocky10` | virt02 | libvirt | `rocky-10` | `local` | `n0p0_lab_nw` | same |
+| `demo-vm-pve` | virt01 | proxmox | `rocky-9` | `local-lvm` | `vmbr0` | `proxmox_vm_id: 100` |
+| `demo-vm-pve10` | virt01 | proxmox | `rocky-10` | `local-lvm` | `vmbr0` | `proxmox_vm_id: 101` |
+
+Catalog `lab_nw` has `tag: "10"` and `default_route: false`. Dual-L1 lab is
+**untagged**, so guests set `tag: ""`. Set `default_route: true` on the lab NIC
+(only uplink) so cloud-init writes a gateway — Jinja `default` does not replace
+YAML `null`. Pin Proxmox VMIDs; `nextid` races if two PVE guests create at once.
 
 ```bash
 ansible-playbook playbooks/validate-all.yml --tags validate $INV
 
 ansible-playbook playbooks/provision-vms.yml --tags create $INV \
-  --limit demo-vm-rocky,demo-vm-rocky10,demo-vm-pve,demo-vm-pve10
+  --limit demo-vm-rocky,demo-vm-rocky10,demo-vm-pve,demo-vm-pve10 \
+  --forks 1
 ```
 
 `cloudinit_password` comes from group_vars. virt01 create runs as
-`ansible_user: root` on the HV.
+`ansible_user: root` on the HV. `--forks 1` serializes Proxmox `nextid`.
 
 ---
 
@@ -456,9 +482,18 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy $INV \
 
 ---
 
+## Optional — GPU passthrough on lab-gpu01
+
+Not part of the virt01–03 walkthrough. Same controller (**bck**), extra HV
+`172.16.10.7`. Rocky 10 + libvirt first, then Proxmox 9: [gpu-passthrough.md](gpu-passthrough.md).
+Phase YAML: [`inventory/demo/examples/04-gpu-pt/`](../inventory/demo/examples/04-gpu-pt/).
+
+---
+
 ## Related
 
 - [discovery-to-create.md](discovery-to-create.md) — generic discover → create
+- [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 GTX 1650 soak (Rocky 10, then PVE 9)
 - [prepare-safety.md](prepare-safety.md) — `prepare` / firewalld lockouts
 - [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / `storages`
 - [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) — Proxmox HTTP-ISO NICs, RAM

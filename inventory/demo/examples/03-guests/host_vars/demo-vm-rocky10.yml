@@ -30,7 +30,9 @@ uplinks:
         vm_network: false
         hypervisor_uplink: n0p0
         bridge_name: n0p0_lab_nw
+        tag: ""
         ip: "{{ ansible_host }}"
+        default_route: true
         tcp_open:
           - 22
         udp_open: []

@@ -22,7 +22,7 @@ Soak-only (not daily CI): physical BM PXE, LACP on real switches, GPU PT on iron
 | Bonds | Two virtio NICs inside nested HV |
 | firewalld | From uplink `zone` / `tcp_open` / `udp_open` / `services_open` |
 | Proxmox | Fake-BM PXE AI + `provisioning_provider: proxmox` guests |
-| GPU PT | Physical soak (`prepare_gpu_passthrough` + libvirt/Proxmox create) |
+| GPU PT | Physical soak (`prepare_gpu_passthrough` + libvirt/Proxmox create); [gpu-passthrough.md](gpu-passthrough.md) |
 
 Physical hardware is occasional soak, not the daily loop.
 

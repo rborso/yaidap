@@ -94,6 +94,9 @@ Optional GPU host prep (reboot):
 Read [prepare-safety.md](prepare-safety.md) before bare metal. First soak:
 `-e configure_firewalld=false`.
 
+GPU passthrough lab (Rocky 10 then Proxmox 9 on `lab-gpu01`):
+[gpu-passthrough.md](gpu-passthrough.md).
+
 ## 5. Define a guest
 
 `inventory/mine/host_vars/my-vm01.yml`:
@@ -151,7 +154,8 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 
 ## Related
 
-- [demo-deployment.md](demo-deployment.md) — example lab (empty inventory → discovery → install → guests)
+- [demo-deployment.md](demo-deployment.md) — example lab (empty inventory → discovery → install → prepare → four guests; controller bck)
+- [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 GPU PT (Rocky 10, then PVE 9)
 - [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / guests
 - [getting-started.md](getting-started.md) — install deps, tempxe, tags
 - [prepare-safety.md](prepare-safety.md) — when `prepare` / firewalld is risky

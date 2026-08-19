@@ -1,0 +1,48 @@
+---
+# Rocky 10 cloud-init guest with GTX 1650 passthrough on lab-gpu01 (Proxmox).
+os: rocky-10
+legacy: false
+configure_firewalld: false
+vm_location: lab-gpu01
+provisioning_provider: proxmox
+proxmox_vm_id: 100
+memory: 4096
+cores: 4
+
+gpu_passthrough:
+  enabled: true
+  auto_detect: false
+  include_audio_function: true
+  pci_devices:
+    - "0000:01:00.0"
+    - "0000:01:00.1"
+
+disks:
+  - name: bootdisk
+    disk: scsi0
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 40
+    storage: local-lvm
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:60:00:02"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        hypervisor_uplink: n0p0
+        bridge_name: vmbr0
+        tag: ""
+        ip: "{{ ansible_host }}"
+        default_route: true
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

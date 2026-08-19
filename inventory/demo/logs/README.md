@@ -4,6 +4,7 @@ Full `ansible-playbook -vv` output from live runs. The 2026-08-12 index is
 [docs/demo-deployment-run.md](../../../docs/demo-deployment-run.md)
 (historical topology). Current procedure:
 [docs/demo-deployment.md](../../../docs/demo-deployment.md).
+GPU PT soak (2026-08-18): [docs/gpu-passthrough.md](../../../docs/gpu-passthrough.md).
 
 | File | Step | Command |
 |---|---|---|
@@ -18,3 +19,5 @@ Full `ansible-playbook -vv` output from live runs. The 2026-08-12 index is
 | `04-discover-hosts-virt03-retry.log` | Step 6 SSH discovery retry | `discover-hosts.yml --limit virt03` (**PASS**) |
 | `05-prepare-virt02.log` | Step 9 prepare | `configure-hypervisors.yml --limit virt02` |
 | `06-create-demo-vm-rocky.log` | Step 10 create | `provision-vms.yml --limit demo-vm-rocky` |
+| `80`–`88` | GPU PT Rocky 10 | TempXE / prepare / create `gpu-pt-vm01` / destroy |
+| `90`–`94` | GPU PT PVE 9 | TempXE / prepare / create `gpu-pt-pve01` |
