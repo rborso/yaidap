@@ -42,7 +42,14 @@ filter.ID_NET_NAME_MAC = "*{{ primary_if.mac_address | lower | regex_replace('[^
 
 [disk-setup]
 filesystem = "{{ pve.filesystem | default('ext4') }}"
+{% if pve.disk_filter is defined %}
+{# disk-list and filter are mutually exclusive in the Proxmox AI schema. #}
+{% for filter_key, filter_val in pve.disk_filter.items() %}
+filter.{{ filter_key }} = "{{ filter_val }}"
+{% endfor %}
+{% else %}
 disk-list = [{% for disk in pve.disk_list | default([disks[0].disk]) %}"{{ disk }}"{% if not loop.last %}, {% endif %}{% endfor %}]
+{% endif %}
 {% if pve.filesystem | default('ext4') == 'zfs' and pve.zfs_raid is defined %}
 zfs.raid = "{{ pve.zfs_raid }}"
 {% endif %}
