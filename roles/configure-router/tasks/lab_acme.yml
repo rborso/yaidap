@@ -2,7 +2,7 @@
 - name: resolve lab ACME controller and backend inventory names
   ansible.builtin.set_fact:
     openwrt_lab_acme_controller_effective: "{{ openwrt_lab_acme_controller | default('virt01') }}"
-    openwrt_lab_backend_host_effective: "{{ openwrt_lab_backend_host | default('nested-rocky10') }}"
+    openwrt_lab_backend_host_effective: "{{ openwrt_lab_backend_host | default('demo-vm-rocky10') }}"
   changed_when: false
   run_once: true
 

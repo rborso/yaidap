@@ -64,10 +64,12 @@ All operational tasks: `never` + explicit tags.
 
 ## Out of scope
 
-Multi-HV scheduling beyond `vm_location`, full OpenWrt router role, Kubernetes.
+Multi-HV scheduling beyond `vm_location`, Kubernetes, Authelia, WireGuard.
+OpenWrt DynDNS / nginx reverse proxy / ACME is in-scope (`configure-router`).
 
 ## Related
 
 - [discovery-to-create.md](discovery-to-create.md)
 - [prepare-safety.md](prepare-safety.md)
-- [lab-test-results.md](lab-test-results.md)
+- [demo-deployment.md](demo-deployment.md) — current BM walkthrough
+- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes

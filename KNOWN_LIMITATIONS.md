@@ -15,8 +15,9 @@ are left unconfigured. YAIDAP `prepare` on `os: proxmox-*` writes the rest of
 `/etc/network/interfaces` (`vmbr1`, …) from `vm_network` uplinks. Extra disks
 stay unused until a `storages[]` entry sets `type` (`lvmthin`, `lvm`, `dir`,
 `zfspool`, or `extend_local_lvm`) with `disk:` pointing at that inventory disk.
-Soak that path on a nested PVE VM before a live node. Do not `prepare` virt03
-until that soak passes.
+Soak extra-disk / extra-NIC `prepare` on a nested PVE VM before the first live
+node if the layout is new to you. Demo virt01 (PVE 9) and virt03 (Rocky 9)
+already passed that path.
 
 ## Other
 

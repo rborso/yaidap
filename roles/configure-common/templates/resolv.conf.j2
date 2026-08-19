@@ -1,4 +1,0 @@
-search {{ domain }}
-{% for host in groups['infra'] %}
-nameserver {{ hostvars.host.ansible_host }}
-{% endfor %}

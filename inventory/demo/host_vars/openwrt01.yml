@@ -93,7 +93,7 @@ tempxe_openwrt_ztp:
 openwrt_lab_acme: true
 openwrt_lab_acme_controller: virt01
 openwrt_lab_acme_listen_ip: "172.16.10.2"
-openwrt_lab_backend_host: nested-rocky10
+openwrt_lab_backend_host: demo-vm-rocky10
 openwrt_ddns_enabled: true
 openwrt_ddns_username: yaidap
 openwrt_contact_email: yaidap-lab@example.test

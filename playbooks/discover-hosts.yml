@@ -4,8 +4,8 @@
 # (motherboard, CPU, disk vendor/model/serial, GPUs, memory modules, …).
 #
 # Examples:
-#   ansible-playbook -i inventory/lab playbooks/discover-hosts.yml --tags check_host_details --limit nested-hv01
-#   ansible-playbook -i inventory/lab playbooks/discover-hosts.yml --tags check_host_details --limit pxe-pve01
+#   ansible-playbook -i inventory/demo playbooks/discover-hosts.yml --tags check_host_details --limit virt02
+#   ansible-playbook -i inventory/example playbooks/discover-hosts.yml --tags check_host_details --limit hv01
 - name: Discover hardware details on Linux hosts
   hosts: all
   gather_facts: true

@@ -1,4 +1,20 @@
-# YAIDAP lab test results (2026-08-07)
+# YAIDAP lab test results (historical)
+
+**Not the current walkthrough.** Nested VM-first session notes from 2026-08-07
+onward (`inventory/lab/`). Topology at the time: virt01 was the Ansible/TempXE
+controller; lab-gpu01 was Rocky 9 @ `192.168.1.50`. Do not copy host roles,
+PXE bind, or GPU IPs from this file.
+
+Current procedure: [demo-deployment.md](demo-deployment.md) (controller **bck**,
+`inventory/demo/`). GPU PT: [gpu-passthrough.md](gpu-passthrough.md).
+2026-08-12 demo log (also old topology):
+[demo-deployment-run.md](demo-deployment-run.md).
+
+The rest of this file is the original lab notebook.
+
+---
+
+# Original notes (2026-08-07)
 
 Living notes for the VM-first lab on existing bare metal. **Reload this file after context compression.**
 
@@ -536,13 +552,14 @@ Controller **bck**, inventory `inventory/demo/`, host `172.16.10.7`. Procedure:
 
 ---
 
-## Next actions
+## Next actions (historical list — do not treat as current backlog)
+
+The demo walkthrough and GPU PT soak on `inventory/demo/` superseded most of
+these. Remaining product gaps live in [README.md](../README.md) (partly tested /
+not there) and [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md).
 
 1. Optionally teach `configure-tempxe` to stage ISO content under a `container_file_t` path (instead of documenting the rsync by hand).
 2. Optionally auto-start tempxe container from the role (today it only prints `podman run`).
-3. Later: BM prepare soak on iron (out of scope until operator green-lights).
-4. Optionally pin `pxe-pve01` to a static lab IP in answer.toml (`network_source: from-answer`) so inventory `ansible_host` stays stable across reinstalls.
-5. Optionally destroy finished regression guests (`nested-md-vm01`, older GPU PT guests) when no longer needed.
 
 ---
 
@@ -554,4 +571,5 @@ Controller **bck**, inventory `inventory/demo/`, host `172.16.10.7`. Procedure:
 - [testing-strategy.md](testing-strategy.md)
 - [inventory-model.md](inventory-model.md)
 - [getting-started.md](getting-started.md)
-- Lab inventory: `inventory/lab/`
+- Current lab inventory: `inventory/demo/`
+- Historical nested inventory: `inventory/lab/`

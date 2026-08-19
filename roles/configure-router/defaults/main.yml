@@ -107,7 +107,7 @@ openwrt_lab_pebble_dir_port: 14000
 openwrt_lab_pebble_mgmt_port: 15000
 openwrt_lab_pebble_image: ghcr.io/letsencrypt/pebble:latest
 openwrt_lab_dns_port: 5353
-openwrt_lab_backend_host: nested-rocky10
+openwrt_lab_backend_host: demo-vm-rocky10
 openwrt_lab_backend_port: 8080
 openwrt_lab_dyndns_state_dir: /var/lib/yaidap-dyndns
 openwrt_lab_pebble_state_dir: /var/lib/yaidap-pebble

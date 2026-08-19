@@ -1,8 +1,8 @@
 ---
-# Hardware discovery for inventory hypervisors (legacy entrypoint).
+# Hardware discovery for inventory hypervisors (thin alias).
 # Prefer playbooks/discover-hosts.yml for arbitrary Linux hosts / guests.
 #
-#   ansible-playbook -i inventory/lab playbooks/check-host-details.yml --tags check_host_details
+#   ansible-playbook -i inventory/demo playbooks/check-host-details.yml --tags check_host_details
 - name: Discover host hardware details into generated inventory fragments
   hosts: hypervisors
   gather_facts: true

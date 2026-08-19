@@ -60,7 +60,6 @@ interfaces:
       - 22
     udp_open:
       - 53
-configure_pxe_send_wol: false
 
 gpu_passthrough:
   enabled: false

@@ -8,7 +8,7 @@ Tag-gated roles (`never` + explicit `--tags`). Only matching tasks run.
 |---|---|---|
 | `validate-all.yml` | `localhost` | Each role's `validate.yml` only |
 | `discover-hosts.yml` | `all` | `configure-common` |
-| `check-host-details.yml` | `hypervisors` | `configure-common` |
+| `check-host-details.yml` | `hypervisors` | `configure-common` (thin alias of discover; prefer `discover-hosts.yml`) |
 | `configure-hosts.yml` | `all` | `configure-common` |
 | `configure-hypervisors.yml` | `hypervisors` | `configure-provisioning` → `configure-common` → `configure-hypervisor` |
 | `provision-vms.yml` | `guests` | `configure-provisioning` |
@@ -17,7 +17,7 @@ Tag-gated roles (`never` + explicit `--tags`). Only matching tasks run.
 
 `configure-hypervisors.yml` loads `configure-provisioning` first so shared
 normalization exists on hypervisors, but provisioning tasks only run on
-`create` / `destroy` / `configure_pxe` tags — not on `prepare`.
+`create` / `destroy` tags — not on `prepare`.
 
 ## configure-common (`main.yml`)
 
@@ -65,11 +65,10 @@ prepare_gpu_passthrough     [prepare_gpu_passthrough]
 
 ```text
 validate                    [validate]
-normalize uplinks             [create, destroy, configure_pxe]
+normalize uplinks             [create, destroy]
 select provider (libvirt|proxmox)
 ensure guest workspace dir    [create]  (under disks[0].storage path on HV)
 destroy_vm / destroy_vm_proxmox   [destroy]
-configure_pxe (legacy infra)  [configure_pxe]
 configure_cloudinit           [create]  (libvirt + cloudinit NICs; skipped for OpenWrt ZTP)
 create_vm / create_vm_proxmox [create]
 ```

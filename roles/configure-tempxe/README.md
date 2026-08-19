@@ -19,19 +19,19 @@ Generated runtime files land under `roles/configure-tempxe/container/` (gitignor
 
 ```bash
 # 1) Build for a limited host set
-ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
-  --tags configure_tempxe --limit pxe-test01
+ansible-playbook -i inventory/demo playbooks/configure-tempxe.yml \
+  --tags configure_tempxe --limit virt02
 
 # 2) Review what would PXE / reinstall
-ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
-  --tags tempxe_status --limit pxe-test01
+ansible-playbook -i inventory/demo playbooks/configure-tempxe.yml \
+  --tags tempxe_status --limit virt02
 
 # 3) Arm PXE on the wire (confirm required if install_os hosts are present)
-ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
-  --tags tempxe_start --limit pxe-test01 -e tempxe_confirm=true
+ansible-playbook -i inventory/demo playbooks/configure-tempxe.yml \
+  --tags tempxe_start --limit virt02 -e tempxe_confirm=true
 
 # 4) After install / when done — always disarm
-ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
+ansible-playbook -i inventory/demo playbooks/configure-tempxe.yml \
   --tags tempxe_stop
 ```
 

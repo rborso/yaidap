@@ -1,6 +1,0 @@
-host {{ inventory_hostname }} {
-    hardware ethernet {{ interfaces[0]['mac_address'] }};
-    fixed-address {{ ansible_host }};
-    option host-name {{ inventory_hostname }};
-    option domain-name "{{ domain }}";
-}

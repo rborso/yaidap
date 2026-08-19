@@ -35,6 +35,7 @@ Override the output tree:
 ```
 
 Alternative entrypoint (hypervisors group only): `playbooks/check-host-details.yml`.
+Prefer `discover-hosts.yml`.
 
 PXE-based discovery (`tempxe_discovery.enabled: true`) uses the same collector
 during Anaconda. After hosts POST their tarball, collect drafts:
@@ -127,8 +128,9 @@ If the HV exposes the same `network_name` on multiple uplinks, set
 
 OpenWrt lab gateway: `tempxe_openwrt_ztp.enabled` + `mode: virtualized_qcow_cloudinit`,
 LAN uplink first, `cloudinit: false`, `lan.dhcp: false` while TempXE is DHCP,
-optional `wan.lab_vlan`. Create with `provision-vms.yml --tags create --limit openwrt01`.
-Do not nbd-bootstrap / destroy it while it is the live gateway.
+optional `wan.lab_vlan`. Create with `provision-vms.yml --tags create --limit openwrt01`
+(demo: also pass `-i inventory/demo/guests-openwrt.yml` — openwrt01 is not in
+`guests.yml`). Do not nbd-bootstrap / destroy it while it is the live gateway.
 
 ## 6. Create (and destroy)
 

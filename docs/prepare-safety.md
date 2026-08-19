@@ -7,8 +7,9 @@ SSH if inventory does not match how you actually reach the host.
 
 Nested VMs and spare lab NICs are the safe learning path. Bare-metal `prepare`
 has passed in lab (single-NIC, isolated bridge) but multi-NIC bond + bridge
-rewires have stranded SSH. Soak Proxmox prepare on a nested PVE VM (demo:
-`nested-pve9` on virt02) before live virt03.
+rewires have stranded SSH. Demo virt01 (PVE 9, including USB `vmbr1`) and
+virt03 (Rocky 9) already ran `prepare`; soak a nested PVE VM first only when
+the layout is new.
 
 ## What `prepare` changes
 
@@ -92,5 +93,5 @@ iron.
 
 - [discovery-to-create.md](discovery-to-create.md) — full workflow
 - [testing-strategy.md](testing-strategy.md) — lab VLAN / PXE safety
-- [lab-test-results.md](lab-test-results.md) — detailed regression log
+- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes (2026-08)
 - [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 Rocky 10 then PVE 9

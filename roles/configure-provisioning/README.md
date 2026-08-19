@@ -1,7 +1,8 @@
 # configure-provisioning
 
-Inventory-driven VM create/destroy (libvirt by default, Proxmox optional) plus
-cloud-init and PXE helper tasks.
+Inventory-driven VM create/destroy (libvirt by default, Proxmox optional)
+plus cloud-init. Network boot / kickstart is TempXE
+(`playbooks/configure-tempxe.yml`), not this role.
 
 ## Tags
 
@@ -9,7 +10,6 @@ cloud-init and PXE helper tasks.
 |---|---|
 | `create` | Create VM on `vm_location` |
 | `destroy` | Destroy VM |
-| `configure_pxe` | Classic PXE install helper path |
 | `validate` | Role input validation |
 
 ## Example

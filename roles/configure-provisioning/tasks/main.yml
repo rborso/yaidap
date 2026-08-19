@@ -44,7 +44,7 @@
       {{ interfaces | default([]) }}
       {%- endif -%}
   changed_when: false
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: reject nested network uplink override inside uplinks
   ansible.builtin.assert:
@@ -55,33 +55,33 @@
       not allowed. The uplink is inherited from uplinks[].name.
   loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
   when: (uplinks | default([]) | length) > 0
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: set interfaces to normalized effective list
   ansible.builtin.set_fact:
     interfaces: "{{ interfaces_effective }}"
   changed_when: false
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: select provisioning provider
   ansible.builtin.set_fact:
     provisioning_provider_effective: "{{ provisioning_provider | default('libvirt') | lower }}"
   changed_when: false
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: index storages catalog by name
   ansible.builtin.set_fact:
     storage_by_name: >-
       {{ dict((storages | default([]) | map(attribute='name') | map('lower') | list) | zip(storages | default([]))) }}
   changed_when: false
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: validate provisioning provider
   ansible.builtin.assert:
     that:
       - provisioning_provider_effective in ['libvirt', 'proxmox']
     fail_msg: "Unsupported provisioning_provider='{{ provisioning_provider_effective }}'. Supported: libvirt, proxmox."
-  tags: [ never, create, destroy, configure_pxe ]
+  tags: [ never, create, destroy ]
 
 - name: require guest disks to name a storages[] entry
   ansible.builtin.assert:
@@ -130,11 +130,6 @@
   when: provisioning_provider_effective == 'proxmox'
   tags: [ never, destroy ]
 
-- name: configure legacy infra pxe
-  import_tasks: configure_pxe.yml
-  tags: [ never, configure_pxe ]
-  when: "'configure_pxe' in (ansible_run_tags | default([]))"
-
 - name: configure cloud-init for virtual machine
   import_tasks: configure_cloudinit.yml
   when:
@@ -152,7 +147,3 @@
   import_tasks: create_vm_proxmox.yml
   when: provisioning_provider_effective == 'proxmox'
   tags: [ never, create ]
-
-#- name: wait for provisioning
-#  import_tasks: wait_for_provisioning.yml
-#  tags: [ never, create ]

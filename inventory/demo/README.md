@@ -16,6 +16,8 @@ inventory/demo/
   controllers.yml            # bck, local connection
   hypervisors.yml            # virt01, virt02, virt03 (+ extra live hosts)
   guests.yml
+  guests-openwrt.yml         # optional: create/destroy openwrt01 as a guest of bck
+  routers.yml                # openwrt01 for configure-routers.yml
   host_vars/                 # live host + guest vars (not reset by the walkthrough text)
   examples/                  # see examples/README.md
     01-discovery/host_vars/  # PXE discovery stubs

@@ -19,6 +19,7 @@ Apache-2.0 — see [LICENSE](LICENSE).
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
 | [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / `storages` / `disks` |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
+| [lab-test-results.md](docs/lab-test-results.md) | **Historical** nested-lab notes (`inventory/lab/`; virt01 was the controller) |
 
 ## Quick start
 
@@ -44,18 +45,22 @@ Rocky 10, virt03 Rocky 9; controller **bck**. Procedure:
 playbooks/          tag-driven entrypoints
 roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe, configure-router
 inventory/example/  sanitized starter inventory
+inventory/demo/     live lab walkthrough (controller bck)
 docs/
 ```
 
 ## Status
 
 Early public extract. Example inventory is the contract; fields may still move.
-Regression detail: [lab-test-results.md](docs/lab-test-results.md).
+Current BM walkthrough: [demo-deployment.md](docs/demo-deployment.md). Nested-lab
+session notes from when virt01 was the controller:
+[lab-test-results.md](docs/lab-test-results.md) (historical).
 
 ### Tested end-to-end (lab PASS)
 
-These paths were exercised on the VM-first lab (`inventory/lab/`; virt01 controller,
-virt02 libvirt). Treat as greenfield-ready with the caveats in the next section.
+These paths were exercised on the demo lab (`inventory/demo/`; controller **bck**)
+and earlier nested VMs (`inventory/lab/`, historical). Treat as greenfield-ready
+with the caveats in the next section.
 
 | Area | What works |
 |---|---|
@@ -71,6 +76,7 @@ virt02 libvirt). Treat as greenfield-ready with the caveats in the next section.
 | **Proxmox guests** | `provisioning_provider: proxmox` create/destroy; empty-NIC → `ip=manual` |
 | **GPU passthrough** | Bare-metal VFIO prepare + libvirt `hostdev` and Proxmox `hostpci` (`prepare_gpu_passthrough`; lab-gpu01 Rocky 10 then PVE 9) |
 | **TempXE lifecycle** | `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming |
+| **Physical BM PXE** | Demo iron (virt01–03, lab-gpu01) via TempXE |
 
 ### Implemented — partly tested or operator friction
 
@@ -95,7 +101,6 @@ incomplete automation.
 |---|---|
 | **OpenWrt router extras** | WireGuard and Authelia are not in this repo (homelab-only) |
 | **Kubernetes / addons** | Out of scope |
-| **Physical bare-metal PXE** | Deferred to operator; fake-BM VM path is the test substitute |
 | **Multi-hypervisor scheduling** | Beyond `vm_location` pointer — not a scheduler |
 | **CI / automated regression** | Manual lab runs only; no GitHub Actions matrix in repo |
 | **Tempxe auto-start** | Container not started by role after build |

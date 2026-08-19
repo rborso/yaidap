@@ -69,28 +69,8 @@ storages:
     type: unused
     disk: disk1
     hosts: [virt03]
-  # Extra disk on nested-pve9 (already soaked as pvesm lvmthin).
-  - name: disk1
-    type: lvmthin
-    disk: disk1
-    hosts: [nested-pve9]
-  # Extra disk on nested-rocky10 (ext4 directory pool).
-  - name: nested-rocky-data
-    type: dir
-    disk: disk1
-    path: /mnt/nested-rocky-data
-    hosts: [nested-rocky10]
-  # Shared NFS soak export on virt01 (lab .2). Scoped to nested HVs only.
-  - name: nfs-iso
-    type: nfs
-    server: 172.16.10.2
-    export: /export/yaidap-nfs
-    path: /mnt/nfs-iso
-    content: iso,vztmpl,backup
-    shared: true
-    hosts: [nested-pve9, nested-rocky10]
 
-# Catalog default_route is mgmt_nw. Dual-L1 HVs (virt01/virt03, nested soak)
+# Catalog default_route is mgmt_nw. Dual-L1 HVs (virt01/virt03)
 # override so lab_nw is the host default. bck keeps family as default
 # (Caddy on .40) — do not prepare bck.
 networks:

@@ -97,4 +97,4 @@ Off by default in roles (`configure_firewalld: false`). Example inventory sets
 - [ansible-task-flow.md](ansible-task-flow.md) — role task order and tags
 - [inventory-model.md](inventory-model.md) — schema reference
 - [testing-strategy.md](testing-strategy.md) — VM-first lab approach
-- [lab-test-results.md](lab-test-results.md) — regression log
+- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes

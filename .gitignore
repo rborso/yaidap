@@ -6,6 +6,8 @@ inventory/demo/group_vars/routers/vault.yml
 tmp/
 plans/
 inventory/*/generated/
+inventory/demo/logs/*.log
+inventory/demo/logs/*.sh
 roles/configure-tempxe/container/
 # Accidental write target when tempxe uses CWD-relative ./roles/... from playbooks/
 playbooks/roles/

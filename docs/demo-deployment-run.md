@@ -8,8 +8,10 @@ PXE was attempted on provider `mgmt_nw`. Follow
 discovery → install → prepare → four guests procedure (controller **bck**,
 PXE on untagged `lab_nw`).
 
-Live execution on **virt01** (then the controller). Full Ansible output is in
-[`inventory/demo/logs/`](../inventory/demo/logs/) (`ansible-playbook -vv`).
+Live execution on **virt01** (then the controller). Verbose Ansible `*.log`
+files under [`inventory/demo/logs/`](../inventory/demo/logs/) are local-only
+(gitignored). The failed PXE-discovery notes are
+[11-pxe-discovery-attempt.md](../inventory/demo/logs/11-pxe-discovery-attempt.md).
 
 ---
 

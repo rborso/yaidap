@@ -18,12 +18,13 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 - `docs/demo-deployment.md` — example lab: empty inventory → discovery → virt01 PVE 9 / virt02 Rocky 10 / virt03 Rocky 9 → four guests → destroy (controller **bck**; never `prepare` bck)
 - `docs/gpu-passthrough.md` — lab-gpu01 GTX 1650 soak: Rocky 10 libvirt, then Proxmox 9
 - `inventory/demo/examples/` — phase YAML the walkthrough copies (`01-discovery`, `02-install`, `03-guests`, `04-gpu-pt`)
-- `docs/demo-deployment-run.md` — historical 2026-08-12 log (old topology; virt01 was the controller)
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
 - `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
 - `KNOWN_LIMITATIONS.md`
 - `docs/ansible-task-flow.md` — role task order and tags
+
+Historical (old topology; virt01 was the controller): `docs/demo-deployment-run.md`, `docs/lab-test-results.md`, `inventory/lab/`.
 
 ## Conventions
 

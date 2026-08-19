@@ -1,11 +1,5 @@
 ---
 
-#- name: remove cloud init hosts
-#  ansible.builtin.lineinfile:
-#    path: /etc/cloud/cloud.cfg
-#    state: absent
-#    regex: 'etc_hosts'
-
 - name: set hostname
   ansible.builtin.hostname:
     name: "{{ inventory_hostname }}.{{ domain }}"
