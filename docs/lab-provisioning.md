@@ -88,10 +88,10 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 | Host | NICs | After install | Lab | Provider | PXE MAC (onboard) |
 |---|---|---|---|---|---|
 | **bck** | onboard family, USB lab | Fedora controller | `.5` (USB) | `.40` (onboard, Caddy) | — |
-| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `e8:6a:64:56:e3:93` |
-| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `80:e8:2c:9d:ab:99` |
-| **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `88:d7:f6:2c:17:3b` |
-| **lab-gpu01** | onboard only | Rocky 10 or PVE 9 (soak) | `.7` | — | `70:85:c2:d4:5a:95` |
+| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `52:54:00:10:01:01` |
+| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `52:54:00:10:03:01` |
+| **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `52:54:00:10:04:01` |
+| **lab-gpu01** | onboard only | Rocky 10 or PVE 9 (soak) | `.7` | — | `52:54:00:10:07:01` |
 
 **Demo guests** (Step 8): none on virt03.
 
@@ -112,7 +112,7 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 **bck TempXE bind:** `tempxe_server_ip: 172.16.10.5`,
 `tempxe_bind_interface: n0p1_lab_nw`, `tempxe_dhcp_mode: server`,
 `tempxe_dhcp_deny_unknown_clients: true`. HTTP/TFTP/API stay on `.5` so Caddy
-keeps `192.168.1.40:80`.
+keeps `192.168.1.10:80`.
 
 **virt01** is a laptop: it may suspend during Anaconda/PVE AI (installer has no
 target logind yet). WOL the onboard MAC; lid-closed install often needs a
@@ -180,7 +180,7 @@ guests:
 external:
   hosts:
     bck:
-      ansible_host: 192.168.1.40
+      ansible_host: 192.168.1.10
 ```
 
 On bck:
@@ -286,7 +286,7 @@ ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start \
 ```
 
 Confirm the arming report: **DISCOVERY** MACs only (the three onboard addresses
-from Step 0), not a reinstall of some other host. Caddy on `http://192.168.1.40/`
+from Step 0), not a reinstall of some other host. Caddy on `http://192.168.1.10/`
 must still answer. TempXE HTTP is `http://172.16.10.5/`.
 
 One-shot UEFI IPv4 on **onboard**, then reboot. If the host already has SSH:
@@ -297,7 +297,7 @@ ssh linux@172.16.10.2 'sudo efibootmgr -n 00XX && sudo systemctl reboot'
 ```
 
 Repeat for virt02 / virt03 (or F12 network boot onboard). virt01 may need the
-lid open; WOL: `sudo ether-wake -i n0p1_lab_nw e8:6a:64:56:e3:93`.
+lid open; WOL: `sudo ether-wake -i n0p1_lab_nw 52:54:00:10:01:01`.
 
 Wait until each MAC has a tarball under `inventory/demo/generated/pxe-discovery/`,
 then:
@@ -460,7 +460,7 @@ ssh root@172.16.10.4 'efibootmgr -o 0002,0000 && efibootmgr -n 0002 && reboot'
 
 Arm TempXE with **`--limit` that host only** and **` -e install_os=true`** first.
 Boot **UEFI IPv4 Network** on the **onboard** NIC (virt03: Realtek, MAC
-`88:d7:f6:2c:17:3b`). If the box loops into firmware setup instead of Anaconda,
+`52:54:00:10:04:01`). If the box loops into firmware setup instead of Anaconda,
 see [Appendix — PXE troubleshooting](#appendix--pxe-troubleshooting).
 
 Monitor from bck:
@@ -539,7 +539,7 @@ ansible-playbook playbooks/provision-vms.yml --tags create $INV \
 ## Step 9 — lab-gpu01 PXE discovery
 
 Hardware: ASRock H310CM-HDV, i5-8400, 32 GiB, GTX 1650 `10de:1f82` + audio
-`10de:10fa`, Samsung 850 EVO 120 GiB. Single NIC, BIOS (`legacy: true`). Lab IP
+`10de:10fa`, Example SSD 120GB 120 GiB. Single NIC, BIOS (`legacy: true`). Lab IP
 only (no USB). Phase install YAML:
 [`examples/04-gpu-pt/`](../inventory/demo/examples/04-gpu-pt/).
 
@@ -742,8 +742,8 @@ targets the correct MAC.
 
 | Host | Onboard PXE MAC | UEFI label (typical) |
 |---|---|---|
-| virt02 | `80:e8:2c:9d:ab:99` | IPv4 Network (Intel) — often `Boot0000` |
-| virt03 | `88:d7:f6:2c:17:3b` | IPv4 Network (Realtek) — often `Boot0002` |
+| virt02 | `52:54:00:10:03:01` | IPv4 Network (Intel) — often `Boot0000` |
+| virt03 | `52:54:00:10:04:01` | IPv4 Network (Realtek) — often `Boot0002` |
 
 While old OS has SSH: delete `EFI\proxmox\shimx64.efi` from `efibootmgr`, set
 network-first `BootOrder`, `efibootmgr -n` one-shot to the onboard IPv4 entry,
@@ -810,8 +810,7 @@ Historical topology (virt01 was the controller): [demo-deployment-run.md](demo-d
 
 OpenWrt gateway (`guests-openwrt.yml`) is optional and not part of this walkthrough.
 
-Out of scope: committing secrets, vault, `.vault-pw`, or automated CI for full
-bare-metal runs.
+Out of scope: committing secrets, encrypted `vault.yml`, or `.vault-pw` for this walkthrough.
 
 ---
 

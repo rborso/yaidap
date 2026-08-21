@@ -1,5 +1,5 @@
 ---
-# Proxmox VE 9 GPU PT on lab-gpu01. BIOS iPXE + HTTP ISO. Wipes the Samsung 850 EVO.
+# Proxmox VE 9 GPU PT on lab-gpu01. BIOS iPXE + HTTP ISO. Wipes the Example SSD 120GB.
 # Copy to inventory/demo/host_vars/lab-gpu01.yml after destroying the libvirt GPU guest.
 os: proxmox-9
 legacy: true
@@ -26,7 +26,7 @@ proxmox_bridge_map:
 
 disks:
   - name: bootdisk
-    disk: disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J
+    disk: disk/by-id/ata-Samsung_SSD_850_EVO_120GB_E000000000000002
     bootdisk: true
     device: 0
     size: 112
@@ -37,7 +37,7 @@ uplinks:
     physical_network: lab_access_l1
     model: e1000
     interface: enp2s0
-    mac_address: "70:85:c2:d4:5a:95"
+    mac_address: "52:54:00:10:07:01"
     networks:
       - zone: lab
         cloudinit: false

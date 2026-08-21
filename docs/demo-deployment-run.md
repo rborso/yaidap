@@ -19,7 +19,7 @@ files under [`inventory/demo/logs/`](../inventory/demo/logs/) are local-only
 
 | Item | Result |
 |---|---|
-| Controller | `virt01.otthol.local` @ `192.168.1.225` |
+| Controller | `virt01.example.lab` @ `192.168.1.11` |
 | Inventory | `inventory/demo/` |
 | Step 3 validate | **PASS** |
 | Step 5 TempXE discovery build | **PASS** — armed virt02 + virt03 MACs |
@@ -66,7 +66,7 @@ ansible-playbook -vv playbooks/configure-tempxe.yml \
 |---|---|
 | Log | [02-configure-tempxe-discovery.log](../inventory/demo/logs/02-configure-tempxe-discovery.log) (546 lines) |
 | Result | `virt02 ok=39 changed=8`, `virt03 ok=10 changed=3` |
-| Arming | `DISCOVERY PXE: virt02, virt03` — MACs `80:e8:2c:9d:ab:99`, `88:d7:f6:2c:17:3b` |
+| Arming | `DISCOVERY PXE: virt02, virt03` — MACs `52:54:00:10:03:01`, `52:54:00:10:04:01` |
 
 ### Step 5 — TempXE status
 
@@ -140,7 +140,7 @@ ansible-playbook -vv playbooks/discover-hosts.yml --tags check_host_details \
 |---|---|
 | Log | [04-discover-hosts-virt03.log](../inventory/demo/logs/04-discover-hosts-virt03.log) (322 lines, **incomplete**) |
 | Result | Hung; killed after timeout |
-| Cause | `ssh: connect to host 192.168.1.203: Connection timed out`; ping failed |
+| Cause | `ssh: connect to host 192.168.1.13: Connection timed out`; ping failed |
 
 ### Step 6 — SSH discovery (virt03) — retry PASS
 
@@ -162,7 +162,7 @@ ansible-playbook -vv playbooks/discover-hosts.yml --tags check_host_details \
 | Boot disk | `disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX` (256 G) |
 | Data disk | `disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B` (120 G) |
 | GPU | GTX 1050 Ti Mobile `10de:1c8c` on **vfio-pci** |
-| NIC | `enp2s0` @ `88:d7:f6:2c:17:3b` |
+| NIC | `enp2s0` @ `52:54:00:10:04:01` |
 
 `host_vars/virt03.yml` updated from notes (Rocky 9 current state). Proxmox install
 template filled at `examples/02-install/host_vars/virt03.yml` for Step 8.
@@ -234,7 +234,7 @@ discovery was used for virt02 instead.
 
 | Action | Why |
 |---|---|
-| **Power on virt03** | No ping/SSH on `192.168.1.203` or `172.16.10.4` during this session |
+| **Power on virt03** | No ping/SSH on `192.168.1.13` or `172.16.10.4` during this session |
 | SSH discovery | Re-run `discover-hosts.yml --limit virt03` once online |
 | **Proxmox install** | Destructive — wipes disks; set `examples/02-install/host_vars/virt03.yml` |
 | PXE boot virt03 | After `configure_tempxe` + `tempxe_start` with install host_vars |

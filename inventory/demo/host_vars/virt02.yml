@@ -22,7 +22,7 @@ uplinks:
     physical_network: lab_access_l1
     model: e1000
     interface: enp0s31f6
-    mac_address: "80:e8:2c:9d:ab:99"
+    mac_address: "52:54:00:10:03:01"
     networks:
       - zone: lab
         cloudinit: false
@@ -42,7 +42,7 @@ uplinks:
     physical_network: mgmt_access_l1
     model: e1000
     interface: enp0s20f0u3
-    mac_address: "60:7d:09:7d:d1:c9"
+    mac_address: "52:54:00:10:03:02"
     networks:
       - zone: external
         cloudinit: false

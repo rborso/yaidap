@@ -28,7 +28,7 @@ uplinks:
     physical_network: lab_access_l1
     model: e1000
     interface: enp2s0
-    mac_address: "88:d7:f6:2c:17:3b"
+    mac_address: "52:54:00:10:04:01"
     networks:
       - zone: lab
         cloudinit: false

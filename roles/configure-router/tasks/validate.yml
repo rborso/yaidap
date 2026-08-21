@@ -51,5 +51,5 @@
       - (vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default('')) | string | trim | length) > 0
     fail_msg: >-
       tempxe_openwrt_ztp.wan.proto=pppoe requires vault_openwrt_pppoe_username
-      and vault_openwrt_pppoe_password from the homelab vault.
+      and vault_openwrt_pppoe_password (see inventory/*/group_vars/routers/vault.yml.example).
   when: (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'

@@ -1,5 +1,5 @@
 ---
-# Walkthrough guests (Step 8). No VMs on virt03. Copy into inventory/demo/guests.yml.
+# Walkthrough guests (Step 8). GPU PT guests: merge from examples/04-gpu-pt/ for Steps 9–10.
 guests:
   hosts:
     demo-vm-rocky:
@@ -14,14 +14,8 @@ guests:
     demo-vm-pve10:
       ansible_host: 172.16.10.173
       vm_location: virt01
-    gpu-pt-vm01:
-      ansible_host: 172.16.10.178
-      vm_location: lab-gpu01
-    gpu-pt-pve01:
-      ansible_host: 172.16.10.179
-      vm_location: lab-gpu01
 
 external:
   hosts:
     bck:
-      ansible_host: 192.168.1.40
+      ansible_host: 192.168.1.10

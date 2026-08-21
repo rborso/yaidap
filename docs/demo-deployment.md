@@ -88,9 +88,9 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 | Host | NICs | After install | Lab | Provider | PXE MAC (onboard) |
 |---|---|---|---|---|---|
 | **bck** | onboard family, USB lab | Fedora controller | `.5` (USB) | `.40` (onboard, Caddy) | — |
-| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `e8:6a:64:56:e3:93` |
-| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `80:e8:2c:9d:ab:99` |
-| **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `88:d7:f6:2c:17:3b` |
+| **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `52:54:00:10:01:01` |
+| **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `52:54:00:10:03:01` |
+| **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `52:54:00:10:04:01` |
 
 Guests (Step 8): none on virt03.
 
@@ -104,7 +104,7 @@ Guests (Step 8): none on virt03.
 **bck TempXE bind:** `tempxe_server_ip: 172.16.10.5`,
 `tempxe_bind_interface: n0p1_lab_nw`, `tempxe_dhcp_mode: server`,
 `tempxe_dhcp_deny_unknown_clients: true`. HTTP/TFTP/API stay on `.5` so Caddy
-keeps `192.168.1.40:80`.
+keeps `192.168.1.10:80`.
 
 **virt01** is a laptop: it may suspend during Anaconda/PVE AI (installer has no
 target logind yet). WOL the onboard MAC; lid-closed install often needs a
@@ -167,7 +167,7 @@ guests:
 external:
   hosts:
     bck:
-      ansible_host: 192.168.1.40
+      ansible_host: 192.168.1.10
 ```
 
 On bck:
@@ -272,7 +272,7 @@ ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start \
 ```
 
 Confirm the arming report: **DISCOVERY** MACs only (the three onboard addresses
-above), not a reinstall of some other host. Caddy on `http://192.168.1.40/`
+above), not a reinstall of some other host. Caddy on `http://192.168.1.10/`
 must still answer. TempXE HTTP is `http://172.16.10.5/`.
 
 One-shot UEFI IPv4 on **onboard**, then reboot. If the host already has SSH:
@@ -283,7 +283,7 @@ ssh linux@172.16.10.2 'sudo efibootmgr -n 00XX && sudo systemctl reboot'
 ```
 
 Repeat for virt02 / virt03 (or F12 network boot onboard). virt01 may need the
-lid open; WOL: `sudo ether-wake -i n0p1_lab_nw e8:6a:64:56:e3:93`.
+lid open; WOL: `sudo ether-wake -i n0p1_lab_nw 52:54:00:10:01:01`.
 
 Wait until each MAC has a tarball under `inventory/demo/generated/pxe-discovery/`,
 then:

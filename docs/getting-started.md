@@ -9,6 +9,11 @@ pip install -r python_requirements.txt
 
 Ansible 2.14+, SSH as `remote_user` (default `linux`), Python `netaddr`.
 
+Committed `ansible.cfg` enables SSH host key checking. For isolated lab networks
+you may copy [ansible-lab.cfg.example](../ansible-lab.cfg.example) and set
+`ANSIBLE_CONFIG`. Vault passwords are not configured by default; see
+`inventory/*/group_vars/routers/vault.yml.example` for OpenWrt PPPoE.
+
 ## Main workflow
 
 **[Discovery → inventory → create](discovery-to-create.md)** — generic path from

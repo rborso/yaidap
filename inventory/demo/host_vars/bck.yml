@@ -1,12 +1,10 @@
 ---
-# Production Fedora 43 app host (Caddy, CoreDNS, NFS, WireGuard, Podman).
-# Ansible / TempXE controller. Not in the hypervisors group.
+# Fedora controller / TempXE host. Not in the hypervisors group.
 # Present so openwrt01 vm_location resolves.
-# Host L2 is maintained by hand: onboard family stays n0p0_mgmt_nw (.40).
+# Host L2 is maintained by hand: onboard family stays n0p0_mgmt_nw (.10).
 # USB-A is untagged lab n0p1_lab_nw (.5). Do not nmcli connection up that
 # bridge while openwrt01 is running — NM drops the libvirt tap.
-# Existing VLAN 10 n0p0_homelab_nw is unused for host IP (cannot hairpin to
-# the local WAN tap). NEVER add this host to hypervisors.yml or run prepare.
+# NEVER add this host to hypervisors.yml or run prepare.
 os: fedora-43
 legacy: false
 install_os: false
@@ -19,7 +17,7 @@ uplinks:
   - name: n0p0
     physical_network: mgmt_access_l1
     interface: enp3s0
-    mac_address: "a0:66:10:a6:f5:2d"
+    mac_address: "52:54:00:10:02:01"
     networks:
       - zone: external
         model: virtio
@@ -28,7 +26,7 @@ uplinks:
         network_name: mgmt_nw
         vm_network: true
         bridge_name: n0p0_mgmt_nw
-        ip: "192.168.1.40"
+        ip: "192.168.1.10"
         default_route: true
         tcp_open:
           - 22
@@ -40,7 +38,7 @@ uplinks:
   - name: n0p1
     physical_network: lab_access_l1
     interface: enp0s20f0u2
-    mac_address: "00:0e:c6:b5:aa:c9"
+    mac_address: "52:54:00:10:02:02"
     networks:
       - zone: lab
         model: virtio

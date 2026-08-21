@@ -22,7 +22,7 @@ disks:
 uplinks:
   - name: n0p0
     physical_network: lab_access_l1
-    mac_address: "80:e8:2c:9d:ab:99"
+    mac_address: "52:54:00:10:03:01"
     networks:
       - zone: lab
         model: e1000

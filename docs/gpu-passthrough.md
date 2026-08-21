@@ -10,9 +10,9 @@ reinstall virt01–03 for this soak.
 
 Hardware: **lab-gpu01** `172.16.10.7` — ASRock H310CM-HDV, i5-8400, 32 GiB,
 GTX 1650 `10de:1f82` + audio `10de:10fa` at `0000:01:00.0` / `0000:01:00.1`
-(IOMMU group 1), Samsung 850 EVO 120 GB
-`disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J`, single NIC
-`70:85:c2:d4:5a:95` (`enp2s0` on Rocky, same MAC on PVE `vmbr0`). BIOS
+(IOMMU group 1), Example SSD 120GB 120 GB
+`disk/by-id/ata-Samsung_SSD_850_EVO_120GB_E000000000000002`, single NIC
+`52:54:00:10:07:01` (`enp2s0` on Rocky, same MAC on PVE `vmbr0`). BIOS
 (`legacy: true`). Lab IP only (no USB).
 
 Phase YAML: [`inventory/demo/examples/04-gpu-pt/`](../inventory/demo/examples/04-gpu-pt/).

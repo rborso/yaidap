@@ -1,0 +1,10 @@
+YAIDAP
+Copyright 2026 Robert Borso
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project orchestrates installation and configuration of third-party software
+including Rocky Linux, Proxmox VE, OpenWrt, dnsmasq, nginx, and Pebble (ACME
+test CA). Those components are subject to their own licenses. ISO and image
+downloads are fetched from upstream distributors at runtime; YAIDAP does not
+redistribute them.

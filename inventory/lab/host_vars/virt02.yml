@@ -1,5 +1,5 @@
 ---
-# Bare-metal virt02 (192.168.1.210 mgmt / 172.16.10.3 lab VLAN 10).
+# Bare-metal virt02 (192.168.1.12 mgmt / 172.16.10.3 lab VLAN 10).
 # PXE/reinstall on untagged mgmt (provider L2); lab bridge is VLAN 10 on same NIC.
 os: rocky-10
 legacy: false
@@ -7,7 +7,7 @@ install_os: false
 configure_firewalld: true
 allow_management_nic_rewire: true
 # Tempxe runs on virt01; bind ProxyDHCP + HTTP to untagged mgmt segment.
-tempxe_server_ip: "192.168.1.225"
+tempxe_server_ip: "192.168.1.11"
 tempxe_bind_interface: "n0p0_mgmt_nw"
 tempxe_network_name: mgmt_nw
 
@@ -22,7 +22,7 @@ disks:
 uplinks:
   - name: n0p0
     interface: enp0s31f6
-    mac_address: "80:e8:2c:9d:ab:99"
+    mac_address: "52:54:00:10:03:01"
     physical_network: default_l2
     networks:
       - zone: external
@@ -31,7 +31,7 @@ uplinks:
         pxe: true
         vm_network: true
         bridge_name: n0p0_mgmt_nw
-        ip: "192.168.1.210"
+        ip: "192.168.1.12"
         default_route: false
         tcp_open:
           - 22

@@ -12,6 +12,14 @@ In scope roles: `configure-common`, `configure-hypervisor`, `configure-provision
 
 Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live personal inventory/vault.
 
+## Public inventory rules
+
+- `inventory/example/` — sanitized schema contract (commit changes here).
+- `inventory/demo/` — fictional reference lab (`example.test` / `example.lab`).
+- `inventory/lab/` — historical nested-lab placeholders only.
+- Do not commit secrets, `.vault-pw`, encrypted `vault.yml`, or personal host keys.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
 ## Read first
 
 - `README.md`
@@ -30,8 +38,6 @@ Historical (old topology; virt01 was the controller): `docs/demo-deployment-run.
 ## Conventions
 
 - Tag-gated roles (`never` + explicit tags). Do not remove that safety model lightly.
-- Example inventory lives under `inventory/example/` (sanitized).
-- Do not commit secrets, `.vault-pw`, or personal host keys.
 - Prefer extending inventory schema + roles over one-off playbooks.
 - `playbooks/validate-all.yml` must import only `tasks_from: validate.yml` (never attach
   role-level `tags: [validate]` to the whole role — that can run prepare on localhost).

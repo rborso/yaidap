@@ -28,7 +28,7 @@ legacy: false
 dns: 172.16.10.1
 libvirt_dir: "/opt/local"
 alphabet: abcdefghijklmnopqrstuvwxyz
-ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local"
+ssh_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceMeWithYourPublicKey yaidap@example.lab"
 # Required by configure-provisioning user-data.j2 (no role default today).
 cloudinit_user: linux
 cloudinit_password: "yaidap-lab-only"

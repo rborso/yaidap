@@ -18,3 +18,33 @@
       - tempxe_install_hosts | default([]) is sequence
       - tempxe_discovery_hosts | default([]) is sequence
     fail_msg: "tempxe_install_hosts and tempxe_discovery_hosts must be lists when defined."
+
+- name: validate proxmox installer root password when proxmox_ai is enabled
+  ansible.builtin.assert:
+    that:
+      - proxmox_root_password_errors | length == 0
+    fail_msg: "{{ proxmox_root_password_errors | join('\n') }}"
+  vars:
+    proxmox_root_password_errors: >-
+      {%- set err = [] -%}
+      {%- set hosts = (groups['hypervisors'] | default([]))
+          + (groups['guests'] | default([]))
+          + (groups['controllers'] | default([])) -%}
+      {%- for h in hosts | unique -%}
+        {%- if h in hostvars -%}
+          {%- set pve = hostvars[h].proxmox_ai | default({}) -%}
+          {%- set os_l = hostvars[h].os | default('') | string | lower -%}
+          {%- if pve.enabled | default(false) and os_l.startswith('proxmox') -%}
+            {%- if pve.root_password_hashed is not defined
+                  and (pve.root_password | default('') | string | trim | length) == 0 -%}
+              {%- set _ = err.append(
+                h ~ ': proxmox_ai.enabled requires proxmox_ai.root_password or root_password_hashed'
+              ) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ err }}
+  when: (groups['hypervisors'] | default([]) | length) > 0
+      or (groups['guests'] | default([]) | length) > 0
+      or (groups['controllers'] | default([]) | length) > 0

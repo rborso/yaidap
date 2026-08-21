@@ -5,7 +5,8 @@
 Inventory-defined host provisioning: multi-NIC bridges/VLANs, optional bonding,
 firewalld, temporary PXE, VM create/destroy (libvirt-first, Proxmox optional).
 
-Apache-2.0 — see [LICENSE](LICENSE).
+Apache-2.0 — see [LICENSE](LICENSE). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security: [SECURITY.md](SECURITY.md).
 
 ## Docs
 
@@ -35,9 +36,9 @@ ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/example 
 
 Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
 
-**Live lab demo:** [`inventory/demo/`](inventory/demo/) — virt01 Proxmox 9, virt02
-Rocky 10, virt03 Rocky 9; controller **bck**. Procedure:
-[lab-provisioning.md](docs/lab-provisioning.md). Phase YAML:
+**Reference lab demo:** [`inventory/demo/`](inventory/demo/) uses **fictional**
+MACs, disk serials, and `example.test` domains — copy and replace before real
+hardware. Walkthrough: [lab-provisioning.md](docs/lab-provisioning.md). Phase YAML:
 [`inventory/demo/examples/`](inventory/demo/examples/).
 
 ## Layout
@@ -45,17 +46,18 @@ Rocky 10, virt03 Rocky 9; controller **bck**. Procedure:
 ```text
 playbooks/          tag-driven entrypoints
 roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe, configure-router
-inventory/example/  sanitized starter inventory
-inventory/demo/     live lab walkthrough (controller bck)
+inventory/example/  sanitized starter inventory (schema contract)
+inventory/demo/     fictional reference lab for the walkthrough
+inventory/lab/      historical nested-lab inventory (see inventory/lab/README.md)
 docs/
 ```
 
 ## Status
 
-Early public extract. Example inventory is the contract; fields may still move.
-Current BM walkthrough: [lab-provisioning.md](docs/lab-provisioning.md). Nested-lab
-session notes from when virt01 was the controller:
-[lab-test-results.md](docs/lab-test-results.md) (historical).
+Public extract. `inventory/example/` is the schema contract; fields may still move.
+The demo walkthrough uses fictional placeholders in `inventory/demo/`.
+Historical nested-lab notes (`inventory/lab/`, virt01 was the controller):
+[lab-test-results.md](docs/lab-test-results.md).
 
 ### Tested end-to-end (lab PASS)
 
@@ -103,7 +105,6 @@ incomplete automation.
 | **OpenWrt router extras** | WireGuard and Authelia are not in this repo (homelab-only) |
 | **Kubernetes / addons** | Out of scope |
 | **Multi-hypervisor scheduling** | Beyond `vm_location` pointer — not a scheduler |
-| **CI / automated regression** | Manual lab runs only; no GitHub Actions matrix in repo |
 | **Tempxe auto-start** | Container not started by role after build |
 | **QEMU bridge ACL + PXE ROM** | Not wired into `configure-hypervisor` / `create` yet |
 

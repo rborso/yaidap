@@ -48,7 +48,8 @@
       - (vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default('')) | string | trim | length) > 0
     fail_msg: >-
       WAN proto is pppoe but vault_openwrt_pppoe_username/password did not
-      resolve. Include inventory/demo/routers.yml and .vault-pw.
+      resolve. Set vault_openwrt_pppoe_* in group_vars or encrypt
+      inventory/demo/group_vars/routers/vault.yml (see vault.yml.example).
   no_log: true
   when:
     - openwrt_ztp_enabled

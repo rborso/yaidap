@@ -1,6 +1,6 @@
 ---
 # Fake bare-metal Proxmox VE 9 PXE target: libvirt domain yaidap-pve9 on virt02
-# (192.168.1.210), NIC on n0p0_homelab_nw, boot network-first.
+# (192.168.1.12), NIC on n0p0_homelab_nw, boot network-first.
 # Use e1000 + pxe-e1000.rom for SeaBIOS PXE on this host.
 os: proxmox-9
 legacy: true

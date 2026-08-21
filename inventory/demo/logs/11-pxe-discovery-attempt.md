@@ -14,10 +14,10 @@ ansible-playbook -vv playbooks/configure-tempxe.yml \
 # log: 09-tempxe-start-pxe-discovery.log
 
 # virt03: next boot = UEFI network (Boot0001)
-ssh linux@192.168.1.203 'sudo efibootmgr -n 0001 && sudo reboot'
+ssh linux@192.168.1.13 'sudo efibootmgr -n 0001 && sudo reboot'
 
 # virt02: next boot = UEFI IPv4 network (Boot0000)
-ssh linux@192.168.1.210 'sudo efibootmgr -n 0000 && sudo reboot'
+ssh linux@192.168.1.12 'sudo efibootmgr -n 0000 && sudo reboot'
 
 ansible-playbook -vv playbooks/configure-tempxe.yml --tags tempxe_stop -i inventory/demo
 # log: 10-tempxe-stop-pxe-discovery.log
@@ -31,13 +31,13 @@ Tempxe HTTP access log showed **no client requests** from virt02/virt03 during
 the reboot window (only controller curl tests). No ProxyDHCP client activity
 observed in container logs.
 
-Both hosts were **unreachable** on mgmt (`192.168.1.210`, `192.168.1.203`) from
+Both hosts were **unreachable** on mgmt (`192.168.1.12`, `192.168.1.13`) from
 ~11:38 through 12:02+ UTC after reboot.
 
-**Update 12:03 UTC:** `virt02` recovered — SSH `linux@192.168.1.210` OK, booted
+**Update 12:03 UTC:** `virt02` recovered — SSH `linux@192.168.1.12` OK, booted
 Rocky (`BootCurrent: 0001`). `efibootmgr -n 0001` set for next local boot.
 
-**virt03 still down** — no ping/SSH on `192.168.1.203` / `172.16.10.4`. Needs
+**virt03 still down** — no ping/SSH on `192.168.1.13` / `172.16.10.4`. Needs
 physical console / power cycle.
 
 ## Likely causes
@@ -46,7 +46,7 @@ physical console / power cycle.
    but did **not** send DHCP option **209** pointing at `grub.cfg-<iphex>`. GRUB
    loaded with no menu → looked like “PXE did nothing”. Fix in
    `roles/configure-tempxe/templates/dnsmasq.conf.j2`:
-   `dhcp-option=tag:host_virt02,tag:efi-x86_64,209,/grub.cfg-C0A801D2`
+   `dhcp-option=tag:host_virt02,tag:efi-x86_64,209,/grub.cfg-C0A8010C`
 2. UEFI network boot did not complete ProxyDHCP/PXE handshake on mgmt VLAN
 3. Hosts stuck at firmware / Anaconda with no mgmt IP (ARP FAILED)
 4. Laptop may need **manual F12** boot menu → “UEFI: IPv4 Network” while TempXE runs
@@ -62,7 +62,7 @@ physical console / power cycle.
    sudo efibootmgr -n 0000   # virt03 Rocky = Boot0000
    sudo reboot
    ```
-4. Confirm: `ping 192.168.1.210`, `ping 192.168.1.203`, SSH
+4. Confirm: `ping 192.168.1.12`, `ping 192.168.1.13`, SSH
 
 ## Retry PXE discovery (when hosts are healthy)
 
@@ -102,7 +102,7 @@ PXE discovery is optional when hosts have an OS. Notes already collected:
 ### Root cause found
 
 Previous TempXE container (left running 16h) had **only virt02** in dnsmasq — **no
-`dhcp-host` for virt03 MAC `88:d7:f6:2c:17:3b`**. Likely from an earlier run with
+`dhcp-host` for virt03 MAC `52:54:00:10:04:01`**. Likely from an earlier run with
 `--limit virt02` only, or host_vars not discovery-armed for virt03.
 
 ### Fixes applied
@@ -124,8 +124,8 @@ points at `discovery-ks/virt03.cfg` and HTTP `rocky-9/initrd.img`.
 
 ### Current host status
 
-- **virt02** — offline (`192.168.1.210` no ping) at retry time
-- **virt03** — offline (`192.168.1.203`, `172.16.10.4` no ping) — needs console
+- **virt02** — offline (`192.168.1.12` no ping) at retry time
+- **virt03** — offline (`192.168.1.13`, `172.16.10.4` no ping) — needs console
 
 ---
 
@@ -148,7 +148,7 @@ Full dhcpd mode + per-host `pxe-service` / `option pxelinux.configfile` (209) fo
 
 ### Next
 
-User will PXE **virt02** for discovery (TempXE already armed, `80:e8:2c:9d:ab:99`).
+User will PXE **virt02** for discovery (TempXE already armed, `52:54:00:10:03:01`).
 
 
 1. Power on virt03 at physical console

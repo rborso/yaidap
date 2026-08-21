@@ -9,7 +9,7 @@ challenge names, persists state under --state-dir, and serves DNS on UDP
 and TCP (Pebble's -dnsserver client uses TCP).
 
 Alias file lines may be exact names or a single wildcard like
-``*.homelab.otthol.hu`` (A records for the apex and every subdomain).
+``*.homelab.example.test`` (A records for the apex and every subdomain).
 """
 from __future__ import annotations
 

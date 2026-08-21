@@ -14,8 +14,6 @@ timezone = "{{ pve.timezone | default('UTC') }}"
 root-password-hashed = "{{ pve.root_password_hashed }}"
 {% elif pve.root_password is defined %}
 root-password = "{{ pve.root_password }}"
-{% else %}
-root-password-hashed = "$2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYdqa1e"
 {% endif %}
 {% if pve.root_ssh_keys is defined and pve.root_ssh_keys | length > 0 %}
 root-ssh-keys = [{% for key in pve.root_ssh_keys %}"{{ key }}"{% if not loop.last %}, {% endif %}{% endfor %}]

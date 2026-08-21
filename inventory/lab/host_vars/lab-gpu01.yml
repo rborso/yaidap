@@ -23,7 +23,7 @@ disks:
 uplinks:
   - name: n0p0
     interface: enp2s0
-    mac_address: "70:85:c2:d4:5a:95"
+    mac_address: "52:54:00:10:07:01"
     physical_network: default_l2
     networks:
       - zone: external

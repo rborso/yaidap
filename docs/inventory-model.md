@@ -272,7 +272,7 @@ from inventory. Put LAN first in `uplinks` (eth0) and WAN second (eth1).
 | `tempxe_openwrt_ztp.lan.*` | Static LAN address on `br-lan` |
 | `tempxe_openwrt_ztp.lan.dhcp` | `false` disables dnsmasq/odhcpd on LAN (required while TempXE is DHCP) |
 | `tempxe_openwrt_ztp.wan.proto` | `dhcp` / `static` / `pppoe` |
-| `tempxe_openwrt_ztp.wan.pppoe_username` / `pppoe_password` | PPPoE credentials (demo: `vault_openwrt_pppoe_*` from the homelab vault) |
+| `tempxe_openwrt_ztp.wan.pppoe_username` / `pppoe_password` | PPPoE credentials (demo: `vault_openwrt_pppoe_*` from the inventory vault) |
 | `tempxe_openwrt_ztp.wan.pppoe_vlan` | Optional 802.1Q VID for the PPPoE session |
 | `tempxe_openwrt_ztp.wan.lab_vlan` | Optional 802.1Q VID on the WAN NIC, bridged onto `br-lan` |
 | `openwrt_root_password` | Root password written at first bootstrap |
@@ -283,8 +283,8 @@ from inventory. Put LAN first in `uplinks` (eth0) and WAN second (eth1).
 | Field | Meaning |
 |---|---|
 | `openwrt_ddns_enabled` | Render `/etc/config/ddns` and restart `ddns` |
-| `openwrt_dyndns_domain` | Hostname the updater publishes (`ottholhu.ddns.net` in the demo) |
-| `openwrt_public_dns_domain` | Apex whose A record and `*.apex` should land on this OpenWrt (`homelab.otthol.hu` in the demo) |
+| `openwrt_dyndns_domain` | Hostname the updater publishes (`demo-ddns.example.test` in the demo) |
+| `openwrt_public_dns_domain` | Apex whose A record and `*.apex` should land on this OpenWrt (`homelab.example.test` in the demo) |
 | `openwrt_public_dns_domain_enabled` | When true, lab DynDNS answers the wildcard, OpenWrt dnsmasq overrides the zone, and nginx `:80` catch-all redirects to the first reverse-proxy host |
 | `openwrt_ddns_redirect_target` | Optional HTTPS target for the DynDNS hostname; default is the first reverse proxy `host` |
 | `openwrt_ddns_update_url` | Generic HTTP updater (`[DOMAIN]`, `[IP]`); empty uses `openwrt_ddns_service_name` (no-ip.com) |

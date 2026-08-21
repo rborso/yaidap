@@ -1,5 +1,5 @@
 ---
-# Fake bare-metal PXE target: libvirt domain yaidap-pxe01 on virt02 (192.168.1.210),
+# Fake bare-metal PXE target: libvirt domain yaidap-pxe01 on virt02 (192.168.1.12),
 # NIC only on n0p0_homelab_nw (lab / 172.16.10.0/24), boot network-first.
 # Use e1000 + /usr/share/ipxe/qemu/pxe-e1000.rom on this host — virtio without
 # an explicit PXE ROM does not network-boot under SeaBIOS here.

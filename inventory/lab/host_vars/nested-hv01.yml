@@ -1,5 +1,5 @@
 ---
-# Nested hypervisor under test (guest on virt02 / 192.168.1.210).
+# Nested hypervisor under test (guest on virt02 / 192.168.1.12).
 # eth0 = mgmt SSH (do not rewire; allow_management_nic_rewire=false).
 # eth1+eth2 = lab bond members (both on parent n0p0_homelab_nw).
 os: rocky-9

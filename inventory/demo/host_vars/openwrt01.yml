@@ -97,8 +97,8 @@ openwrt_lab_backend_host: demo-vm-rocky10
 openwrt_ddns_enabled: true
 openwrt_ddns_username: yaidap
 openwrt_contact_email: yaidap-lab@example.test
-openwrt_dyndns_domain: ottholhu.ddns.net
-openwrt_public_dns_domain: homelab.otthol.hu
+openwrt_dyndns_domain: demo-ddns.example.test
+openwrt_public_dns_domain: homelab.example.test
 openwrt_public_dns_domain_enabled: true
 openwrt_dyndns_password: "yaidap-lab-only"
 openwrt_ddns_update_url: "http://172.16.10.2:8053/nic/update?hostname=[DOMAIN]&myip=[IP]&username=[USERNAME]&password=[PASSWORD]"
@@ -116,7 +116,7 @@ openwrt_internal_dns_upstream_servers:
 openwrt_internal_dns_include_reverse_proxy_hosts: true
 openwrt_reverse_proxy_engine: nginx
 openwrt_reverse_proxy_routes:
-  - host: app.homelab.otthol.hu
+  - host: app.homelab.example.test
     backend_host: "172.16.10.175"
     backend_port: 8080
     backend_scheme: http

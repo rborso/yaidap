@@ -4,7 +4,7 @@
 # virt01/virt03 dual L1:
 #   onboard (n0p0) → homelab switch, lab_nw untagged (172.16.10.0/24)
 #   USB     (n0p1) → family mgmt, mgmt_nw untagged (192.168.1.0/24)
-# bck (controller) is reversed: onboard family n0p0_mgmt_nw (.40),
+# bck (controller) is reversed: onboard family n0p0_mgmt_nw (.10),
 # USB lab n0p1_lab_nw (.5). NEVER prepare bck.
 # Mgmt-only hosts without USB homelab L1 reach lab_nw via VLAN 10 on mgmt trunk
 # (default_l2). OpenWrt on bck bridges WAN VLAN 10 ↔ USB untagged lab.
@@ -19,7 +19,7 @@ tempxe_dhcp_mode: server
 tempxe_dhcp_deny_unknown_clients: true
 # Provider DHCP off for PXE window — TempXE leases lab addresses (100–199).
 # Restore tempxe_dhcp_mode: proxy after tempxe_stop when router DHCP is back.
-# TempXE on bck; bind to USB lab bridge (isolated from family Wi‑Fi / Caddy on .40).
+# TempXE on bck; bind to USB lab bridge (isolated from family Wi‑Fi / Caddy on .10).
 tempxe_server_ip: "172.16.10.5"
 tempxe_bind_interface: "n0p1_lab_nw"
 tempxe_network_name: lab_nw
@@ -46,10 +46,10 @@ legacy: false
 dns: 172.16.10.1
 libvirt_dir: "/opt/local"
 alphabet: abcdefghijklmnopqrstuvwxyz
-ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDD2Ras6bni3y/ZjvGCEKPRvyWPyBb+tABG/fS11uSFDgByphnrvlgRBbW1MRjTJxOwet+6y4ZeDSksylRb12qFsh6TZJZ5ZtHAgqSZMCLjfZ0UjppiGvoeprcMSrr648Ij5eASezi1DKKDetpTAGwulg1DdLlINv+FBcLnnnm+WHT43RajRuYYm3fG8gZe+81XicnfprK5C76SLvgHmDH/MfLGwqj27cj6czcLn7zAwZ7HnhODJ1IcmkvC33/v2WaX/+6erUMHCZradNePGYKogsekZcmocF2GlyXQgjhnDKWOqY6vL5uRn1Bz7lOEaA+U4w9R7kbGpv8KNF8GXoSJO4LKJ02GCSkpJZIBbDL4bp2wpwjf9URA4hCf8Nqk0KBJHZQy/qV2Z3n81ZkqkBWsJ8fYaBVbhHRjnpDmnkbT8zkuBMxlemjsyqJzCbHYepqeLrQy8eWfcGcgcTIG3cVVvpMNkrkEBLfO19JgmBXxhEgu81EE8TYpzsEbL6+k4E="
+ssh_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceMeWithYourPublicKey yaidap@example.lab"
 # Extra keys appended in kickstart %post (Anaconda sshkey takes one key).
 ssh_pubkeys:
-  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICc1HPI+d2zS/vgGc7pNvRUvB0GIEGJzAkENvMwEoUvI linux@bck.otthol.local"
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceMeWithYourPublicKey yaidap@example.lab"
 cloudinit_user: linux
 cloudinit_password: "yaidap-lab-only"
 

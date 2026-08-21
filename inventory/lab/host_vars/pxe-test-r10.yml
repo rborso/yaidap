@@ -1,6 +1,6 @@
 ---
 # Fake bare-metal PXE target for Rocky 10: libvirt domain yaidap-pxe-r10 on virt02
-# (192.168.1.210), NIC only on n0p0_homelab_nw, boot network-first.
+# (192.168.1.12), NIC only on n0p0_homelab_nw, boot network-first.
 # Rocky 10 needs x86-64-v3 → domain CPU host-passthrough.
 # Use e1000 + pxe-e1000.rom (same SeaBIOS PXE note as pxe-test01).
 os: rocky-10

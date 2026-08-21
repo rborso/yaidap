@@ -20,7 +20,7 @@ guests:
       ansible_host: 172.16.10.163
       vm_location: rocky-hv10
     virt02:
-      ansible_host: 192.168.1.210
+      ansible_host: 192.168.1.12
     test-r9-virt02:
       ansible_host: 172.16.10.164
       vm_location: virt02

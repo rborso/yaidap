@@ -2,7 +2,7 @@
 
 **Not the current walkthrough.** Nested VM-first session notes from 2026-08-07
 onward (`inventory/lab/`). Topology at the time: virt01 was the Ansible/TempXE
-controller; lab-gpu01 was Rocky 9 @ `192.168.1.50`. Do not copy host roles,
+controller; lab-gpu01 was Rocky 9 @ `192.168.1.15`. Do not copy host roles,
 PXE bind, or GPU IPs from this file.
 
 Current procedure: [lab-provisioning.md](lab-provisioning.md) (controller **bck**,
@@ -23,7 +23,7 @@ Living notes for the VM-first lab on existing bare metal. **Reload this file aft
 | Rule | Detail |
 |---|---|
 | BM prepare | **Caution** — see [prepare-safety.md](prepare-safety.md); single-NIC soak PASS, dual-NIC bond mid-prepare FAIL; skip firewalld on first iron run |
-| Primary host | Prefer `192.168.1.210` (`virt02`) for ad-hoc libvirt VMs |
+| Primary host | Prefer `192.168.1.12` (`virt02`) for ad-hoc libvirt VMs |
 | PXE network | **Only** `172.16.10.0/24` (VLAN 10 / lab). Never provider LAN for DHCP/PXE |
 | Path | Ad-hoc libvirt VMs → nested HV YAIDAP tests → later BM soak |
 | Physical BM PXE | Deferred to operator (manual) |
@@ -35,21 +35,21 @@ Living notes for the VM-first lab on existing bare metal. **Reload this file aft
 
 | Host | Hostname | Provider IP | Lab IP | Role this run |
 |---|---|---|---|---|
-| BM A | `virt02.otthol.local` | `192.168.1.210` | `172.16.10.3` | Primary libvirt host for test VMs |
-| BM B | `virt01.otthol.local` | `192.168.1.225` | `172.16.10.2` | Ansible controller (this machine) |
+| BM A | `virt02.example.lab` | `192.168.1.12` | `172.16.10.3` | Primary libvirt host for test VMs |
+| BM B | `virt01.example.lab` | `192.168.1.11` | `172.16.10.2` | Ansible controller (this machine) |
 
 | L3 | CIDR | L2 | Gateway | Notes |
 |---|---|---|---|---|
 | Provider / mgmt | `192.168.1.0/24` | untagged | `192.168.1.1` | ISP / day-to-day SSH |
 | Lab / internal | `172.16.10.0/24` | **VLAN 10** | `172.16.10.1` | OpenWrt PPPoE PT LAN; **PXE only here** |
 
-### `virt02` (`192.168.1.210`) — leave BM bridges alone
+### `virt02` (`192.168.1.12`) — leave BM bridges alone
 
 | Interface | Role | MAC | Address |
 |---|---|---|---|
-| `enp0s31f6` | Physical; slave of mgmt bridge | `80:e8:2c:9d:ab:99` | (bridged) |
+| `enp0s31f6` | Physical; slave of mgmt bridge | `52:54:00:10:03:01` | (bridged) |
 | `enp0s31f6.10` | VLAN 10; slave of lab bridge | same | (bridged) |
-| `n0p0_mgmt_nw` | Bridge (provider) | same | `192.168.1.210/24` |
+| `n0p0_mgmt_nw` | Bridge (provider) | same | `192.168.1.12/24` |
 | `n0p0_homelab_nw` | Bridge (lab) | same | `172.16.10.3/24` |
 
 - Default route on virt02: via `172.16.10.1` (metric 100); mgmt on-link metric 500.
@@ -57,14 +57,14 @@ Living notes for the VM-first lab on existing bare metal. **Reload this file aft
 - User `linux`: passwordless sudo + SSH key from controller.
 - Storage: pools `boot`, `images`, `local` (`/opt/local`). Cloud image: `/var/lib/libvirt/images/Rocky-9-GenericCloud-Base.qcow2`.
 
-### `virt01` (`192.168.1.225`) controller
+### `virt01` (`192.168.1.11`) controller
 
 Same YAIDAP-style bridges (`n0p0_mgmt_nw` / `n0p0_homelab_nw`). Wi‑Fi `wlp3s0` down.
 
 Controller SSH pubkey (also injected into guests):
 
 ```text
-ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDjpYJ+UqKhJ/3+p7jEbbv00K6bSrHWSMkm9yQmiKDE57JWmTnIcO7s74PxXc+slGtNqhJpBrg1/2+p7mnZyhECHU3LYSoV+L/XKL93XD+EmbHa7ZnpB7pt+4FLkhtlc+ixqL41Uro5LNpk5WHs++PzkbC8bpRhtpnlUFg0tJ+/NfraarpTm5j4whbvNnU0GN56NnFRNHnuTr7WgRw8ZxlywP8JuCFdhRM3GKxuA1aWGdSz01idV9prH4WY4xjNuFMAjw5uc9wpQ1Hr9gS3KcQbMki8KqNc0/JqN2uxQ4K5cG8fLUAichHTjC1NY773VtF/arvebhU8zjud+cHJDXbSuQ91WQJD7Uwr9O8uNr0TGf1rrqnIZnV2r1anKb4eI5Oxfm9nIFd+s9sY7VhCr7iYlruT+4FbLeaupbeZS7TL5hCg+/KAPnnSvY3FeIT0yONaK73OygsE+2u0DCBkKmovgZNBKjVuuSKIXVJiVbUKBhJ8KZk9nrD+xasEx/eAFs= linux@virt01.otthol.local
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplaceMeWithYourPublicKey yaidap@example.lab
 ```
 
 ---
@@ -306,7 +306,7 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 11. **Discovery notes + generic Linux playbook PASS** (2026-08-09) — `discover-hosts.yml` on Rocky `nested-hv01` and Debian/Proxmox `pxe-pve01`; `notes` includes motherboard/CPU/disk vendor/GPU ids.
 12. **Bare-metal GPU passthrough PASS** (2026-08-09) — `lab-gpu01` prepare + create `gpu-pt-vm01` with GTX 1650 hostdevs.
 13. **TempXE lifecycle safety** (2026-08-10) — `tempxe_status` / `tempxe_start` (confirm) / `tempxe_stop` arming report + container disarm; full lifecycle test PASS on `pxe-test01`.
-14. **Rocky 10 TempXE + Rocky 9 regression** (2026-08-11) — dual fake-BM on virt02 (`192.168.1.210`) PASS; see below.
+14. **Rocky 10 TempXE + Rocky 9 regression** (2026-08-11) — dual fake-BM on virt02 (`192.168.1.12`) PASS; see below.
 15. **Proxmox 9 TempXE + Proxmox 8 regression** (2026-08-11) — dual fake-BM on virt02 PASS; see below.
 16. **Proxmox 8/9 guest create/destroy + empty-NIC manual** (2026-08-11) — PASS; see below.
 
@@ -314,7 +314,7 @@ Bond failover check: `ip link set eth1 down` → active slave becomes eth2; ping
 
 ## Rocky 10 TempXE + Rocky 9 regression (2026-08-11)
 
-Hypervisor for fake BM: **virt02** `192.168.1.210` (domains `yaidap-pxe01`, `yaidap-pxe-r10` on `n0p0_homelab_nw`). TempXE on virt01 lab IP `172.16.10.2`.
+Hypervisor for fake BM: **virt02** `192.168.1.12` (domains `yaidap-pxe01`, `yaidap-pxe-r10` on `n0p0_homelab_nw`). TempXE on virt01 lab IP `172.16.10.2`.
 
 | Host | Domain | MAC | IP | Result |
 |---|---|---|---|---|
@@ -335,7 +335,7 @@ ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
   --tags configure_tempxe --limit 'pxe-test01,pxe-test-r10' -e cloudinit_password=yaidap-lab-only
 ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
   --tags tempxe_start --limit 'pxe-test01,pxe-test-r10' -e tempxe_confirm=true
-# boot yaidap-pxe01 + yaidap-pxe-r10 on 192.168.1.210, then:
+# boot yaidap-pxe01 + yaidap-pxe-r10 on 192.168.1.12, then:
 ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags tempxe_stop
 ```
 
@@ -343,7 +343,7 @@ ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags tempxe_s
 
 ## Proxmox 8 + Proxmox 9 TempXE (2026-08-11)
 
-Hypervisor for fake BM: **virt02** `192.168.1.210`. TempXE on `172.16.10.2`.
+Hypervisor for fake BM: **virt02** `192.168.1.12`. TempXE on `172.16.10.2`.
 
 | Host | Domain | MAC | IP | Result |
 |---|---|---|---|---|
@@ -365,7 +365,7 @@ ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
   -e cloudinit_password=yaidap-lab-only -e tempxe_proxmox_rebuild_initrd=true
 ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml \
   --tags tempxe_start --limit 'pxe-pve01,pxe-pve9' -e tempxe_confirm=true
-# boot yaidap-pve01 + yaidap-pve9 on 192.168.1.210, then:
+# boot yaidap-pve01 + yaidap-pve9 on 192.168.1.12, then:
 ansible-playbook -i inventory/lab playbooks/configure-tempxe.yml --tags tempxe_stop
 ```
 
@@ -501,7 +501,7 @@ Host reinstalled Rocky 9.8 via TempXE; libvirt prepare + VFIO; guest `gpu-pt-vm0
 
 ## Bare-metal GPU passthrough — lab-gpu01 (2026-08-09)
 
-Host: Rocky 9.8 ASRock H310CM-HDV / i5-8400 / GTX 1650 (`10de:1f82` + audio `10de:10fa`). SSH on `192.168.1.50` (`enp2s0`); do **not** bridge the management NIC.
+Host: Rocky 9.8 ASRock H310CM-HDV / i5-8400 / GTX 1650 (`10de:1f82` + audio `10de:10fa`). SSH on `192.168.1.15` (`enp2s0`); do **not** bridge the management NIC.
 
 | Step | Result |
 |---|---|
