@@ -53,6 +53,9 @@ host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endi
 {% elif is_discovery or ((os is defined) and (not (legacy | default(false) | bool))) %}
     # UEFI shim loads BOOTX64.EFI; option 209 selects per-host grub.cfg-<iphex>.
     option pxelinux.configfile "grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}";
+{% elif (os is defined) and (legacy | default(false) | bool) and (install_os | default(false) | bool) and not is_proxmox_ai and not is_discovery and not is_openwrt_ztp %}
+    # BIOS pxelinux (Rocky/Fedora install, not Proxmox AI).
+    filename "pxelinux.0";
 {% endif %}
 }
 {% endfor %}

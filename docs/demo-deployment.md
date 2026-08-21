@@ -1,5 +1,11 @@
 # Demo deployment — example lab provisioning
 
+> **Canonical walkthrough:** [lab-provisioning.md](lab-provisioning.md) — empty
+> inventory through virt01–03, demo guests, lab-gpu01 discovery, GPU soak, and
+> cleanup. This file is kept for reference; prefer the master doc for copy-paste
+> commands. PXE reinstall troubleshooting:
+> [lab-provisioning.md#appendix--pxe-troubleshooting](lab-provisioning.md#appendix--pxe-troubleshooting).
+
 Copy-paste walkthrough from an **empty inventory** through PXE discovery, OS
 install, hypervisor `prepare`, four guest VMs, and VM destroy.
 

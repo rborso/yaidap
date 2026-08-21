@@ -11,8 +11,9 @@ Apache-2.0 — see [LICENSE](LICENSE).
 
 | Doc | Purpose |
 |---|---|
-| [demo-deployment.md](docs/demo-deployment.md) | **Walkthrough** — empty inventory → discovery → OS install → prepare → four guests → destroy (controller **bck**) |
-| [gpu-passthrough.md](docs/gpu-passthrough.md) | **GPU PT soak** — lab-gpu01 GTX 1650 on Rocky 10 (libvirt), then Proxmox 9 |
+| [lab-provisioning.md](docs/lab-provisioning.md) | **Master walkthrough** — empty inventory → virt01–03 → demo guests → lab-gpu01 GPU soak → cleanup (controller **bck**) |
+| [demo-deployment.md](docs/demo-deployment.md) | virt01–03 walkthrough (see lab-provisioning.md) |
+| [gpu-passthrough.md](docs/gpu-passthrough.md) | lab-gpu01 GPU PT soak (see lab-provisioning.md Steps 9–10) |
 | [demo-deployment-run.md](docs/demo-deployment-run.md) | **Historical** 2026-08-12 live log (old topology; virt01 was the controller) |
 | [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
@@ -36,7 +37,7 @@ Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
 
 **Live lab demo:** [`inventory/demo/`](inventory/demo/) — virt01 Proxmox 9, virt02
 Rocky 10, virt03 Rocky 9; controller **bck**. Procedure:
-[demo-deployment.md](docs/demo-deployment.md). Phase YAML:
+[lab-provisioning.md](docs/lab-provisioning.md). Phase YAML:
 [`inventory/demo/examples/`](inventory/demo/examples/).
 
 ## Layout
@@ -52,7 +53,7 @@ docs/
 ## Status
 
 Early public extract. Example inventory is the contract; fields may still move.
-Current BM walkthrough: [demo-deployment.md](docs/demo-deployment.md). Nested-lab
+Current BM walkthrough: [lab-provisioning.md](docs/lab-provisioning.md). Nested-lab
 session notes from when virt01 was the controller:
 [lab-test-results.md](docs/lab-test-results.md) (historical).
 

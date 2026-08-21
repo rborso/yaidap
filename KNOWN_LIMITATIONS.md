@@ -19,9 +19,24 @@ Soak extra-disk / extra-NIC `prepare` on a nested PVE VM before the first live
 node if the layout is new to you. Demo virt01 (PVE 9) and virt03 (Rocky 9)
 already passed that path.
 
+## UEFI GRUB / PXE reinstall
+
+Per-host `grub.cfg-<iphex>` is built from `roles/configure-tempxe/templates/default.j2`.
+When **`install_os` is false**, UEFI menus include a **Local disk** entry that
+chainloads `/EFI/{rocky|proxmox}/grubx64.efi` on the PXE disk. Reinstalling Rocky
+over Proxmox (or vice versa) leaves the wrong EFI path on disk — chainload fails
+and firmware often drops into setup (“PXE then BIOS”).
+
+When **`install_os` is armed** (`-e install_os=true`), TempXE omits that Local
+disk entry, sets `default=0`, and uses a longer timeout so the install menuentry
+runs first. Still arm **one host at a time** (`--limit`) and prep UEFI boot order
+(`efibootmgr`) so the box actually PXEs. See
+[docs/lab-provisioning.md](docs/lab-provisioning.md#appendix--pxe-troubleshooting).
+
 ## Other
 
 - **16 GiB hosts:** do not embed the ~1.7 GiB ISO in initrd (`ramdisk_size=16G` OOMs). Use HTTP ISO fetch.
+- **SSH host keys:** OS reinstall rotates keys; remove stale entries with `ssh-keygen -R <ansible_host>` on the controller.
 - **`prepare` + firewalld** on the live SSH NIC can strand you — see [docs/prepare-safety.md](docs/prepare-safety.md).
 - **OpenWrt LAN DHCP** must stay off while TempXE is the DHCP server on `lab_nw`.
 - **OpenWrt ACME:** production Let's Encrypt HTTP-01 needs a public A record and WAN :80. The demo uses Pebble on the controller (`openwrt_lab_acme`) and overlays `ottholhu.ddns.net` / `*.homelab.otthol.hu` on that lab DNS. Wildcard certificates need DNS-01 (not in this role).

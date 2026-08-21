@@ -96,7 +96,7 @@ Read [prepare-safety.md](prepare-safety.md) before bare metal. First soak:
 `-e configure_firewalld=false`.
 
 GPU passthrough lab (Rocky 10 then Proxmox 9 on `lab-gpu01`):
-[gpu-passthrough.md](gpu-passthrough.md).
+[lab-provisioning.md](lab-provisioning.md) Steps 9–10, [gpu-passthrough.md](gpu-passthrough.md).
 
 ## 5. Define a guest
 
@@ -156,8 +156,10 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 
 ## Related
 
-- [demo-deployment.md](demo-deployment.md) — example lab (empty inventory → discovery → install → prepare → four guests; controller bck)
-- [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 GPU PT (Rocky 10, then PVE 9)
+- [lab-provisioning.md](lab-provisioning.md) — **master** example lab (empty inventory → cleanup; controller bck)
+- [lab-provisioning.md#appendix--pxe-troubleshooting](lab-provisioning.md#appendix--pxe-troubleshooting) — PXE → BIOS, reinstall from Proxmox, `--limit` one host
+- [demo-deployment.md](demo-deployment.md) — virt01–03 walkthrough (see lab-provisioning.md)
+- [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 GPU PT (see lab-provisioning.md Steps 9–10)
 - [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / guests
 - [getting-started.md](getting-started.md) — install deps, tempxe, tags
 - [prepare-safety.md](prepare-safety.md) — when `prepare` / firewalld is risky

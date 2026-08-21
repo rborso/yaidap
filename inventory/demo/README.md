@@ -1,9 +1,11 @@
 # Demo inventory (`inventory/demo/`)
 
 Runnable lab copy. Walkthrough:
-[docs/demo-deployment.md](../../docs/demo-deployment.md)
+[docs/lab-provisioning.md](../../docs/lab-provisioning.md)
 (empty inventory → discovery → virt01 Proxmox 9 / virt02 Rocky 10 / virt03
-Rocky 9 → four guests → destroy). Controller is **bck**. Never `prepare` bck.
+Rocky 9 → demo guests → lab-gpu01 GPU soak → cleanup). Controller is **bck**.
+Never `prepare` bck. PXE reinstall notes:
+[docs/lab-provisioning.md#appendix--pxe-troubleshooting](../../docs/lab-provisioning.md#appendix--pxe-troubleshooting).
 
 **Historical run log (2026-08-12, old topology):**
 [docs/demo-deployment-run.md](../../docs/demo-deployment-run.md)
@@ -20,7 +22,7 @@ inventory/demo/
   routers.yml                # openwrt01 for configure-routers.yml
   host_vars/                 # live host + guest vars (not reset by the walkthrough text)
   examples/                  # see examples/README.md
-    01-discovery/host_vars/  # PXE discovery stubs
+    01-discovery/host_vars/  # PXE discovery stubs (virt01–03, lab-gpu01)
     02-install/host_vars/    # OS install (PVE 9 / Rocky 10 / Rocky 9)
     03-guests/               # four demo VMs + guests.yml snippet
     04-gpu-pt/               # lab-gpu01 GPU PT (Rocky 10 then PVE 9)

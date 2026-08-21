@@ -5,8 +5,8 @@ PXE L2, or host roles. Topology at the time: virt01 was the Ansible/TempXE
 controller; virt02 Rocky; virt03 targeted as Proxmox; USB wiring differed;
 PXE was attempted on provider `mgmt_nw`. Follow
 [demo-deployment.md](demo-deployment.md) for the current empty-inventory →
-discovery → install → prepare → four guests procedure (controller **bck**,
-PXE on untagged `lab_nw`).
+discovery → install → prepare → guests procedure (controller **bck**,
+PXE on untagged `lab_nw`). See [lab-provisioning.md](lab-provisioning.md).
 
 Live execution on **virt01** (then the controller). Verbose Ansible `*.log`
 files under [`inventory/demo/logs/`](../inventory/demo/logs/) are local-only

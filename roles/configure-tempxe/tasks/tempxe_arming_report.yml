@@ -16,14 +16,7 @@
     tempxe_armed_rows: "{{ (tempxe_armed_rows | default([])) + [row] }}"
   vars:
     hv: "{{ hostvars[item] }}"
-    install_enabled: >-
-      {{
-        (
-          (hv.install_os)
-          if (hv.install_os is defined)
-          else (install_os if (install_os is defined) else false)
-        ) | bool
-      }}
+    install_enabled: "{{ install_os | default(hv.install_os | default(false)) | bool }}"
     discovery_enabled: "{{ (hv.tempxe_discovery | default({})).enabled | default(false) | bool }}"
     openwrt_enabled: "{{ (hv.tempxe_openwrt_ztp | default({})).enabled | default(false) | bool }}"
     proxmox_enabled: >-

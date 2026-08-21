@@ -1,7 +1,11 @@
 # GPU passthrough — lab-gpu01 soak
 
+> **Canonical walkthrough:** [lab-provisioning.md](lab-provisioning.md) — Steps
+> 9–10 cover lab-gpu01 discovery and both GPU soak orders (Rocky→PVE tested path
+> and PVE→Rocky alternate). This file summarizes lab-gpu01 only.
+
 Optional extra after the virt01–03 walkthrough
-([demo-deployment.md](demo-deployment.md)). Do **not** `prepare` bck. Do **not**
+([lab-provisioning.md](lab-provisioning.md)). Do **not** `prepare` bck. Do **not**
 reinstall virt01–03 for this soak.
 
 Hardware: **lab-gpu01** `172.16.10.7` — ASRock H310CM-HDV, i5-8400, 32 GiB,

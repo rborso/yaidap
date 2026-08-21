@@ -1,29 +1,13 @@
 ---
-# Proxmox VE 9 install from 2026-08-19 discovery. Wipes Kingston 120G (by serial).
-# Toshiba stays unused (storages[] toshiba). Kernel names sda/sdb swap across reboots.
-os: proxmox-9
+# Rocky 9 reinstall (from PVE 9). Wipes Kingston 120G. Toshiba stays unused.
+os: rocky-9
 legacy: false
 install_os: false
 configure_firewalld: false
 allow_management_nic_rewire: true
-ansible_user: root
-ansible_python_interpreter: /usr/bin/python3
 
 tempxe_discovery:
   enabled: false
-
-proxmox_ai:
-  enabled: true
-  network_source: from-answer
-  embed_iso_in_initrd: false
-  root_password: "yaidap-lab-only"
-  # sda/sdb swap across reboots; pin Kingston by udev serial (not Toshiba).
-  disk_filter:
-    ID_SERIAL: "KINGSTON_SA400S37120G_50026B767904465B"
-  fqdn: "virt03.lab.local"
-
-proxmox_bridge_map:
-  lab_nw: vmbr0
 
 disks:
   - name: bootdisk
@@ -42,22 +26,21 @@ disks:
 uplinks:
   - name: n0p0
     physical_network: lab_access_l1
+    model: e1000
     interface: enp2s0
     mac_address: "88:d7:f6:2c:17:3b"
     networks:
       - zone: lab
-        model: e1000
         cloudinit: false
         pxe: true
+        vm_network: true
         network_name: lab_nw
         tag: ""
-        vm_network: true
-        bridge_name: vmbr0
+        bridge_name: n0p0_lab_nw
         ip: "172.16.10.4"
         default_route: true
         tcp_open:
           - 22
-          - 8006
           - 5900-5999
         udp_open: []
         services_open: []

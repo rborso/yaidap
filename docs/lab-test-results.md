@@ -5,7 +5,7 @@ onward (`inventory/lab/`). Topology at the time: virt01 was the Ansible/TempXE
 controller; lab-gpu01 was Rocky 9 @ `192.168.1.50`. Do not copy host roles,
 PXE bind, or GPU IPs from this file.
 
-Current procedure: [demo-deployment.md](demo-deployment.md) (controller **bck**,
+Current procedure: [lab-provisioning.md](lab-provisioning.md) (controller **bck**,
 `inventory/demo/`). GPU PT: [gpu-passthrough.md](gpu-passthrough.md).
 2026-08-12 demo log (also old topology):
 [demo-deployment-run.md](demo-deployment-run.md).

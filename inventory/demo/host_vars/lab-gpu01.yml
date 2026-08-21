@@ -1,8 +1,7 @@
 ---
-# ASRock H310CM-HDV / i5-8400 / GTX 1650. Single onboard NIC on lab_nw.
-# BIOS (legacy iPXE for Proxmox AI).
+# Proxmox VE 9 + GPU PT on lab-gpu01 (live install; Rocky 10 PXE path blocked without F12).
 os: proxmox-9
-legacy: true
+legacy: false
 install_os: false
 configure_firewalld: false
 allow_management_nic_rewire: true

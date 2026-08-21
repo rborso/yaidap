@@ -2,9 +2,9 @@
 
 Sanitized starter hosts. Copy this tree and replace MACs/IPs/keys.
 
-**End-to-end demo:** [demo-deployment.md](../../docs/demo-deployment.md) walks
-from empty inventory through discovery, OS install, prepare, four guests, and
-destroy (`inventory/demo/`, controller **bck**). Phase YAML:
+**End-to-end demo:** [lab-provisioning.md](../../docs/lab-provisioning.md) walks
+from empty inventory through discovery, OS install, prepare, demo guests,
+lab-gpu01 GPU soak, and cleanup (`inventory/demo/`, controller **bck**). Phase YAML:
 [`inventory/demo/examples/`](../demo/examples/). This `example/` tree is the
 sanitized schema contract (`hv01`, dual-L1, bond).
 

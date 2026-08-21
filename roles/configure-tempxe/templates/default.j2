@@ -79,7 +79,12 @@ label rescue
   append initrd={{ os }}/initrd.img rescue
 {% endif %}
 {% else %}
+{% if install_enabled %}
+set default=0
+set timeout=60
+{% else %}
 set timeout=5
+{% endif %}
 #INSTALL_START
 {% if install_enabled %}
 {% if is_discovery %}
@@ -113,9 +118,11 @@ menuentry 'install {{ os }}' {
 {% endif %}
 {% endif %}
 #INSTALL_END
+{% if not install_enabled %}
 menuentry 'Local disk' {
     insmod chain
     search --set=root --file /EFI/{{ os.split('-') | first }}/grubx64.efi
     chainloader /EFI/{{ os.split('-') | first }}/grubx64.efi
 }
+{% endif %}
 {% endif %}

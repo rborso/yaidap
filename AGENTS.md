@@ -15,8 +15,9 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 ## Read first
 
 - `README.md`
-- `docs/demo-deployment.md` — example lab: empty inventory → discovery → virt01 PVE 9 / virt02 Rocky 10 / virt03 Rocky 9 → four guests → destroy (controller **bck**; never `prepare` bck)
-- `docs/gpu-passthrough.md` — lab-gpu01 GTX 1650 soak: Rocky 10 libvirt, then Proxmox 9
+- `docs/lab-provisioning.md` — **master** example lab: empty inventory → discovery → virt01 PVE 9 / virt02 Rocky 10 / virt03 Rocky 9 → demo guests → lab-gpu01 GPU soak → cleanup (controller **bck**; never `prepare` bck). PXE troubleshooting: [Appendix — PXE troubleshooting](docs/lab-provisioning.md#appendix--pxe-troubleshooting)
+- `docs/demo-deployment.md` — virt01–03 reference (see lab-provisioning.md)
+- `docs/gpu-passthrough.md` — lab-gpu01 GPU soak summary (see lab-provisioning.md Steps 9–10)
 - `inventory/demo/examples/` — phase YAML the walkthrough copies (`01-discovery`, `02-install`, `03-guests`, `04-gpu-pt`)
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
 - `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
