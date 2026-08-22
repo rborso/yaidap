@@ -120,7 +120,7 @@ Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 | Form | Example | Use |
 |---|---|---|
 | Kernel name | `sda`, `nvme0n1` | VMs and simple lab hosts |
-| Kickstart id | `disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX` | Bare metal (stable across reboots) |
+| Kickstart id | `disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_E000000000000005` | Bare metal (stable across reboots) |
 | Full path | `/dev/disk/by-id/ata-…` | Same as kickstart id; used by shell tasks |
 
 Prefer **`disk/by-id/…`** on bare metal. Kernel names like `sda`/`sdb` can swap after
@@ -135,12 +135,12 @@ Example (virt03-style bare metal):
 ```yaml
 disks:
   - name: bootdisk
-    disk: disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B
+    disk: disk/by-id/ata-KINGSTON_SA400S37120G_E000000000000004
     bootdisk: true
     size: 112
     use_full_disk: true
   - name: disk1
-    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX
+    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_E000000000000005
     bootdisk: false
     size: 239
     use_full_disk: true

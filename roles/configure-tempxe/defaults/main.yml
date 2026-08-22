@@ -28,12 +28,14 @@ tempxe_dhcp_mode: server
 tempxe_proxy_enable_all_hosts: false
 # When true (dhcpd server mode), only inventory-defined host MACs get leases.
 tempxe_dhcp_deny_unknown_clients: false
-# Host NIC/bridge for ProxyDHCP (e.g. n0p0_homelab_nw). Empty = all interfaces.
+# Host NIC/bridge for ProxyDHCP (e.g. n0p1_lab_nw). Empty = all interfaces.
 # Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
 tempxe_bind_interface: ""
 # Where PXE discovery tarballs are bind-mounted and collected into drafts.
 check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
 tempxe_discovery_data_dir: "{{ check_host_details_output_dir }}/pxe-discovery"
+# Kickstart user/password come from these. cloudinit_password has no default.
+cloudinit_user: linux"
 
 
 proxmox_ai:
@@ -76,7 +78,7 @@ tempxe_openwrt_ztp:
     proto: dhcp
     pppoe_username: ""
     pppoe_password: ""
-    # Optional 802.1Q VID for the PPPoE session (Telekom GPON often 1035).
+    # Optional 802.1Q VID for the PPPoE session (some ISPs tag WAN).
     pppoe_vlan: ""
     # Optional 802.1Q VID on the WAN NIC, bridged onto br-lan (VLAN converter).
     lab_vlan: ""

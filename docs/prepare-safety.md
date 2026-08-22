@@ -21,8 +21,9 @@ the layout is new.
 | Bridges | `configure-hypervisor` | libvirt: per-`vm_network` NM bridges. Proxmox: `vmbr*` in ifupdown from the same schema |
 | Extra disks / NFS | `configure-hypervisor` | `storages[]` (`dir`/`local`, `nfs`, `unused`; Proxmox also `lvmthin` / `lvm` / `zfspool` / `extend_local_lvm`). Extra disks stay unused until `storages[].type` says otherwise. |
 
-`configure_firewalld` defaults to **`false`** in the role. The example inventory
-sets it to `true`; discovery drafts set it to `false`.
+`configure_firewalld` defaults to **`false`** in the role. Example inventory
+leaves it false; discovery drafts also set it false. Enable it only after
+bridges work.
 
 ## Built-in SSH guard
 
@@ -93,5 +94,4 @@ iron.
 
 - [discovery-to-create.md](discovery-to-create.md) — full workflow
 - [testing-strategy.md](testing-strategy.md) — lab VLAN / PXE safety
-- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes (2026-08)
 - [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 Rocky 10 then PVE 9

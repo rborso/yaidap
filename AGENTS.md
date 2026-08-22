@@ -16,7 +16,6 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 
 - `inventory/example/` — sanitized schema contract (commit changes here).
 - `inventory/demo/` — fictional reference lab (`example.test` / `example.lab`).
-- `inventory/lab/` — historical nested-lab placeholders only.
 - Do not commit secrets, `.vault-pw`, encrypted `vault.yml`, or personal host keys.
 - See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
@@ -24,7 +23,6 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 
 - `README.md`
 - `docs/lab-provisioning.md` — **master** example lab: empty inventory → discovery → virt01 PVE 9 / virt02 Rocky 10 / virt03 Rocky 9 → demo guests → lab-gpu01 GPU soak → cleanup (controller **bck**; never `prepare` bck). PXE troubleshooting: [Appendix — PXE troubleshooting](docs/lab-provisioning.md#appendix--pxe-troubleshooting)
-- `docs/demo-deployment.md` — virt01–03 reference (see lab-provisioning.md)
 - `docs/gpu-passthrough.md` — lab-gpu01 GPU soak summary (see lab-provisioning.md Steps 9–10)
 - `inventory/demo/examples/` — phase YAML the walkthrough copies (`01-discovery`, `02-install`, `03-guests`, `04-gpu-pt`)
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
@@ -32,8 +30,6 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
 - `KNOWN_LIMITATIONS.md`
 - `docs/ansible-task-flow.md` — role task order and tags
-
-Historical (old topology; virt01 was the controller): `docs/demo-deployment-run.md`, `docs/lab-test-results.md`, `inventory/lab/`.
 
 ## Conventions
 

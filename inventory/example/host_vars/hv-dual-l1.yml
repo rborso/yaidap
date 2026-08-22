@@ -5,7 +5,7 @@
 # Guests must set hypervisor_uplink (see vm-lab-trunk / vm-lab-access).
 os: rocky-9
 legacy: false
-configure_firewalld: true
+configure_firewalld: false
 
 disks:
   - name: bootdisk

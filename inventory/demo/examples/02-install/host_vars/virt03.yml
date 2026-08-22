@@ -11,13 +11,13 @@ tempxe_discovery:
 
 disks:
   - name: bootdisk
-    disk: disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B
+    disk: disk/by-id/ata-KINGSTON_SA400S37120G_E000000000000004
     bootdisk: true
     device: 0
     size: 112
     use_full_disk: true
   - name: disk1
-    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX
+    disk: disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_E000000000000005
     bootdisk: false
     device: 1
     size: 239

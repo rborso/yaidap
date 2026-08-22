@@ -537,6 +537,7 @@
     src: openwrt-ddns.conf.j2
     dest: "{{ openwrt_ddns_config_file }}"
     mode: "0644"
+  no_log: true
   register: openwrt_ddns_config
   when: openwrt_ddns_enabled | default(false) | bool
 
@@ -651,6 +652,7 @@
     echo "WAN_IP=${WAN_IP}"
   args:
     executable: /bin/sh
+  no_log: true
   register: openwrt_lab_ddns_force
   changed_when: "'good ' in (openwrt_lab_ddns_force.stdout | default(''))"
   when:

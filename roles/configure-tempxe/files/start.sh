@@ -9,7 +9,7 @@ touch /var/log/dnsmasq-dhcp.log
 chmod 644 /var/log/dnsmasq-dhcp.log
 
 # Optional: bind HTTP/TFTP/API to the PXE/lab address so --net=host does not
-# steal :80 from Caddy (or anything else) on another NIC.
+# steal :80 from another HTTP service on a different NIC.
 bind_ip="${TEMPXE_BIND_IP:-}"
 
 # launch TFTP server (tftp-server package provides in.tftpd)

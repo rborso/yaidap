@@ -18,7 +18,7 @@ proxmox_ai:
   root_password: "yaidap-lab-only"
   disk_list:
     - sda
-  fqdn: "lab-gpu01.lab.local"
+  fqdn: "lab-gpu01.example.lab"
 
 proxmox_bridge_map:
   lab_nw: vmbr0

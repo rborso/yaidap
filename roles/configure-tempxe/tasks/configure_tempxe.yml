@@ -449,11 +449,27 @@
   connection: local
   delegate_facts: True
 
+- name: require cloudinit_password for rocky kickstart
+  ansible.builtin.assert:
+    that:
+      - (cloudinit_password | default('') | string | trim | length) > 0
+    fail_msg: >-
+      cloudinit_password must be set for PXE kickstart of {{ inventory_hostname }}
+      (group_vars, vault, or -e). There is no role default.
+  connection: local
+  delegate_facts: true
+  when:
+    - os is defined
+    - not tempxe_is_proxmox
+    - not tempxe_is_discovery
+    - not tempxe_is_openwrt_ztp
+
 - name: generate ks config
   ansible.builtin.template:
     src: ks.cfg.j2
     dest: "{{ role_path }}/container/ks/{{ inventory_hostname }}.cfg"
     mode: '0644'
+  no_log: true
   connection: local
   delegate_facts: True
   when:
@@ -665,6 +681,7 @@
     src: answer.toml.j2
     dest: "{{ role_path }}/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
     mode: '0644'
+  no_log: true
   connection: local
   delegate_facts: true
   when: tempxe_is_proxmox

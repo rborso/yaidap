@@ -1,6 +1,8 @@
 {% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
-{% set ks_password = cloudinit_password | default('yaidap-lab-only') %}
+{% set ks_user = cloudinit_user | default('linux') %}
+{% set ks_password = cloudinit_password %}
 {% set ks_password_hash = ks_password | password_hash('sha512') %}
+{% set ks_timezone = timezone | default('UTC') %}
 {% set os_l = (os | default('') | lower) %}
 {# RHEL/Rocky 10+ Anaconda disables root SSH unless --allow-ssh is set. #}
 {% set is_el10_plus = os_l.startswith('rocky-10') or os_l.startswith('redhat-10') or os_l.startswith('rhel-10') or os_l.startswith('alma-10') or os_l.startswith('centos-10') %}
@@ -108,12 +110,12 @@ part / --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4
 {% endif %}
 
 bootloader --location=mbr --boot-drive={{ disks[0].disk | disk_kickstart_ref }}
-timezone Europe/Budapest --utc
+timezone {{ ks_timezone }} --utc
 
 rootpw --iscrypted {{ ks_password_hash }}{{ ' --allow-ssh' if is_el10_plus else '' }}
-user --name=linux --gecos="linux" --groups="wheel" --iscrypted --password={{ ks_password_hash }}
+user --name={{ ks_user }} --gecos="{{ ks_user }}" --groups="wheel" --iscrypted --password={{ ks_password_hash }}
 {% if ssh_pubkey is defined and (ssh_pubkey | string | length) > 0 %}
-sshkey --username=linux "{{ ssh_pubkey }}"
+sshkey --username={{ ks_user }} "{{ ssh_pubkey }}"
 {% endif %}
 
 
@@ -133,14 +135,14 @@ curl -X POST -d "path=grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}
 echo "%wheel        ALL=(ALL)       NOPASSWD: ALL" >> /etc/sudoers.d/wheel
 chmod 440 /etc/sudoers.d/wheel
 {% if (ssh_pubkeys | default([]) | length) > 0 %}
-install -d -m 700 -o linux -g linux /home/linux/.ssh
-touch /home/linux/.ssh/authorized_keys
-chmod 600 /home/linux/.ssh/authorized_keys
-chown linux:linux /home/linux/.ssh/authorized_keys
+install -d -m 700 -o {{ ks_user }} -g {{ ks_user }} /home/{{ ks_user }}/.ssh
+touch /home/{{ ks_user }}/.ssh/authorized_keys
+chmod 600 /home/{{ ks_user }}/.ssh/authorized_keys
+chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
 {% for extra in ssh_pubkeys %}
-grep -Fqx {{ extra | quote }} /home/linux/.ssh/authorized_keys || echo {{ extra | quote }} >> /home/linux/.ssh/authorized_keys
+grep -Fqx {{ extra | quote }} /home/{{ ks_user }}/.ssh/authorized_keys || echo {{ extra | quote }} >> /home/{{ ks_user }}/.ssh/authorized_keys
 {% endfor %}
-chown linux:linux /home/linux/.ssh/authorized_keys
+chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
 {% endif %}
 install -d -m 0755 /etc/systemd/logind.conf.d
 cat > /etc/systemd/logind.conf.d/99-yaidap-lid.conf <<'EOF'

@@ -92,7 +92,7 @@ openwrt_internal_dns_auto_rebind_for_effective_records: true
 
 openwrt_grow_rootfs: true
 # Extra 802.1Q VIDs to try when inventory pppoe_vlan is empty and PADI on
-# untagged WAN gets no session (Magyar Telekom GPON often uses 1035).
+# untagged WAN gets no session (some ISPs tag the PPPoE VLAN).
 openwrt_pppoe_vlan_fallbacks:
   - ""
 

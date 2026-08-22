@@ -11,7 +11,7 @@
     delay: 0
     sleep: 1
     timeout: 60
-  tags: [always]
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details, configure_hosts, configure_packages]
   when: not (openwrt_managed | default(false) | bool)
 
 - name: wait for openwrt ssh connectivity
@@ -21,7 +21,7 @@
   retries: 12
   delay: 5
   changed_when: false
-  tags: [always]
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details, configure_hosts, configure_packages]
   when: openwrt_managed | default(false) | bool
 
 - name: gather facts

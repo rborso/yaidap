@@ -72,4 +72,3 @@ OpenWrt DynDNS / nginx reverse proxy / ACME is in-scope (`configure-router`).
 - [discovery-to-create.md](discovery-to-create.md)
 - [prepare-safety.md](prepare-safety.md)
 - [lab-provisioning.md](lab-provisioning.md) — current BM walkthrough
-- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes

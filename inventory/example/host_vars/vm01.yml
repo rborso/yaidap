@@ -3,7 +3,7 @@
 # Only one HV uplink offers mgmt_nw, so hypervisor_uplink is optional.
 os: rocky-9
 legacy: false
-configure_firewalld: true
+configure_firewalld: false
 vm_location: hv01
 provisioning_provider: libvirt
 

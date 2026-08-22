@@ -3,8 +3,11 @@
 memory: 3072
 cores: 2
 domain: example.lab
+timezone: UTC
 configure_ntp: false
-configure_firewalld: true
+configure_firewalld: false
+# Enable after reading docs/prepare-safety.md (can strand SSH).
+# cloudinit_password is required for guest create / Rocky PXE; pass -e or set here.
 tempxe_server_ip: "{{ hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1') }}"
 tempxe_dhcp_mode: server
 # Optional: cap TempXE image/initrd CPU on a shared controller (0 threads = all cores).

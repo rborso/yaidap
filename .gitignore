@@ -1,6 +1,7 @@
 # Local / generated
 .vault-pw
-inventory/demo/group_vars/routers/vault.yml
+**/group_vars/**/vault.yml
+!**/vault.yml.example
 *.qcow2
 *.iso
 tmp/

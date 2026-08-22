@@ -2,7 +2,7 @@
 # lab_nw guest on the tagged trunk path of hv-dual-l1.
 os: rocky-9
 legacy: false
-configure_firewalld: true
+configure_firewalld: false
 vm_location: hv-dual-l1
 provisioning_provider: libvirt
 

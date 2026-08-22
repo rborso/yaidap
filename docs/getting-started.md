@@ -7,7 +7,8 @@ ansible-galaxy collection install -r requirements.yml
 pip install -r python_requirements.txt
 ```
 
-Ansible 2.14+, SSH as `remote_user` (default `linux`), Python `netaddr`.
+Ansible 2.14+, SSH as `remote_user` (default `linux`, same as `cloudinit_user`
+and the kickstart account unless you override them), Python `netaddr`.
 
 Committed `ansible.cfg` enables SSH host key checking. For isolated lab networks
 you may copy [ansible-lab.cfg.example](../ansible-lab.cfg.example) and set
@@ -93,13 +94,14 @@ container until `tempxe_start`.
 
 ## firewalld
 
-Off by default in roles (`configure_firewalld: false`). Example inventory sets
-`true`. Zones and ports come from each uplink network's `zone`, `tcp_open`,
-`udp_open`, `services_open`. See [prepare-safety.md](prepare-safety.md).
+Off by default in roles (`configure_firewalld: false`). Example inventory
+leaves it **false**; enable it only after [prepare-safety.md](prepare-safety.md).
+The demo walkthrough turns it on in catalog vars with per-HV overrides.
+Zones and ports come from each uplink network's `zone`, `tcp_open`,
+`udp_open`, `services_open`.
 
 ## More
 
 - [ansible-task-flow.md](ansible-task-flow.md) — role task order and tags
 - [inventory-model.md](inventory-model.md) — schema reference
 - [testing-strategy.md](testing-strategy.md) — VM-first lab approach
-- [lab-test-results.md](lab-test-results.md) — historical nested-lab notes

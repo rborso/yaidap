@@ -46,7 +46,7 @@
   ansible.builtin.assert:
     that:
       - proxmox_bridge_map_effective is mapping
-    fail_msg: "proxmox_bridge_map must be a dictionary mapping inventory network_name to Proxmox bridge (for example homelab_nw: vmbr1)."
+      fail_msg: "proxmox_bridge_map must be a dictionary mapping inventory network_name to Proxmox bridge (for example lab_nw: vmbr1)."
 
 - name: validate proxmox interface bridge mapping
   ansible.builtin.assert:
@@ -312,6 +312,15 @@
     - proxmox_cloud_image_enabled
     - (proxmox_vm_config.stdout | default('')) is not regex('(?m)^ide2:')
 
+- name: require cloudinit_password for proxmox cloud-init guests
+  ansible.builtin.assert:
+    that:
+      - (cloudinit_password | default('') | string | trim | length) > 0
+    fail_msg: >-
+      cloudinit_password must be set for {{ inventory_hostname }}
+      (group_vars, vault, or -e). There is no role default.
+  when: proxmox_cloud_image_enabled
+
 - name: configure proxmox cloud-init identity
   ansible.builtin.command:
     argv:
@@ -326,6 +335,7 @@
       - "{{ proxmox_ci_dns }}"
       - --searchdomain
       - "{{ proxmox_ci_domain }}"
+  no_log: true
   vars:
     proxmox_ci_network: >-
       {{

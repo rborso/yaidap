@@ -18,7 +18,7 @@ proxmox_ai:
   root_password: "yaidap-lab-only"
   disk_list:
     - nvme0n1
-  fqdn: "virt01.lab.local"
+  fqdn: "virt01.example.lab"
 
 proxmox_bridge_map:
   lab_nw: vmbr0

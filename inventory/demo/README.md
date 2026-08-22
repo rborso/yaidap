@@ -11,16 +11,13 @@ Rocky 9 → demo guests → lab-gpu01 GPU soak → cleanup). Controller is **bck
 Never `prepare` bck. PXE reinstall notes:
 [docs/lab-provisioning.md#appendix--pxe-troubleshooting](../../docs/lab-provisioning.md#appendix--pxe-troubleshooting).
 
-**Historical run log (2026-08-12, old topology):**
-[docs/demo-deployment-run.md](../../docs/demo-deployment-run.md)
-
 ## Layout
 
 ```text
 inventory/demo/
   group_vars/all/all.yml
   controllers.yml            # bck, local connection
-  hypervisors.yml            # virt01, virt02, virt03 (+ extra live hosts)
+  hypervisors.yml            # virt01, virt02, virt03
   guests.yml
   guests-openwrt.yml         # optional: create/destroy openwrt01 as a guest of bck
   routers.yml                # openwrt01 for configure-routers.yml

@@ -1,5 +1,13 @@
 ---
 
+- name: require cloudinit_password for cloud-init guests
+  ansible.builtin.assert:
+    that:
+      - (cloudinit_password | default('') | string | trim | length) > 0
+    fail_msg: >-
+      cloudinit_password must be set for {{ inventory_hostname }}
+      (group_vars, vault, or -e). There is no role default.
+
 - name: make sure interfaces_dynamic is empty
   ansible.builtin.set_fact:
     interfaces_dynamic: []
@@ -34,6 +42,7 @@
   ansible.builtin.template:
     src: "{{ item }}.j2"
     dest: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ item }}"
+  no_log: true
   register: cloudinit_templates
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true

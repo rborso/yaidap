@@ -3,7 +3,7 @@
 # mgmt_nw inherits tag "" (untagged); lab_nw inherits tag "10" from networks[].
 os: rocky-9
 legacy: false
-configure_firewalld: true
+configure_firewalld: false
 
 disks:
   - name: bootdisk

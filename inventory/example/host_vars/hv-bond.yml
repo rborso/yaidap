@@ -3,7 +3,7 @@
 # n0p0 carries untagged mgmt; n0p1 (bond) carries tagged lab_nw.
 os: rocky-9
 legacy: false
-configure_firewalld: true
+configure_firewalld: false
 
 disks:
   - name: bootdisk

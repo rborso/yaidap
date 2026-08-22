@@ -1,12 +1,6 @@
-# Historical nested-lab inventory (`inventory/lab/`)
+# Nested-lab inventory
 
-**Not the current walkthrough.** Session notes from when virt01 was the Ansible
-controller and testing used nested KVM hypervisors on virt02.
-
-- Current procedure: [docs/lab-provisioning.md](../../docs/lab-provisioning.md)
-  (`inventory/demo/`, controller **bck**).
-- Historical notebook: [docs/lab-test-results.md](../../docs/lab-test-results.md)
-
-All hostnames, MACs, and disk IDs in this tree are **fictional placeholders**
-for documentation. Do not copy them onto real hardware without discovery and
-editing.
+The historical nested-KVM inventory that lived here is **not shipped** in the
+public tree. Use [`inventory/example/`](../example/) as the schema contract and
+[`inventory/demo/`](../demo/) for the walkthrough
+([lab-provisioning.md](../../docs/lab-provisioning.md)).

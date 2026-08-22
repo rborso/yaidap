@@ -30,6 +30,7 @@ proxmox_cloud_image: true
 proxmox_cloudinit_storage: local-lvm
 raid: False
 cloudinit_user: linux
+# No default. Required for cloud-init guests and Rocky PXE kickstart.
 install_os: false
 networks:
   default_network: 

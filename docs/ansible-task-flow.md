@@ -25,7 +25,7 @@ Runs on hypervisors, guests (when role is included), and discovery targets.
 
 ```text
 validate                          [validate]
-wait for ssh                      [always]
+wait for ssh                      [prepare, configure, firewalld, lid, check_host_details, configure_hosts, packages, destroy]
 gather facts                      [prepare, configure, firewalld, check_host_details, destroy]
 normalize uplinks → interfaces    [prepare, configure, firewalld, check_host_details, destroy]
 validate_inventory                [validate, prepare, configure, firewalld, destroy, check_host_details]

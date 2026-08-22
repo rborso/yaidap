@@ -14,7 +14,7 @@ Schema and tags: [discovery-to-create.md](discovery-to-create.md),
 [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md).
 
 ```bash
-cd /home/linux/yaidap
+# from the repository root
 INV="-i inventory/demo"
 # ansible.cfg defaults to inventory/example — always pass -i inventory/demo.
 ```
@@ -63,7 +63,7 @@ flowchart LR
   |                                      |
   |  USB                                 |  onboard (PXE)
   |                                      |
-  bck .40 (Caddy, onboard)               bck .5  TempXE (USB n0p1_lab_nw)
+  bck .10 (onboard / provider)           bck .5  TempXE (USB n0p1_lab_nw)
   virt01 USB .2                          virt01 onboard .2   → PVE 9
   virt02 USB .3                          virt02 onboard .3   → Rocky 10
   (virt03 has no USB)                    virt03 onboard .4   → Rocky 9
@@ -78,7 +78,7 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 
 | Inventory name | CIDR | L1 | Gateway | This walkthrough |
 |---|---|---|---|---|
-| `mgmt_nw` (provider) | `192.168.1.0/24` | USB on virt01/virt02; bck onboard | `192.168.1.1` | Family / ISP. Router DHCP. **Not** TempXE L2. |
+| `mgmt_nw` (provider) | `192.168.1.0/24` | USB on virt01/virt02; bck onboard | `192.168.1.1` | ISP / day-to-day SSH. Router DHCP. **Not** TempXE L2. |
 | `lab_nw` (internal) | `172.16.10.0/24` | Onboard on virt01–03 + lab-gpu01; bck USB | `172.16.10.1` | Homelab switch, untagged. PXE here. HV default route. |
 
 `networks[].tag: "10"` on `lab_nw` is for hosts that reach lab as a VLAN on a
@@ -87,7 +87,7 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 
 | Host | NICs | After install | Lab | Provider | PXE MAC (onboard) |
 |---|---|---|---|---|---|
-| **bck** | onboard family, USB lab | Fedora controller | `.5` (USB) | `.40` (onboard, Caddy) | — |
+| **bck** | onboard provider, USB lab | Fedora controller | `.5` (USB) | `.10` (onboard) | — |
 | **virt01** | onboard + USB | Proxmox VE 9 | `.2` | `.2` (USB) | `52:54:00:10:01:01` |
 | **virt02** | onboard + USB | Rocky 10 + libvirt | `.3` | `.3` (USB) | `52:54:00:10:03:01` |
 | **virt03** | onboard only | Rocky 9 + libvirt | `.4` | — | `52:54:00:10:04:01` |
@@ -111,8 +111,8 @@ Two L3 networks, two L1 fabrics. PXE never runs on the provider LAN.
 
 **bck TempXE bind:** `tempxe_server_ip: 172.16.10.5`,
 `tempxe_bind_interface: n0p1_lab_nw`, `tempxe_dhcp_mode: server`,
-`tempxe_dhcp_deny_unknown_clients: true`. HTTP/TFTP/API stay on `.5` so Caddy
-keeps `192.168.1.10:80`.
+`tempxe_dhcp_deny_unknown_clients: true`. HTTP/TFTP/API stay on `.5` so
+provider-NIC HTTP on `192.168.1.10:80` is untouched.
 
 **virt01** is a laptop: it may suspend during Anaconda/PVE AI (installer has no
 target logind yet). WOL the onboard MAC; lid-closed install often needs a
@@ -199,7 +199,7 @@ as lists of unique names. Values for this lab:
 
 | Field | Value | Why |
 |---|---|---|
-| `domain` | `lab.local` | FQDN suffix |
+| `domain` | `example.lab` | FQDN suffix |
 | `legacy` | `false` | UEFI GRUB on virt01–03 |
 | `ssh_pubkey` | controller public key | Kickstart / PVE `root-ssh-keys` |
 | `ssh_pubkeys` | extra keys (bck ed25519) | Appended in kickstart `%post` and PVE answer |
@@ -208,7 +208,7 @@ as lists of unique names. Values for this lab:
 | `tempxe_dhcp_mode` | `server` | TempXE leases lab `.100–.199` during the PXE window |
 | `tempxe_dhcp_deny_unknown_clients` | `true` | Only inventory MACs |
 | `tempxe_server_ip` | `172.16.10.5` | Lab address of bck |
-| `tempxe_bind_interface` | `n0p1_lab_nw` | Do not bind `.40` |
+| `tempxe_bind_interface` | `n0p1_lab_nw` | Do not bind the provider NIC |
 | `tempxe_network_name` | `lab_nw` | PXE segment |
 | `tempxe_build_threads` / `jobs` / `cpus` | `1` / `1` / `"0,1"` | bck is a shared 4-thread host |
 | `check_host_details_output_dir` | `{{ playbook_dir }}/../inventory/demo/generated` | Discovery drafts |
@@ -218,7 +218,7 @@ as lists of unique names. Values for this lab:
 catalog `default_route: true`); `lab_nw` `172.16.10.0/24` tag `10`
 (`physical_network: default_l2`, catalog `default_route: false`). HVs override
 lab `default_route: true` on the onboard attachment. Do not `prepare` bck
-(family stays default so Caddy on `.40` keeps working).
+(provider stays the default route on onboard `.10`).
 
 `storages[]` for this walkthrough:
 
@@ -286,8 +286,8 @@ ansible-playbook playbooks/configure-tempxe.yml --tags tempxe_start \
 ```
 
 Confirm the arming report: **DISCOVERY** MACs only (the three onboard addresses
-from Step 0), not a reinstall of some other host. Caddy on `http://192.168.1.10/`
-must still answer. TempXE HTTP is `http://172.16.10.5/`.
+from Step 0), not a reinstall of some other host. Provider HTTP on
+`http://192.168.1.10/` must still answer. TempXE HTTP is `http://172.16.10.5/`.
 
 One-shot UEFI IPv4 on **onboard**, then reboot. If the host already has SSH:
 
@@ -375,7 +375,7 @@ deliberately (next table). Extra virt03 disk stays in `disks[]`; catalog
 
 | Host | `os` | Provider after install | Also set |
 |---|---|---|---|
-| virt01 | `proxmox-9` | Proxmox | `proxmox_ai.enabled: true`, `network_source: from-answer`, `embed_iso_in_initrd: false` (HTTP ISO; do not embed on ≤16 GiB RAM), `root_password` lab-only, `fqdn: virt01.lab.local`, `ansible_user: root`, `ansible_python_interpreter: /usr/bin/python3`, `proxmox_bridge_map` `lab_nw: vmbr0` `mgmt_nw: vmbr1`, `bridge_name` `vmbr0` / `vmbr1`, tcp `22`+`8006` (+ VNC range on lab) |
+| virt01 | `proxmox-9` | Proxmox | `proxmox_ai.enabled: true`, `network_source: from-answer`, `embed_iso_in_initrd: false` (HTTP ISO; do not embed on ≤16 GiB RAM), `root_password` lab-only, `fqdn: virt01.example.lab`, `ansible_user: root`, `ansible_python_interpreter: /usr/bin/python3`, `proxmox_bridge_map` `lab_nw: vmbr0` `mgmt_nw: vmbr1`, `bridge_name` `vmbr0` / `vmbr1`, tcp `22`+`8006` (+ VNC range on lab) |
 | virt02 | `rocky-10` | libvirt | `bridge_name` `n0p0_lab_nw` / `n0p1_mgmt_nw`. USB `mac_address` / `interface` from **this** discovery (rewired). |
 | virt03 | `rocky-9` | libvirt | Single uplink, `bridge_name: n0p0_lab_nw`. No `proxmox_ai`. |
 
@@ -538,8 +538,8 @@ ansible-playbook playbooks/provision-vms.yml --tags create $INV \
 
 ## Step 9 — lab-gpu01 PXE discovery
 
-Hardware: ASRock H310CM-HDV, i5-8400, 32 GiB, GTX 1650 `10de:1f82` + audio
-`10de:10fa`, Example SSD 120GB 120 GiB. Single NIC, BIOS (`legacy: true`). Lab IP
+Hardware: 6-core desktop, 32 GiB, GTX 1650 `10de:1f82` + audio
+`10de:10fa`, 120 GiB SATA SSD. Single NIC, BIOS (`legacy: true`). Lab IP
 only (no USB). Phase install YAML:
 [`examples/04-gpu-pt/`](../inventory/demo/examples/04-gpu-pt/).
 
@@ -805,8 +805,6 @@ Keep **`install_os: false`** in committed `host_vars`.
 | TempXE disarm | `configure-tempxe.yml` | `tempxe_stop` |
 
 Verbose run logs (gitignored on controller): [`inventory/demo/logs/`](../inventory/demo/logs/).
-
-Historical topology (virt01 was the controller): [demo-deployment-run.md](demo-deployment-run.md).
 
 OpenWrt gateway (`guests-openwrt.yml`) is optional and not part of this walkthrough.
 

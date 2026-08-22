@@ -1,16 +1,18 @@
 ---
-# Live demo: controller bck (Fedora), HVs virt01/virt02/virt03, OpenWrt on bck.
+# Fictional demo lab: controller bck (Fedora), HVs virt01/virt02/virt03,
+# OpenWrt guest on bck. MACs, disk IDs, and domains are placeholders.
 #
 # virt01/virt03 dual L1:
-#   onboard (n0p0) → homelab switch, lab_nw untagged (172.16.10.0/24)
-#   USB     (n0p1) → family mgmt, mgmt_nw untagged (192.168.1.0/24)
-# bck (controller) is reversed: onboard family n0p0_mgmt_nw (.10),
+#   onboard (n0p0) → lab switch, lab_nw untagged (172.16.10.0/24)
+#   USB     (n0p1) → provider / mgmt_nw untagged (192.168.1.0/24)
+# bck (controller) is reversed: onboard provider n0p0_mgmt_nw (.10),
 # USB lab n0p1_lab_nw (.5). NEVER prepare bck.
-# Mgmt-only hosts without USB homelab L1 reach lab_nw via VLAN 10 on mgmt trunk
-# (default_l2). OpenWrt on bck bridges WAN VLAN 10 ↔ USB untagged lab.
+# Mgmt-only hosts without a dedicated lab NIC reach lab_nw via VLAN 10 on the
+# mgmt trunk (default_l2). OpenWrt on bck bridges WAN VLAN 10 ↔ USB untagged lab.
 memory: 2048
 cores: 2
-domain: lab.local
+domain: example.lab
+timezone: UTC
 configure_ntp: false
 configure_firewalld: true
 allow_management_nic_rewire: true
@@ -19,11 +21,11 @@ tempxe_dhcp_mode: server
 tempxe_dhcp_deny_unknown_clients: true
 # Provider DHCP off for PXE window — TempXE leases lab addresses (100–199).
 # Restore tempxe_dhcp_mode: proxy after tempxe_stop when router DHCP is back.
-# TempXE on bck; bind to USB lab bridge (isolated from family Wi‑Fi / Caddy on .10).
+# TempXE on bck; bind to USB lab bridge (leave provider-NIC HTTP on :80 alone).
 tempxe_server_ip: "172.16.10.5"
 tempxe_bind_interface: "n0p1_lab_nw"
 tempxe_network_name: lab_nw
-# bck is a 4-thread production host. Cap TempXE image/initrd CPU.
+# Cap TempXE image/initrd CPU on a small shared controller.
 tempxe_build_threads: 1
 tempxe_build_jobs: 1
 tempxe_build_cpus: "0,1"
@@ -71,8 +73,8 @@ storages:
     hosts: [virt03]
 
 # Catalog default_route is mgmt_nw. Dual-L1 HVs (virt01/virt03)
-# override so lab_nw is the host default. bck keeps family as default
-# (Caddy on .40) — do not prepare bck.
+# override so lab_nw is the host default. bck keeps provider as default
+# (onboard .10) — do not prepare bck.
 networks:
   - network_name: mgmt_nw
     cidr: 192.168.1.0/24
@@ -80,7 +82,7 @@ networks:
     dhcp_start: 192.168.1.200
     dhcp_end: 192.168.1.240
     dns: 192.168.1.1
-    domain: lab.local
+    domain: example.lab
     tag: ""
     physical_network: mgmt_access_l1
     default_route: true
@@ -90,7 +92,7 @@ networks:
     dhcp_start: 172.16.10.100
     dhcp_end: 172.16.10.199
     dns: 172.16.10.1
-    domain: lab.local
+    domain: example.lab
     tag: "10"
     physical_network: default_l2
     default_route: false

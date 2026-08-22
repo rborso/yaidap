@@ -1,7 +1,7 @@
 ---
 # OpenWrt lab router VM on bck (Fedora libvirt). Do not prepare bck.
 # LAN (first NIC) = USB-A untagged lab_nw (n0p1_lab_nw).
-# WAN (second NIC) = onboard family mgmt_nw PPPoE + VLAN 10 onto br-lan.
+# WAN (second NIC) = onboard provider mgmt_nw PPPoE + VLAN 10 onto br-lan.
 # LAN DHCP stays off while TempXE is the lab DHCP server.
 os: openwrt-23
 legacy: false
@@ -89,7 +89,7 @@ tempxe_openwrt_ztp:
 
 # Router services (DynDNS + nginx reverse proxy + ACME).
 # Lab uses Pebble on virt01 (Let's Encrypt ACME protocol) until WAN PPPoE
-# has a public IPv4. Names match the public homelab zone.
+# has a public IPv4. Names match the fictional public zone.
 openwrt_lab_acme: true
 openwrt_lab_acme_controller: virt01
 openwrt_lab_acme_listen_ip: "172.16.10.2"

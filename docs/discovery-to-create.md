@@ -158,7 +158,6 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 
 - [lab-provisioning.md](lab-provisioning.md) — **master** example lab (empty inventory → cleanup; controller bck)
 - [lab-provisioning.md#appendix--pxe-troubleshooting](lab-provisioning.md#appendix--pxe-troubleshooting) — PXE → BIOS, reinstall from Proxmox, `--limit` one host
-- [demo-deployment.md](demo-deployment.md) — virt01–03 walkthrough (see lab-provisioning.md)
 - [gpu-passthrough.md](gpu-passthrough.md) — lab-gpu01 GPU PT (see lab-provisioning.md Steps 9–10)
 - [inventory-model.md](inventory-model.md) — `networks` / `uplinks` / guests
 - [getting-started.md](getting-started.md) — install deps, tempxe, tags

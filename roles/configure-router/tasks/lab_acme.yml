@@ -78,6 +78,7 @@
     src: yaidap-dyndns.service.j2
     dest: /etc/systemd/system/yaidap-dyndns.service
     mode: "0644"
+  no_log: true
   delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
   become: true
   run_once: true

@@ -5,8 +5,10 @@ configure_ignore_lid_switch: true
 memory: 3072
 cores: 2
 domain: example.lab
+timezone: UTC
 dns: 8.8.8.8
 ssh_pubkey: "ssh-ed25519 AAAA... replace-me"
+cloudinit_user: linux
 
 check_host_details_export_inventory: true
 check_host_details_inventory_group: hypervisors

@@ -6,22 +6,19 @@ Inventory-defined host provisioning: multi-NIC bridges/VLANs, optional bonding,
 firewalld, temporary PXE, VM create/destroy (libvirt-first, Proxmox optional).
 
 Apache-2.0 — see [LICENSE](LICENSE). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
-Security: [SECURITY.md](SECURITY.md).
+Security: [SECURITY.md](SECURITY.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Docs
 
 | Doc | Purpose |
 |---|---|
 | [lab-provisioning.md](docs/lab-provisioning.md) | **Master walkthrough** — empty inventory → virt01–03 → demo guests → lab-gpu01 GPU soak → cleanup (controller **bck**) |
-| [demo-deployment.md](docs/demo-deployment.md) | virt01–03 walkthrough (see lab-provisioning.md) |
 | [gpu-passthrough.md](docs/gpu-passthrough.md) | lab-gpu01 GPU PT soak (see lab-provisioning.md Steps 9–10) |
-| [demo-deployment-run.md](docs/demo-deployment-run.md) | **Historical** 2026-08-12 live log (old topology; virt01 was the controller) |
 | [getting-started.md](docs/getting-started.md) | Install, tags, tempxe |
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
 | [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / `storages` / `disks` |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
-| [lab-test-results.md](docs/lab-test-results.md) | **Historical** nested-lab notes (`inventory/lab/`; virt01 was the controller) |
 
 ## Quick start
 
@@ -37,9 +34,9 @@ ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/example 
 Copy `inventory/example/` and replace IPs, MACs, and keys before real use.
 
 **Reference lab demo:** [`inventory/demo/`](inventory/demo/) uses **fictional**
-MACs, disk serials, and `example.test` domains — copy and replace before real
-hardware. Walkthrough: [lab-provisioning.md](docs/lab-provisioning.md). Phase YAML:
-[`inventory/demo/examples/`](inventory/demo/examples/).
+MACs, disk serials, and `example.lab` / `example.test` names — copy and replace
+before real hardware. Walkthrough: [lab-provisioning.md](docs/lab-provisioning.md).
+Phase YAML: [`inventory/demo/examples/`](inventory/demo/examples/).
 
 ## Layout
 
@@ -48,7 +45,6 @@ playbooks/          tag-driven entrypoints
 roles/              configure-common, configure-hypervisor, configure-provisioning, configure-tempxe, configure-router
 inventory/example/  sanitized starter inventory (schema contract)
 inventory/demo/     fictional reference lab for the walkthrough
-inventory/lab/      historical nested-lab inventory (see inventory/lab/README.md)
 docs/
 ```
 
@@ -56,14 +52,12 @@ docs/
 
 Public extract. `inventory/example/` is the schema contract; fields may still move.
 The demo walkthrough uses fictional placeholders in `inventory/demo/`.
-Historical nested-lab notes (`inventory/lab/`, virt01 was the controller):
-[lab-test-results.md](docs/lab-test-results.md).
 
 ### Tested end-to-end (lab PASS)
 
 These paths were exercised on the demo lab (`inventory/demo/`; controller **bck**)
-and earlier nested VMs (`inventory/lab/`, historical). Treat as greenfield-ready
-with the caveats in the next section.
+and earlier nested KVM hypervisors. Treat as greenfield-ready with the caveats
+in the next section.
 
 | Area | What works |
 |---|---|

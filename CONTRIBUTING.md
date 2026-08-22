@@ -5,7 +5,8 @@ extend schema and roles rather than adding one-off playbooks.
 
 ## Before you open a PR
 
-1. Read [AGENTS.md](AGENTS.md) and [docs/inventory-model.md](docs/inventory-model.md).
+1. Read [AGENTS.md](AGENTS.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and
+   [docs/inventory-model.md](docs/inventory-model.md).
 2. Run validation on the example inventory (no remote changes):
 
    ```bash
@@ -29,7 +30,7 @@ extend schema and roles rather than adding one-off playbooks.
 - `playbooks/validate-all.yml` must import only `tasks_from: validate.yml`.
 - Prefer extending `inventory/example/` as the schema contract.
 - `inventory/demo/` is a **fictional** reference lab (MACs, disk IDs, and
-  domains are placeholders). `inventory/lab/` is historical nested-lab notes.
+  domains are placeholders).
 
 ## Local lab overrides
 
