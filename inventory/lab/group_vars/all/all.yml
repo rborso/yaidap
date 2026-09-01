@@ -50,10 +50,6 @@ storages:
     type: lvmthin
     builtin: true
     os: [proxmox]
-  - name: toshiba
-    type: unused
-    disk: disk1
-    hosts: [virt03]
 
 networks:
   - network_name: mgmt_nw

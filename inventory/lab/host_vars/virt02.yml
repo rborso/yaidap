@@ -1,5 +1,5 @@
 ---
-# Rocky 10 install. 100G root on WDC SSD; remainder unallocated.
+# Rocky 10 install. Full wipe of Samsung 850 EVO 120GB SATA SSD.
 os: rocky-10
 legacy: false
 install_os: false
@@ -11,11 +11,11 @@ tempxe_discovery:
 
 disks:
   - name: bootdisk
-    disk: disk/by-id/ata-WDC_WDS500G2B0A-00SM50_20360F802744
+    disk: disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J
     bootdisk: true
     device: 0
-    size: 100
-    use_full_disk: false
+    size: 112
+    use_full_disk: true
 
 uplinks:
   - name: n0p0
@@ -51,7 +51,7 @@ uplinks:
         network_name: mgmt_nw
         tag: ""
         bridge_name: n0p1_mgmt_nw
-        ip: "192.168.1.3"
+        ip: "192.168.1.120"
         default_route: false
         tcp_open:
           - 22

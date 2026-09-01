@@ -1,0 +1,149 @@
+{
+    "archive": "20260901T112544Z__virt02__80e82c9dab99.tgz",
+    "bios": {
+        "date": "04/27/2020",
+        "vendor": "HP",
+        "version": "Q83 Ver. 01.11.01"
+    },
+    "collected_at": "2026-09-01T11:25:40Z",
+    "collector": "yaidap_discover",
+    "cpu": {
+        "architecture": "x86_64",
+        "cores_per_socket": "4",
+        "logical_cpus": "8",
+        "max_mhz": "3600.0000",
+        "model": "Intel(R) Core(TM) i5-8350U CPU @ 1.70GHz To Be Filled By O.E.M. CPU @ 1.3GHz",
+        "sockets": "1",
+        "threads_per_core": "2",
+        "vendor": "GenuineIntel"
+    },
+    "disks": [
+        {
+            "by_id": "disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J",
+            "inventory_disk": "disk/by-id/ata-Samsung_SSD_850_EVO_120GB_S21UNSAG413892J",
+            "model": "Samsung SSD 850 EVO 120GB",
+            "name": "sda",
+            "path": "/dev/sda",
+            "rev": "EMT01B6Q",
+            "rota": false,
+            "serial": "S21UNSAG413892J",
+            "size_bytes": 120034123776,
+            "tran": "sata",
+            "vendor": "ATA",
+            "wwn": "0x5002538da023af8b"
+        }
+    ],
+    "distribution": "",
+    "gpus": [
+        {
+            "description": "VGA compatible controller [0300]: Intel Corporation Kaby Lake-R GT2 [UHD Graphics 620]",
+            "device_id": "5917",
+            "driver": "i915",
+            "lspci": "0000:00:02.0 VGA compatible controller [0300]: Intel Corporation Kaby Lake-R GT2 [UHD Graphics 620] [8086:5917] (rev 07)",
+            "pci": "0000:00:02.0",
+            "vendor_id": "8086",
+            "vendor_name": "Intel"
+        }
+    ],
+    "http_iso_nic_check": {
+        "catalog_kernel": "7.0.2-6-pve",
+        "catalog_version": 1,
+        "ok": true,
+        "supported": [
+            {
+                "chipset": "8086:15d7",
+                "driver": "e1000e",
+                "ifname": "enp0s31f6",
+                "module": "e1000e"
+            },
+            {
+                "chipset": "0bda:8153",
+                "driver": "r8152",
+                "ifname": "enp0s20f0u3",
+                "module": "r8152"
+            }
+        ],
+        "unsupported": []
+    },
+    "kernel": "Linux virt02 6.12.0-211.16.1.el10_2.0.1.x86_64 #1 SMP PREEMPT_DYNAMIC Sun May 24 12:24:17 UTC 2026 x86_64 GNU/Linux",
+    "memory": {
+        "modules": [
+            {
+                "locator": "Bottom-Slot 1(left)",
+                "manufacturer": "Hynix/Hyundai",
+                "part_number": "HMA82GS6MFR8N-TF",
+                "serial": "719AA2EC",
+                "size": "16 GiB",
+                "speed": "2133 MT/s",
+                "type": "DDR4"
+            },
+            {
+                "locator": "Bottom-Slot 2(right)",
+                "manufacturer": "Hynix/Hyundai",
+                "part_number": "HMA82GS6MFR8N-TF",
+                "serial": "3235AA84",
+                "size": "16 GiB",
+                "speed": "2133 MT/s",
+                "type": "DDR4"
+            }
+        ],
+        "total_kib": 32697376
+    },
+    "motherboard": {
+        "asset_tag": "",
+        "name": "83D2",
+        "serial": "PGWKK00WBCD30O",
+        "vendor": "HP",
+        "version": "KBC Version 05.44.00"
+    },
+    "nics": [
+        {
+            "bus": "pci",
+            "chipset": "8086:15d7",
+            "device_id": "15d7",
+            "driver": "e1000e",
+            "http_iso_initrd": {
+                "firmware_dir": "",
+                "module": "e1000e",
+                "reason": "bound_driver",
+                "supported": true
+            },
+            "ifname": "enp0s31f6",
+            "mac_address": "80:E8:2C:9D:AB:99",
+            "mtu": 1500,
+            "operstate": "UP",
+            "pci": "0000:00:1f.6",
+            "vendor_id": "8086"
+        },
+        {
+            "bus": "usb",
+            "chipset": "0bda:8153",
+            "device_id": "8153",
+            "driver": "r8152",
+            "http_iso_initrd": {
+                "firmware_dir": "rtl_nic",
+                "module": "r8152",
+                "reason": "bound_driver",
+                "supported": true
+            },
+            "ifname": "enp0s20f0u3",
+            "mac_address": "60:7D:09:7D:D1:C9",
+            "mtu": 1500,
+            "operstate": "UP",
+            "pci": "",
+            "vendor_id": "0bda"
+        }
+    ],
+    "source_addr": "172.16.10.3",
+    "source_host": "virt02",
+    "system": {
+        "chassis_type": "",
+        "chassis_vendor": "",
+        "product_name": "HP ProBook 640 G4",
+        "product_version": "",
+        "serial": "5CG923B643",
+        "uuid": "ecf8531d-746f-2378-4e2f-d4a551df92e2",
+        "vendor": "HP"
+    },
+    "uname": "Linux virt02 6.12.0-211.16.1.el10_2.0.1.x86_64 #1 SMP PREEMPT_DYNAMIC Sun May 24 12:24:17 UTC 2026 x86_64 GNU/Linux"
+}

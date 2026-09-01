@@ -1,5 +1,5 @@
 ---
-# Rocky 10 install. OS on nvme; USB SD left alone (not in disks[]).
+# Rocky 10 install. OS on NVMe; USB SD reader not in disks[].
 os: rocky-10
 legacy: false
 install_os: false
@@ -14,8 +14,8 @@ disks:
     disk: disk/by-id/nvme-Samsung_SSD_980_500GB_S64DNL0T501915W
     bootdisk: true
     device: 0
-    size: 100
-    use_full_disk: false
+    size: 466
+    use_full_disk: true
 
 uplinks:
   - name: n0p0
@@ -51,7 +51,7 @@ uplinks:
         network_name: mgmt_nw
         tag: ""
         bridge_name: n0p1_mgmt_nw
-        ip: "192.168.1.2"
+        ip: "192.168.1.110"
         default_route: false
         tcp_open:
           - 22
