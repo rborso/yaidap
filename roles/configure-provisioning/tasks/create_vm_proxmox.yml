@@ -46,7 +46,7 @@
   ansible.builtin.assert:
     that:
       - proxmox_bridge_map_effective is mapping
-      fail_msg: "proxmox_bridge_map must be a dictionary mapping inventory network_name to Proxmox bridge (for example lab_nw: vmbr1)."
+    fail_msg: "proxmox_bridge_map must be a dictionary mapping inventory network_name to Proxmox bridge (for example lab_nw: vmbr1)."
 
 - name: validate proxmox interface bridge mapping
   ansible.builtin.assert:

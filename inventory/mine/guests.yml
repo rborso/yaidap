@@ -1,0 +1,11 @@
+---
+guests:
+  hosts:
+    mine-vm-rocky:
+      ansible_host: 172.16.10.174
+      vm_location: virt03
+
+external:
+  hosts:
+    bck:
+      ansible_host: 192.168.1.40

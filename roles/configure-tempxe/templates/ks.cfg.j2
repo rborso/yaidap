@@ -106,7 +106,13 @@ part /boot --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --si
 {% else %}
 part /boot/efi --fstype="efi" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=512
 {% endif %}
-part / --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
+{% set boot_disk = disks[0] %}
+{% set use_full = boot_disk.use_full_disk | default(true) | bool %}
+{% if use_full %}
+part / --fstype="xfs" --ondisk={{ boot_disk.disk | disk_kickstart_ref }} --size=4096 --grow
+{% else %}
+part / --fstype="xfs" --ondisk={{ boot_disk.disk | disk_kickstart_ref }} --size={{ (boot_disk.size | default(100) | int) * 1024 }}
+{% endif %}
 {% endif %}
 
 bootloader --location=mbr --boot-drive={{ disks[0].disk | disk_kickstart_ref }}

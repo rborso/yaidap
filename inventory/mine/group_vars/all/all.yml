@@ -1,0 +1,92 @@
+---
+# Lab inventory — mgmt 192.168.1.0/24, lab 172.16.10.0/24 (controller bck).
+memory: 2048
+cores: 2
+domain: example.lab
+timezone: UTC
+configure_ntp: false
+configure_firewalld: false
+allow_management_nic_rewire: true
+tempxe_dhcp_mode: server
+tempxe_dhcp_deny_unknown_clients: true
+tempxe_server_ip: "172.16.10.5"
+tempxe_bind_interface: "n0p1_lab_nw"
+tempxe_network_name: lab_nw
+tempxe_build_threads: 1
+tempxe_build_jobs: 1
+tempxe_build_cpus: "0,1"
+tempxe_build_memory: "2g"
+tempxe_build_nice: 10
+proxmox_ai:
+  enabled: false
+  network_source: from-answer
+tempxe_discovery:
+  enabled: false
+  reboot_delay_seconds: 2
+tempxe_openwrt_ztp:
+  enabled: false
+  install_disk: ""
+  reboot_delay_seconds: 2
+check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/mine/generated"
+raid: false
+legacy: false
+dns: 172.16.10.1
+libvirt_dir: "/opt/local"
+alphabet: abcdefghijklmnopqrstuvwxyz
+ssh_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICc1HPI+d2zS/vgGc7pNvRUvB0GIEGJzAkENvMwEoUvI linux@bck.otthol.local"
+ssh_pubkeys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICc1HPI+d2zS/vgGc7pNvRUvB0GIEGJzAkENvMwEoUvI linux@bck.otthol.local"
+cloudinit_user: linux
+cloudinit_password: "yaidap-lab-only"
+
+storages:
+  - name: local
+    type: local
+    shared: false
+    path: /opt/local
+    os: [rocky, fedora]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true
+    os: [proxmox]
+  - name: toshiba
+    type: unused
+    disk: disk1
+    hosts: [virt03]
+
+networks:
+  - network_name: mgmt_nw
+    cidr: 192.168.1.0/24
+    gw: 192.168.1.1
+    dhcp_start: 192.168.1.200
+    dhcp_end: 192.168.1.240
+    dns: 192.168.1.1
+    domain: example.lab
+    tag: ""
+    physical_network: mgmt_access_l1
+    default_route: true
+  - network_name: lab_nw
+    cidr: 172.16.10.0/24
+    gw: 172.16.10.1
+    dhcp_start: 172.16.10.100
+    dhcp_end: 172.16.10.199
+    dns: 172.16.10.1
+    domain: example.lab
+    tag: "10"
+    physical_network: default_l2
+    default_route: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+common_packages:
+  - bash-completion
+  - vim
+  - wget

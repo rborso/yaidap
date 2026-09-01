@@ -1,0 +1,139 @@
+{
+    "archive": "20260822T104620Z__virt03__88d7f62c173b.tgz",
+    "bios": {
+        "date": "04/29/2019",
+        "vendor": "American Megatrends Inc.",
+        "version": "GL753VE.308"
+    },
+    "collected_at": "2026-08-22T10:46:19Z",
+    "collector": "yaidap_discover",
+    "cpu": {
+        "architecture": "x86_64",
+        "cores_per_socket": "4",
+        "logical_cpus": "8",
+        "max_mhz": "3800.0000",
+        "model": "Intel(R) Core(TM) i7-7700HQ CPU @ 2.80GHz",
+        "sockets": "1",
+        "threads_per_core": "2",
+        "vendor": "GenuineIntel"
+    },
+    "disks": [
+        {
+            "by_id": "disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B",
+            "inventory_disk": "disk/by-id/ata-KINGSTON_SA400S37120G_50026B767904465B",
+            "model": "KINGSTON SA400S37120G",
+            "name": "sda",
+            "path": "/dev/sda",
+            "rev": "71E0",
+            "rota": false,
+            "serial": "50026B767904465B",
+            "size_bytes": 120034123776,
+            "tran": "sata",
+            "vendor": "ATA",
+            "wwn": "0x50026b767904465b"
+        },
+        {
+            "by_id": "disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX",
+            "inventory_disk": "disk/by-id/ata-TOSHIBA_THNSNJ256G8NU_45KB3082KFJX",
+            "model": "TOSHIBA THNSNJ256G8NU",
+            "name": "sdb",
+            "path": "/dev/sdb",
+            "rev": "0102",
+            "rota": false,
+            "serial": "45KB3082KFJX",
+            "size_bytes": 256060514304,
+            "tran": "sata",
+            "vendor": "ATA",
+            "wwn": "0x500080dc0021de23"
+        }
+    ],
+    "distribution": "",
+    "gpus": [
+        {
+            "description": "VGA compatible controller [0300]: Intel Corporation Kaby Lake-H GT2 [HD Graphics 630]",
+            "device_id": "591b",
+            "driver": "i915",
+            "lspci": "0000:00:02.0 VGA compatible controller [0300]: Intel Corporation Kaby Lake-H GT2 [HD Graphics 630] [8086:591b] (rev 04)",
+            "pci": "0000:00:02.0",
+            "vendor_id": "8086",
+            "vendor_name": "Intel"
+        },
+        {
+            "description": "3D controller [0302]: NVIDIA Corporation GP107M [GeForce GTX 1050 Ti Mobile]",
+            "device_id": "1c8c",
+            "driver": "nouveau",
+            "lspci": "0000:01:00.0 3D controller [0302]: NVIDIA Corporation GP107M [GeForce GTX 1050 Ti Mobile] [10de:1c8c] (rev a1)",
+            "pci": "0000:01:00.0",
+            "vendor_id": "10de",
+            "vendor_name": "NVIDIA"
+        }
+    ],
+    "http_iso_nic_check": {
+        "catalog_kernel": "7.0.2-6-pve",
+        "catalog_version": 1,
+        "ok": true,
+        "supported": [
+            {
+                "chipset": "10ec:8168",
+                "driver": "r8169",
+                "ifname": "enp2s0",
+                "module": "r8169"
+            }
+        ],
+        "unsupported": []
+    },
+    "kernel": "Linux virt03 5.14.0-687.10.1.el9_8.0.1.x86_64 #1 SMP PREEMPT_DYNAMIC Sun May 24 12:01:19 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "memory": {
+        "modules": [
+            {
+                "locator": "ChannelB-DIMM0",
+                "manufacturer": "Samsung",
+                "part_number": "M471A2K43DB1-CTD",
+                "serial": "3513C3D8",
+                "size": "16 GiB",
+                "speed": "2667 MT/s",
+                "type": "DDR4"
+            }
+        ],
+        "total_kib": 16254492
+    },
+    "motherboard": {
+        "asset_tag": "ATN12345678901234567",
+        "name": "GL753VE",
+        "serial": "BSN12345678901234567",
+        "vendor": "ASUSTeK COMPUTER INC.",
+        "version": "1.0"
+    },
+    "nics": [
+        {
+            "bus": "pci",
+            "chipset": "10ec:8168",
+            "device_id": "8168",
+            "driver": "r8169",
+            "http_iso_initrd": {
+                "firmware_dir": "rtl_nic",
+                "module": "r8169",
+                "reason": "bound_driver",
+                "supported": true
+            },
+            "ifname": "enp2s0",
+            "mac_address": "88:D7:F6:2C:17:3B",
+            "mtu": 1500,
+            "operstate": "UP",
+            "pci": "0000:02:00.0",
+            "vendor_id": "10ec"
+        }
+    ],
+    "source_addr": "172.16.10.4",
+    "source_host": "virt03",
+    "system": {
+        "chassis_type": "",
+        "chassis_vendor": "",
+        "product_name": "GL753VE",
+        "product_version": "1.0",
+        "serial": "H3N0CV15F89213C",
+        "uuid": "35312daf-85c2-7f48-beca-158b238432ec",
+        "vendor": "ASUSTeK COMPUTER INC."
+    },
+    "uname": "Linux virt03 5.14.0-687.10.1.el9_8.0.1.x86_64 #1 SMP PREEMPT_DYNAMIC Sun May 24 12:01:19 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux"
+}

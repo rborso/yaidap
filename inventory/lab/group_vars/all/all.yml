@@ -1,0 +1,92 @@
+---
+# Lab inventory — mgmt 192.168.1.0/24, lab 172.16.10.0/24 (controller bck).
+memory: 2048
+cores: 2
+domain: lab.local
+timezone: UTC
+configure_ntp: false
+configure_firewalld: false
+allow_management_nic_rewire: true
+tempxe_dhcp_mode: server
+tempxe_dhcp_deny_unknown_clients: true
+tempxe_server_ip: "172.16.10.5"
+tempxe_bind_interface: "n0p1_lab_nw"
+tempxe_network_name: lab_nw
+tempxe_build_threads: 1
+tempxe_build_jobs: 1
+tempxe_build_cpus: "0,1"
+tempxe_build_memory: "2g"
+tempxe_build_nice: 10
+proxmox_ai:
+  enabled: false
+  network_source: from-answer
+tempxe_discovery:
+  enabled: false
+  reboot_delay_seconds: 2
+tempxe_openwrt_ztp:
+  enabled: false
+  install_disk: ""
+  reboot_delay_seconds: 2
+check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/lab/generated"
+raid: false
+legacy: false
+dns: 172.16.10.1
+libvirt_dir: "/opt/local"
+alphabet: abcdefghijklmnopqrstuvwxyz
+ssh_pubkey: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDD2Ras6bni3y/ZjvGCEKPRvyWPyBb+tABG/fS11uSFDgByphnrvlgRBbW1MRjTJxOwet+6y4ZeDSksylRb12qFsh6TZJZ5ZtHAgqSZMCLjfZ0UjppiGvoeprcMSrr648Ij5eASezi1DKKDetpTAGwulg1DdLlINv+FBcLnnnm+WHT43RajRuYYm3fG8gZe+81XicnfprK5C76SLvgHmDH/MfLGwqj27cj6czcLn7zAwZ7HnhODJ1IcmkvC33/v2WaX/+6erUMHCZradNePGYKogsekZcmocF2GlyXQgjhnDKWOqY6vL5uRn1Bz7lOEaA+U4w9R7kbGpv8KNF8GXoSJO4LKJ02GCSkpJZIBbDL4bp2wpwjf9URA4hCf8Nqk0KBJHZQy/qV2Z3n81ZkqkBWsJ8fYaBVbhHRjnpDmnkbT8zkuBMxlemjsyqJzCbHYepqeLrQy8eWfcGcgcTIG3cVVvpMNkrkEBLfO19JgmBXxhEgu81EE8TYpzsEbL6+k4E="
+ssh_pubkeys:
+  - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDDD2Ras6bni3y/ZjvGCEKPRvyWPyBb+tABG/fS11uSFDgByphnrvlgRBbW1MRjTJxOwet+6y4ZeDSksylRb12qFsh6TZJZ5ZtHAgqSZMCLjfZ0UjppiGvoeprcMSrr648Ij5eASezi1DKKDetpTAGwulg1DdLlINv+FBcLnnnm+WHT43RajRuYYm3fG8gZe+81XicnfprK5C76SLvgHmDH/MfLGwqj27cj6czcLn7zAwZ7HnhODJ1IcmkvC33/v2WaX/+6erUMHCZradNePGYKogsekZcmocF2GlyXQgjhnDKWOqY6vL5uRn1Bz7lOEaA+U4w9R7kbGpv8KNF8GXoSJO4LKJ02GCSkpJZIBbDL4bp2wpwjf9URA4hCf8Nqk0KBJHZQy/qV2Z3n81ZkqkBWsJ8fYaBVbhHRjnpDmnkbT8zkuBMxlemjsyqJzCbHYepqeLrQy8eWfcGcgcTIG3cVVvpMNkrkEBLfO19JgmBXxhEgu81EE8TYpzsEbL6+k4E="
+cloudinit_user: linux
+cloudinit_password: "yaidap-lab-only"
+
+storages:
+  - name: local
+    type: local
+    shared: false
+    path: /opt/local
+    os: [rocky, fedora]
+  - name: local-lvm
+    type: lvmthin
+    builtin: true
+    os: [proxmox]
+  - name: toshiba
+    type: unused
+    disk: disk1
+    hosts: [virt03]
+
+networks:
+  - network_name: mgmt_nw
+    cidr: 192.168.1.0/24
+    gw: 192.168.1.1
+    dhcp_start: 192.168.1.200
+    dhcp_end: 192.168.1.240
+    dns: 192.168.1.1
+    domain: lab.local
+    tag: ""
+    physical_network: mgmt_access_l1
+    default_route: true
+  - network_name: lab_nw
+    cidr: 172.16.10.0/24
+    gw: 172.16.10.1
+    dhcp_start: 172.16.10.100
+    dhcp_end: 172.16.10.199
+    dns: 172.16.10.1
+    domain: lab.local
+    tag: "10"
+    physical_network: default_l2
+    default_route: false
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local
+
+common_packages:
+  - bash-completion
+  - vim
+  - wget

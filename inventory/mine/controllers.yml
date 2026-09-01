@@ -1,0 +1,6 @@
+---
+controllers:
+  hosts:
+    bck:
+      ansible_host: 172.16.10.5
+      ansible_connection: local
