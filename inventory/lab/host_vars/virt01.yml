@@ -9,6 +9,17 @@ allow_management_nic_rewire: true
 tempxe_discovery:
   enabled: false
 
+nfs_exports:
+  - path: /export/lab
+    clients:
+      - 172.16.10.100
+      - 172.16.10.101
+      - 172.16.10.102
+      - 172.16.10.103
+  - path: /export/virt02-vm01
+    clients:
+      - 172.16.10.140
+
 disks:
   - name: bootdisk
     disk: disk/by-id/nvme-Samsung_SSD_980_500GB_S64DNL0T501915W
@@ -37,7 +48,10 @@ uplinks:
           - 22
           - 5900-5999
         udp_open: []
-        services_open: []
+        services_open:
+          - nfs
+          - rpc-bind
+          - mountd
   - name: n0p1
     physical_network: mgmt_access_l1
     interface: enp0s20f0u1

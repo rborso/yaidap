@@ -1,0 +1,34 @@
+---
+- name: install nfs server packages
+  ansible.builtin.package:
+    name: nfs-utils
+    state: present
+  when: not (skip_dnf_packages | default(false) | bool)
+
+- name: ensure nfs export directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ nfs_exports | default([]) }}"
+
+- name: render nfs exports
+  ansible.builtin.template:
+    src: nfs-exports.j2
+    dest: /etc/exports.d/yaidap.exports
+    owner: root
+    group: root
+    mode: "0644"
+  register: nfs_exports_rendered
+
+- name: enable and start nfs server
+  ansible.builtin.systemd:
+    name: nfs-server
+    enabled: true
+    state: started
+
+- name: apply nfs exports
+  ansible.builtin.command:
+    cmd: exportfs -ra
+  when: nfs_exports_rendered is changed
+  changed_when: true

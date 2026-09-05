@@ -1,0 +1,38 @@
+---
+# libvirt cloud-init guest on virt02 (Rocky 10).
+os: rocky-10
+legacy: false
+configure_firewalld: false
+vm_location: virt02
+provisioning_provider: libvirt
+memory: 16384
+cores: 6
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 60
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:02:01:40"
+    networks:
+      - zone: lab
+        network_name: lab_nw
+        model: virtio
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        hypervisor_uplink: n0p0
+        bridge_name: n0p0_lab_nw
+        ip: "{{ ansible_host }}"
+        default_route: true
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

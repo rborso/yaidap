@@ -452,3 +452,7 @@
     - not (item.skipped | default(false))
     - item.rc | default(1) == 0
     - (item.stdout | default('') | trim) != (item.item.zone | string)
+
+- name: configure nfs exports on libvirt hypervisor
+  ansible.builtin.import_tasks: prepare_nfs_exports.yml
+  when: (nfs_exports | default([]) | length) > 0
