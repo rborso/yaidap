@@ -1,0 +1,63 @@
+---
+# Write vm_location into inventory host_vars for a scheduled guest.
+
+- name: locate guest host_vars file on controller inventory tree
+  ansible.builtin.stat:
+    path: "{{ item }}/host_vars/{{ schedule_guest }}.yml"
+  delegate_to: localhost
+  connection: local
+  become: false
+  loop: "{{ ansible_inventory_sources | default([]) }}"
+  register: schedule_guest_host_vars_stat
+  changed_when: false
+
+- name: choose guest host_vars path
+  ansible.builtin.set_fact:
+    schedule_guest_host_vars_path: >-
+      {{
+        (
+          schedule_guest_host_vars_stat.results
+          | default([])
+          | selectattr('stat.exists', 'defined')
+          | selectattr('stat.exists')
+          | map(attribute='invocation.module_args.path')
+          | list
+          | first
+          | default(ansible_inventory_sources[0] ~ '/host_vars/' ~ schedule_guest ~ '.yml')
+        )
+      }}
+  changed_when: false
+
+- name: ensure guest host_vars file exists
+  ansible.builtin.copy:
+    dest: "{{ schedule_guest_host_vars_path }}"
+    content: |
+      ---
+      # Auto-created by vm placement for {{ schedule_guest }}.
+      vm_location: {{ schedule_selected_hypervisor }}
+    force: false
+    mode: '0644'
+  delegate_to: localhost
+  connection: local
+  become: false
+
+- name: update vm_location in guest host_vars
+  ansible.builtin.lineinfile:
+    path: "{{ schedule_guest_host_vars_path }}"
+    regexp: '^vm_location:\s*.*'
+    line: "vm_location: {{ schedule_selected_hypervisor }}"
+    create: true
+    mode: '0644'
+  delegate_to: localhost
+  connection: local
+  become: false
+  register: schedule_persist_vm_location_result
+
+- name: record persisted guest assignment
+  ansible.builtin.set_fact:
+    schedule_persisted_guests: >-
+      {{
+        (schedule_persisted_guests | default([]))
+        + [schedule_guest ~ ' -> ' ~ schedule_selected_hypervisor]
+      }}
+  when: schedule_persist_vm_location_result is changed

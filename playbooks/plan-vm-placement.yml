@@ -1,0 +1,26 @@
+---
+- name: Gather hypervisor capacity for vm placement plan
+  hosts: hypervisors
+  gather_facts: true
+  become: true
+  tags: [never, plan]
+  tasks:
+    - name: gather hypervisor scheduling facts
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_gather_hypervisors.yml
+
+- name: Plan VM placement on controller
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [never, plan]
+  vars:
+    schedule_dry_run: true
+    schedule_persist: false
+  tasks:
+    - name: resolve vm placement without persisting inventory
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_resolve_batch.yml

@@ -1,6 +1,12 @@
 ---
 provisioning_provider: libvirt
 
+# VM placement (Rocky libvirt). Use a concrete inventory hostname to pin.
+# vm_location: least-utilized
+vm_location_schedule: true
+vm_scheduling_pool: true
+hypervisor_memory_reserve_mib: 4096
+
 storage_type_aliases:
   local: dir
 

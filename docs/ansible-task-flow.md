@@ -11,7 +11,8 @@ Tag-gated roles (`never` + explicit `--tags`). Only matching tasks run.
 | `check-host-details.yml` | `hypervisors` | `configure-common` (thin alias of discover; prefer `discover-hosts.yml`) |
 | `configure-hosts.yml` | `all` | `configure-common` |
 | `configure-hypervisors.yml` | `hypervisors` | `configure-provisioning` → `configure-common` → `configure-hypervisor` |
-| `provision-vms.yml` | `guests` | `configure-provisioning` |
+| `provision-vms.yml` | `guests` | `configure-provisioning` (create/destroy); create also gathers hypervisors + resolves placement on `localhost` |
+| `plan-vm-placement.yml` | `hypervisors`, `localhost` | Dry-run VM placement (`plan` tag) |
 | `configure-tempxe.yml` | tempxe targets | `configure-tempxe` |
 | `configure-routers.yml` | `routers` | `configure-router` |
 
@@ -67,11 +68,16 @@ prepare_gpu_passthrough     [prepare_gpu_passthrough]
 validate                    [validate]
 normalize uplinks             [create, destroy]
 select provider (libvirt|proxmox)
+require concrete vm_location  [create]
 ensure guest workspace dir    [create]  (under disks[0].storage path on HV)
 destroy_vm / destroy_vm_proxmox   [destroy]
 configure_cloudinit           [create]  (libvirt + cloudinit NICs; skipped for OpenWrt ZTP)
 create_vm / create_vm_proxmox [create]
 ```
+
+Placement (`schedule_*` tasks) runs from `provision-vms.yml` and
+`plan-vm-placement.yml` before the guest create play — not from this role's
+`main.yml` when invoked alone on guests.
 
 `create_vm.yml` (libvirt): GPU prep → resolve HV bridges → disk/image → render
 XML → `virsh define` → `virsh start` → `virsh autostart`. OpenWrt ZTP then

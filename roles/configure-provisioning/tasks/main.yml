@@ -108,6 +108,18 @@
     - (disks | default([]) | length) > 0
   tags: [ never, create, destroy ]
 
+- name: require concrete vm_location before create
+  ansible.builtin.assert:
+    that:
+      - not (vm_location | default('least-utilized') | yaidap_vm_location_is_schedule_token)
+      - (vm_location | default('') | string | length) > 0
+      - vm_location in hostvars
+    fail_msg: >-
+      Guest {{ inventory_hostname }} still has schedulable vm_location
+      '{{ vm_location | default('least-utilized') }}'. Run the placement resolve
+      play (provision-vms.yml --tags create) or set an explicit hypervisor hostname.
+  tags: [ never, create ]
+
 - name: ensure guest workspace directory exists on hypervisor
   ansible.builtin.file:
     path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}"

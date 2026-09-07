@@ -134,6 +134,18 @@ optional `wan.lab_vlan`. Create with `provision-vms.yml --tags create --limit op
 
 ## 6. Create (and destroy)
 
+For Rocky libvirt pools, set `vm_location: least-utilized` (or rely on group
+default) and dry-run capacity before a large batch:
+
+```bash
+ansible-playbook playbooks/plan-vm-placement.yml --tags plan \
+  -i inventory/mine
+```
+
+`provision-vms.yml --tags create` resolves placement on the controller (serial
+per guest), writes `vm_location` into `host_vars/`, then creates VMs in
+parallel.
+
 ```bash
 ansible-playbook playbooks/provision-vms.yml --tags create \
   -i inventory/mine --limit my-vm01 -e cloudinit_password='change-me'
@@ -151,6 +163,7 @@ ansible-playbook playbooks/provision-vms.yml --tags destroy \
 | Validate | `validate-all.yml` | `validate` |
 | Prepare HV | `configure-hypervisors.yml` | `prepare` |
 | GPU host prep | `configure-hypervisors.yml` | `prepare_gpu_passthrough` |
+| Plan placement | `plan-vm-placement.yml` | `plan` |
 | Create guest | `provision-vms.yml` | `create` |
 | Destroy guest | `provision-vms.yml` | `destroy` |
 

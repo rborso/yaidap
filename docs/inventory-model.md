@@ -254,7 +254,34 @@ Concrete inventory copies live under `inventory/example/` (`hv-dual-l1`,
 ## VM placement
 
 Guests set `vm_location` to the inventory hostname of the hypervisor that should
-own the VM. `provisioning_provider` defaults to `libvirt` (`proxmox` also exists).
+own the VM, or use **`least-utilized`** (or `auto`) to schedule on a Rocky libvirt
+hypervisor from `groups['hypervisors']` by planned memory.
+
+| Field | Meaning |
+|---|---|
+| `vm_location` | Concrete hypervisor hostname (pin), or `least-utilized` / `auto` |
+| `vm_location_schedule` | Per-guest opt-out (`false` requires an explicit hostname) |
+| `vm_scheduling_pool` | Per-hypervisor opt-out (`false` excludes host from the pool) |
+| `hypervisor_memory_reserve_mib` | Host OS + libvirt headroom subtracted before guest sums |
+
+Scheduling uses **planned memory** (sum of guest `memory` MiB, no ballooning).
+CPU and disk are not balanced in v1. GPU passthrough guests must pin
+`vm_location`. Proxmox guests are unchanged.
+
+```bash
+# Dry-run: can N schedulable guests fit?
+ansible-playbook playbooks/plan-vm-placement.yml -i inventory/lab --tags plan
+
+# Create: resolve placement on localhost (serial), then parallel create
+ansible-playbook playbooks/provision-vms.yml -i inventory/lab --tags create \
+  -e cloudinit_password='...'
+```
+
+`provision-vms.yml` runs three plays on create: gather hypervisor memory (parallel),
+resolve placement (localhost, serial per guest), create VMs (parallel). Resolved
+`vm_location` is written into `host_vars/<guest>.yml` for destroy/idempotency.
+
+`provisioning_provider` defaults to `libvirt` (`proxmox` also exists).
 
 When the hypervisor exposes the same `network_name` on more than one uplink,
 guests must set `hypervisor_uplink` (on the guest attachment) to pick the bridge

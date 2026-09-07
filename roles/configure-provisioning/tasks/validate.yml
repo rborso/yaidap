@@ -36,6 +36,7 @@
       {%- set aliases = (storage_type_aliases | default({'local': 'dir'})) -%}
       {%- for g in (groups['guests'] | default([])) -%}
         {%- set loc = (hostvars[g].vm_location | default('') | string) -%}
+        {%- set loc_scheduled = (loc | yaidap_vm_location_is_schedule_token) -%}
         {%- set catalog = (hostvars[g].storages | default([])) -%}
         {%- set loc_os = ((hostvars[loc].os | default('') | string | lower) if (loc | length > 0 and loc in hostvars) else '') -%}
         {%- set family = (loc_os.split('-')[0] if loc_os else '') -%}
@@ -48,8 +49,8 @@
               {%- set _ = err.append(
                 g ~ ' disks[].storage=' ~ sn ~ ' is not in storages[]'
               ) -%}
-            {%- elif loc | length == 0 -%}
-              {#- PXE/discovery targets may set storage before vm_location. -#}
+            {%- elif loc | length == 0 or loc_scheduled -%}
+              {#- PXE/discovery targets and schedulable guests may omit a concrete vm_location. -#}
             {%- elif loc not in hostvars -%}
               {%- set _ = err.append(g ~ ' vm_location=' ~ loc ~ ' is not in inventory') -%}
             {%- else -%}
@@ -74,6 +75,23 @@
             {%- endif -%}
           {%- endif -%}
         {%- endfor -%}
+      {%- endfor -%}
+      {{ err }}
+  when: (groups['guests'] | default([]) | length) > 0
+
+- name: validate schedulable guests have a rocky libvirt pool
+  ansible.builtin.assert:
+    that:
+      - schedule_pool_errors | length == 0
+    fail_msg: "{{ schedule_pool_errors | join('\n') }}"
+  vars:
+    schedule_pool_errors: >-
+      {%- set err = [] -%}
+      {%- set pool = hostvars | yaidap_schedule_pool_hypervisors(groups) -%}
+      {%- for g in (groups['guests'] | default([])) -%}
+      {%- if hostvars | yaidap_schedule_guest_is_schedulable(g) and (pool | length) == 0 -%}
+      {%- set _ = err.append(g ~ ' is schedulable but no Rocky libvirt hypervisors are in the pool') -%}
+      {%- endif -%}
       {%- endfor -%}
       {{ err }}
   when: (groups['guests'] | default([]) | length) > 0

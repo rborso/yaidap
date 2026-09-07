@@ -98,7 +98,7 @@ incomplete automation.
 |---|---|
 | **OpenWrt router extras** | WireGuard and Authelia are not in this repo (homelab-only) |
 | **Kubernetes / addons** | Out of scope |
-| **Multi-hypervisor scheduling** | Beyond `vm_location` pointer — not a scheduler |
+| **Multi-hypervisor scheduling** | Rocky libvirt: `vm_location: least-utilized` + `plan-vm-placement.yml` dry-run; memory-based pool from `groups['hypervisors']` |
 | **Tempxe auto-start** | Container not started by role after build |
 | **QEMU bridge ACL + PXE ROM** | Not wired into `configure-hypervisor` / `create` yet |
 

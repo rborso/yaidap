@@ -1,0 +1,57 @@
+---
+# Human-readable placement summary (plan dry-run and create resolve).
+
+- name: build hypervisor utilization table
+  ansible.builtin.set_fact:
+    schedule_report_hypervisors: >-
+      {%- set rows = [] -%}
+      {%- for hv in (schedule_pool_hypervisors | default([]) | sort) -%}
+      {%- set total = hostvars[hv] | yaidap_schedule_hypervisor_total_mib(schedule_hypervisor_memory_by_host | default({}), hv) -%}
+      {%- set used = (schedule_placement_state[hv].used_mib | default(hypervisor_memory_reserve_mib | default(4096))) | int -%}
+      {%- set _ = rows.append({
+        'hypervisor': hv,
+        'total_mib': total,
+        'reserve_mib': hypervisor_memory_reserve_mib | default(4096) | int,
+        'used_mib': used,
+        'free_mib': (total - used) if total > 0 else 0,
+        'guests': schedule_placement_state[hv].guests | default([])
+      }) -%}
+      {%- endfor -%}
+      {{ rows }}
+  changed_when: false
+  when: schedule_pool_hypervisors | default([]) | length > 0
+
+- name: show guest placement row
+  ansible.builtin.debug:
+    msg: >-
+      guest={{ item.guest }}
+      memory_mib={{ item.memory_mib }}
+      hypervisor={{ item.hypervisor }}
+      source={{ item.source }}
+  loop: "{{ schedule_assignments | default([]) }}"
+  loop_control:
+    label: "{{ item.guest | default('n/a') }}"
+  when: schedule_assignments | default([]) | length > 0
+
+- name: show hypervisor utilization row
+  ansible.builtin.debug:
+    msg: >-
+      hypervisor={{ item.hypervisor }}
+      total_mib={{ item.total_mib }}
+      reserve_mib={{ item.reserve_mib }}
+      used_mib={{ item.used_mib }}
+      free_mib={{ item.free_mib }}
+      guests={{ item.guests | join(',') }}
+  loop: "{{ schedule_report_hypervisors | default([]) }}"
+  loop_control:
+    label: "{{ item.hypervisor | default('n/a') }}"
+  when: schedule_report_hypervisors | default([]) | length > 0
+
+- name: show placement summary counts
+  ansible.builtin.debug:
+    msg: >-
+      mode={{ 'plan' if (schedule_dry_run | default(false)) else 'resolve' }};
+      placed={{ schedule_assignments | default([]) | length }};
+      unplaced={{ schedule_unplaced_guests | default([]) | length }};
+      persisted={{ schedule_persisted_guests | default([]) | length }}
+  when: schedule_pool_hypervisors | default([]) | length > 0

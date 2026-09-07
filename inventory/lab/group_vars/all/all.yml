@@ -3,6 +3,8 @@
 memory: 2048
 cores: 2
 domain: lab.local
+vm_location: least-utilized
+hypervisor_memory_reserve_mib: 4096
 timezone: UTC
 configure_ntp: false
 configure_firewalld: false

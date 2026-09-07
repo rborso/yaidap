@@ -64,7 +64,7 @@ All operational tasks: `never` + explicit tags.
 
 ## Out of scope
 
-Multi-HV scheduling beyond `vm_location`, Kubernetes, Authelia, WireGuard.
+Rocky libvirt multi-HV placement (`least-utilized`, `plan-vm-placement.yml`), Kubernetes, Authelia, WireGuard.
 OpenWrt DynDNS / nginx reverse proxy / ACME is in-scope (`configure-router`).
 
 ## Related

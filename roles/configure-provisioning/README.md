@@ -8,9 +8,27 @@ plus cloud-init. Network boot / kickstart is TempXE
 
 | Tag | Purpose |
 |---|---|
-| `create` | Create VM on `vm_location` |
+| `create` | Create VM on `vm_location` (after placement resolve when schedulable) |
 | `destroy` | Destroy VM |
 | `validate` | Role input validation |
+| `plan` | Dry-run VM placement (`plan-vm-placement.yml` only) |
+
+## VM placement (Rocky libvirt)
+
+Set `vm_location: least-utilized` (or omit when group default applies) for
+automatic placement by planned memory across `groups['hypervisors']`. Pin with a
+concrete hostname. GPU passthrough guests must pin.
+
+```bash
+# Dry-run capacity
+ansible-playbook playbooks/plan-vm-placement.yml --tags plan -i inventory/lab
+
+# Create (resolve + parallel create)
+ansible-playbook playbooks/provision-vms.yml --tags create -i inventory/lab \
+  -e cloudinit_password='change-me'
+
+ansible-playbook playbooks/provision-vms.yml --tags destroy -i inventory/lab --limit vm01
+```
 
 ## Example
 
@@ -19,4 +37,6 @@ ansible-playbook playbooks/provision-vms.yml --tags create --limit vm01
 ansible-playbook playbooks/provision-vms.yml --tags destroy --limit vm01
 ```
 
-Guests must set `vm_location` to the hypervisor inventory name.
+Guests need a concrete `vm_location` before create tasks run. Use
+`plan-vm-placement.yml` or `provision-vms.yml --tags create` (resolve play) for
+`least-utilized` guests.

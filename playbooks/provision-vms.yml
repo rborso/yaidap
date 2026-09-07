@@ -1,7 +1,32 @@
 ---
+- name: Gather hypervisor capacity for vm placement
+  hosts: hypervisors
+  gather_facts: true
+  become: true
+  tags: [never, create]
+  tasks:
+    - name: gather hypervisor scheduling facts
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_gather_hypervisors.yml
+
 - name: Create or destroy inventory-defined VMs
   hosts: guests
   gather_facts: false
   become: true
+  tags: [never, create, destroy]
+  pre_tasks:
+    - name: resolve and persist vm_location for schedulable guests
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_resolve_batch.yml
+      delegate_to: localhost
+      connection: local
+      become: false
+      run_once: true
+      vars:
+        schedule_dry_run: false
+        schedule_persist: true
+      tags: [create]
   roles:
     - configure-provisioning
