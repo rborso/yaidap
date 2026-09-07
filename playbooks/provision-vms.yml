@@ -14,7 +14,6 @@
   hosts: guests
   gather_facts: false
   become: true
-  tags: [never, create, destroy]
   pre_tasks:
     - name: resolve and persist vm_location for schedulable guests
       ansible.builtin.import_role:
