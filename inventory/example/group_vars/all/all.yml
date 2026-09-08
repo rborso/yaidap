@@ -21,6 +21,7 @@ proxmox_ai:
   network_source: from-dhcp
 tempxe_discovery:
   enabled: false
+  reboot_after_discovery: false
   reboot_delay_seconds: 2
 tempxe_openwrt_ztp:
   enabled: false

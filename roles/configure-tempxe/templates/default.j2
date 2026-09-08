@@ -5,6 +5,7 @@
 {% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
 {% set install_enabled = install_os | default(false) | bool %}
 {% set is_discovery = discovery.enabled | default(false) %}
+{% set discovery_reboot = discovery.reboot_after_discovery | default(false) | bool %}
 {% set is_openwrt_ztp = (openwrt_ztp.enabled | default(false)) and (openwrt_mode not in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit']) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
 {% if legacy %}
@@ -44,7 +45,7 @@ label discovery
   menu label ^Discover Hardware (no install)
   menu default
   kernel {{ os }}/vmlinuz
-  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }}{% if not discovery_reboot %} inst.sshd{% endif %} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
 {% elif is_openwrt_ztp %}
 label openwrt-ztp
   menu label ^Install OpenWrt (ZTP)
@@ -89,7 +90,7 @@ set timeout=5
 {% if install_enabled %}
 {% if is_discovery %}
 menuentry 'discover hardware (no install)' {
-    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }}{% if not discovery_reboot %} inst.sshd{% endif %} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
     initrdefi (http,{{ pxe_server_ip }})/{{ os }}/images/pxeboot/initrd.img
 }
 {% elif is_openwrt_ztp %}

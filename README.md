@@ -87,7 +87,7 @@ incomplete automation.
 | **TempXE container** | Role **builds** image and prints `podman run`; operator starts it. SELinux: ISO tree may need copy + `container_file_t` label (documented in lab notes) |
 | **PXE discovery → inventory** | `collect_discovery` (also on `tempxe_stop`) unpacks tarballs into `generated/host_vars/` |
 | **Disk `by-id` in kickstart** | Filters + kickstart templates support `disk/by-id/…`; BM reinstall with by-id inventory not fully regression-tested |
-| **Discovery naming** | PXE discovery menu still requires `install_os: true` (misleading; does not install OS when `tempxe_discovery` is set) |
+| **Discovery naming** | PXE discovery menu still requires `install_os: true` (misleading; does not install OS when `tempxe_discovery` is set). Default `reboot_after_discovery: false` keeps the host in the live env until you reboot manually |
 | **OpenWrt ZTP** | Virtualized create bootstraps LAN/WAN, optional WAN VLAN→LAN, LAN DHCP off; PXE/bare-metal templates exist |
 | **OpenWrt router services** | DynDNS + nginx reverse proxy + ACME (`configure-routers.yml`). Lab soak uses Pebble; production LE needs a public hostname |
 | **LACP / real switches** | Bond schema only; `active-backup` validated, LACP not |

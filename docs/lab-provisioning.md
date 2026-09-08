@@ -299,6 +299,12 @@ ssh linux@172.16.10.2 'sudo efibootmgr -n 00XX && sudo systemctl reboot'
 Repeat for virt02 / virt03 (or F12 network boot onboard). virt01 may need the
 lid open; WOL: `sudo ether-wake -i n0p1_lab_nw 52:54:00:10:01:01`.
 
+Discovery defaults to **no auto-reboot** (`tempxe_discovery.reboot_after_discovery:
+false`): the host stays in the Anaconda live environment with `inst.sshd` until
+you reboot manually (console or SSH). That avoids cycling bare metal without
+BMC. Set `reboot_after_discovery: true` on a host if you want the old
+sleep-and-reboot behavior.
+
 Wait until each MAC has a tarball under `inventory/demo/generated/pxe-discovery/`,
 then:
 

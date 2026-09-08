@@ -58,6 +58,13 @@ elif command -v wget >/dev/null 2>&1; then
   wget -qO- --post-file="${ARCHIVE}" "${DISCOVERY_URL}" >/dev/null 2>&1 || true
 fi
 
+{% if tempxe_discovery.reboot_after_discovery | default(false) | bool %}
 sleep {{ tempxe_discovery.reboot_delay_seconds | default(2) }}
 reboot -f
+{% else %}
+echo "YAIDAP discovery complete for {{ inventory_hostname }}."
+echo "Reboot manually when ready (local disk, or PXE OS install after re-arming TempXE)."
+echo "Blocking here so Anaconda does not start a full OS install."
+exec tail -f /dev/null
+{% endif %}
 %end

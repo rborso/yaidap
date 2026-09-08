@@ -54,6 +54,9 @@ proxmox_ai:
 tempxe_discovery:
   enabled: false
   post_url: ""
+  # When false (default), %pre blocks after POST so Anaconda does not install;
+  # reboot manually (console or inst.sshd) when ready for disk boot or OS install.
+  reboot_after_discovery: false
   reboot_delay_seconds: 2
 
 tempxe_openwrt_ztp:

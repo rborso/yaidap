@@ -38,7 +38,15 @@ Alternative entrypoint (hypervisors group only): `playbooks/check-host-details.y
 Prefer `discover-hosts.yml`.
 
 PXE-based discovery (`tempxe_discovery.enabled: true`) uses the same collector
-during Anaconda. After hosts POST their tarball, collect drafts:
+during Anaconda. After hosts POST their tarball, collect drafts.
+
+By default (`tempxe_discovery.reboot_after_discovery: false`) the discovery
+kickstart **does not reboot**: `%pre` blocks so Anaconda never starts a full OS
+install, and the PXE kernel is started with `inst.sshd` so you can reboot on
+demand from a homelab without BMC/iLO. Set `reboot_after_discovery: true` (and
+optional `reboot_delay_seconds`) for the previous auto-reboot behavior. A normal
+TempXE **OS install** kickstart still reboots at the end when the host is
+re-armed with `install_os: true` and discovery disabled.
 
 ```bash
 ansible-playbook -i inventory/mine playbooks/configure-tempxe.yml \
