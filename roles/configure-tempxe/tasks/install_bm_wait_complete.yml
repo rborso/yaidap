@@ -1,0 +1,51 @@
+---
+# Poll until kickstart post-install completes and boot_id changes.
+
+- name: wait for ssh to drop after pxe reboot
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: 22
+    state: stopped
+    timeout: 180
+    delay: 3
+  delegate_to: localhost
+  become: false
+  failed_when: false
+  when: yaidap_pxe_reboot | default(true) | bool
+
+- name: remove stale ssh host key after reinstall
+  ansible.builtin.command:
+    cmd: ssh-keygen -R "{{ ansible_host }}"
+  delegate_to: localhost
+  become: false
+  changed_when: true
+  failed_when: false
+
+- name: poll until kickstart post-install completes
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      user="{{ yaidap_install_bm_ssh_user | default(ansible_user | default('linux')) }}"
+      host="{{ ansible_host }}"
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 \
+        "${user}@${host}" \
+        'sudo test -f /root/ks-post.log && cat /proc/sys/kernel/random/boot_id'
+    executable: /bin/bash
+  delegate_to: localhost
+  become: false
+  register: yaidap_install_bm_wait_probe
+  until:
+    - yaidap_install_bm_wait_probe.rc == 0
+    - (yaidap_install_bm_boot_id_before | default('') | length) == 0
+      or ((yaidap_install_bm_wait_probe.stdout_lines | last | default('')) != (yaidap_install_bm_boot_id_before | default('')))
+  retries: "{{ ((yaidap_wait_timeout | default(900) | int) / 20) | int }}"
+  delay: 20
+  changed_when: false
+
+- name: record install completion facts
+  ansible.builtin.set_fact:
+    yaidap_install_bm_boot_id_after: "{{ yaidap_install_bm_wait_probe.stdout_lines | last | default('') | trim }}"
+    yaidap_result_ok: true
+    yaidap_result_phase: provisioned
+    yaidap_result_message: Bare-metal install completed (ks-post.log present, boot_id changed)
+  changed_when: false

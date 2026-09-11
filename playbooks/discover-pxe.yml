@@ -1,0 +1,76 @@
+---
+# Composite PXE discovery: arm TempXE → wait for archive → collect → disarm.
+#
+# Example:
+#   ansible-playbook -i inventory/demo playbooks/discover-pxe.yml \
+#     --tags discover_pxe --limit virt01 --connection local
+- name: Discover hardware via PXE (composite)
+  hosts: all
+  gather_facts: false
+  become: false
+  tags: [never, discover_pxe]
+  vars:
+    yaidap_emit_result: true
+    yaidap_integration_action: discover_pxe
+  tasks:
+    - name: validate pxe discovery prerequisites
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: discover_pxe_validate.yml
+
+    - name: run pxe discovery workflow
+      block:
+        - name: arm and start tempxe for discovery
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: discover_pxe_arm.yml
+
+        - name: wait for pxe discovery archive
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: discover_pxe_wait_archive.yml
+
+        - name: collect pxe discovery drafts
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: discover_pxe_collect.yml
+
+        - name: set discover_pxe integration result facts
+          ansible.builtin.set_fact:
+            yaidap_result_action: discover_pxe
+            yaidap_result_subject: "{{ inventory_hostname }}"
+            yaidap_result_phase: discovered
+            yaidap_result_ok: true
+            yaidap_result_message: PXE discovery collected into generated inventory drafts
+            yaidap_result_generated_paths: "{{ yaidap_result_generated_paths | default([]) }}"
+            yaidap_result_discovery_summary: "{{ yaidap_result_discovery_summary | default({}) }}"
+          changed_when: false
+      rescue:
+        - name: record pxe discovery failure for integration emit
+          ansible.builtin.set_fact:
+            yaidap_result_action: discover_pxe
+            yaidap_result_subject: "{{ inventory_hostname }}"
+            yaidap_result_phase: failed
+            yaidap_result_ok: false
+            yaidap_result_message: >-
+              {{ ansible_failed_result.msg | default('PXE discovery failed') }}
+            yaidap_result_errors: >-
+              {{ [ansible_failed_result.msg | default('PXE discovery failed') | string] }}
+          changed_when: false
+
+        - name: fail pxe discovery after recording integration result
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('PXE discovery failed') }}"
+      always:
+        - name: disarm tempxe after pxe discovery attempt
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: discover_pxe_disarm.yml
+          connection: local
+
+    - name: emit pxe discovery integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      delegate_to: localhost
+      run_once: true

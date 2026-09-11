@@ -1,0 +1,31 @@
+---
+# Structured inventory validation with YAIDAP_RESULT JSON output.
+#
+# Example:
+#   ansible-playbook -i inventory/demo playbooks/validate-integration.yml \
+#     --tags validate_integration -e yaidap_emit_result=true
+- name: Validate inventory for hub integration consumers
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [never, validate_integration]
+  vars:
+    yaidap_emit_result: true
+    yaidap_integration_action: validate
+  tasks:
+    - name: collect validation results from role validators
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: validate_collect.yml
+
+    - name: emit structured validate integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+
+    - name: fail when structured validation found errors
+      ansible.builtin.fail:
+        msg: >-
+          Inventory validation failed with {{ yaidap_validate_errors | length }} error(s).
+      when: (yaidap_validate_errors | default([]) | length) > 0

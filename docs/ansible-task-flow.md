@@ -15,6 +15,9 @@ Tag-gated roles (`never` + explicit `--tags`). Only matching tasks run.
 | `plan-vm-placement.yml` | `hypervisors`, `localhost` | Dry-run VM placement (`plan` tag) |
 | `configure-tempxe.yml` | tempxe targets | `configure-tempxe` |
 | `configure-routers.yml` | `routers` | `configure-router` |
+| `validate-integration.yml` | `localhost` | `configure-common` validate collector + optional `YAIDAP_RESULT` emit |
+| `install-bare-metal.yml` | install target | `configure-tempxe` composite (`install_bm` tag) |
+| `discover-pxe.yml` | discovery target | `configure-tempxe` composite (`discover_pxe` tag) |
 
 `configure-hypervisors.yml` loads `configure-provisioning` first so shared
 normalization exists on hypervisors, but provisioning tasks only run on

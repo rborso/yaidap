@@ -27,5 +27,85 @@
         schedule_dry_run: false
         schedule_persist: true
       tags: [create]
+
+    - name: destroy existing domain before recreate when requested
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: integration_recreate_vm.yml
+      tags: [create]
+      when: yaidap_recreate | default(false) | bool
   roles:
     - configure-provisioning
+  post_tasks:
+    - name: prepare create_vm integration result facts
+      ansible.builtin.set_fact:
+        yaidap_result_action: create_vm
+        yaidap_result_subject: >-
+          {{
+            (ansible_limit | default('') | string | trim)
+            if (ansible_limit | default('') | string | trim | length) > 0
+            else (ansible_play_batch | join(','))
+          }}
+        yaidap_result_phase: >-
+          {{ 'ready' if (yaidap_wait_for_ssh | default(false) | bool) else 'provisioned' }}
+        yaidap_result_ok: true
+        yaidap_result_message: >-
+          {{
+            'VM created and SSH reachable'
+            if (yaidap_wait_for_ssh | default(false) | bool)
+            else 'VM created'
+          }}
+        yaidap_result_placement: "{{ hostvars['localhost'].yaidap_result_placement | default(none) }}"
+        yaidap_result_vm_location: >-
+          {{
+            hostvars[(ansible_play_batch | first)].vm_location | default(
+              hostvars['localhost'].yaidap_result_vm_location | default('')
+            )
+          }}
+      delegate_to: localhost
+      run_once: true
+      tags: [create]
+
+    - name: build create_vm integration handoff from inventory
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: integration_handoff_from_inventory.yml
+      vars:
+        yaidap_handoff_host: "{{ ansible_play_batch | first }}"
+      delegate_to: localhost
+      run_once: true
+      when: (ansible_play_batch | length) == 1
+      tags: [create]
+
+    - name: emit create_vm integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      delegate_to: localhost
+      run_once: true
+      tags: [create]
+
+    - name: prepare destroy integration result facts
+      ansible.builtin.set_fact:
+        yaidap_result_action: destroy
+        yaidap_result_subject: >-
+          {{
+            (ansible_limit | default('') | string | trim)
+            if (ansible_limit | default('') | string | trim | length) > 0
+            else (ansible_play_batch | join(','))
+          }}
+        yaidap_result_phase: destroyed
+        yaidap_result_ok: true
+        yaidap_result_message: VM destroyed
+        yaidap_result_vm_location: "{{ hostvars[(ansible_play_batch | first)].vm_location | default('') }}"
+      delegate_to: localhost
+      run_once: true
+      tags: [destroy]
+
+    - name: emit destroy integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      delegate_to: localhost
+      run_once: true
+      tags: [destroy]

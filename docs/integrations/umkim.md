@@ -1,6 +1,6 @@
 # UMKIM integration — implementation plan
 
-> Status: **planned** (YAIDAP repo). Consumer: [UMKIM fleet-site provisioner connector](https://github.com/rborso/umkim/blob/v0.2/docs/components/yaidap-integration.md).
+> Status: **implemented** (YAIDAP repo, v1 contract). Consumer: [UMKIM fleet-site provisioner connector](https://github.com/rborso/umkim/blob/v0.2/docs/components/yaidap-integration.md).
 >
 > Goal: give hub orchestrators a **stable, optional contract** without changing
 > default YAIDAP-only workflows.
@@ -102,8 +102,8 @@ Existing vars remain authoritative: `tempxe_confirm`, `install_os`, `confirm_des
 
 **Deliverables**
 
-- [ ] This document reviewed; `schema: yaidap.integration.v1` frozen for v1.
-- [ ] List of `action` enum values locked (see table below).
+- [x] This document reviewed; `schema: yaidap.integration.v1` frozen for v1.
+- [x] List of `action` enum values locked (see table below).
 - [ ] UMKIM issue/PR note: consumer will adopt after YAIDAP tags land.
 
 **Action enum (v1)**
@@ -361,11 +361,11 @@ Reuse existing `validate.yml` logic; do not duplicate schema rules.
 
 **Deliverables**
 
-- [ ] `docs/integrations/umkim.md` (this file) → update status to **implemented** per phase.
-- [ ] `docs/getting-started.md` — short “Hub integration” pointer (no UMKIM install steps).
-- [ ] `inventory/demo/examples/05-integration/` — minimal vars for emit + plan + validate JSON.
-- [ ] `README.md` docs table — link integrations doc.
-- [ ] `AGENTS.md` — one line under “Read first”.
+- [x] `docs/integrations/umkim.md` (this file) → update status to **implemented** per phase.
+- [x] `docs/getting-started.md` — short “Hub integration” pointer (no UMKIM install steps).
+- [x] `inventory/demo/examples/05-integration/` — minimal vars for emit + plan + validate JSON.
+- [x] `README.md` docs table — link integrations doc.
+- [x] `AGENTS.md` — one line under “Read first”.
 
 **Example commands (demo inventory)**
 

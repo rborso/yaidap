@@ -1,0 +1,14 @@
+---
+# Build TempXE artifacts and start the PXE container for bare-metal install.
+
+- name: build tempxe container and boot artifacts for install
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: configure_tempxe.yml
+
+- name: start tempxe pxe container for install
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: tempxe_start.yml
+  vars:
+    tempxe_confirm: true

@@ -842,3 +842,9 @@
   when:
     - openwrt_ztp_enabled
     - openwrt_ipv4_reachable.rc | default(1) == 0
+
+- name: wait for guest ssh readiness when integration requested
+  ansible.builtin.import_role:
+    name: configure-common
+    tasks_from: integration_wait_for_ssh.yml
+  when: yaidap_wait_for_ssh | default(false) | bool

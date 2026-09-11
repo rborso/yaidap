@@ -140,6 +140,27 @@ def guest_memory_mib(host: object, default_memory: int = 3072) -> int:
     return max(value, 0)
 
 
+def hypervisor_memory_mib_from_hostvars(host: object) -> int:
+    """Resolve hypervisor total memory from embedded inventory notes."""
+    notes = _host_get(host, "notes") or {}
+    if isinstance(notes, dict):
+        memory = notes.get("memory") or {}
+        if isinstance(memory, dict):
+            try:
+                total_kib = int(memory.get("total_kib") or 0)
+                if total_kib > 0:
+                    return max(int(total_kib / 1024), 0)
+            except (TypeError, ValueError):
+                pass
+    try:
+        override = int(_host_get(host, "hypervisor_memory_mib", 0))
+        if override > 0:
+            return override
+    except (TypeError, ValueError):
+        pass
+    return 0
+
+
 def hypervisor_total_mib(
     host: object,
     memory_by_host: dict | None = None,
@@ -335,4 +356,5 @@ class FilterModule:
             "yaidap_schedule_guest_is_schedulable": guest_is_schedulable,
             "yaidap_schedule_guest_memory_mib": guest_memory_mib,
             "yaidap_schedule_hypervisor_total_mib": hypervisor_total_mib,
+            "yaidap_schedule_hypervisor_memory_from_hostvars": hypervisor_memory_mib_from_hostvars,
         }

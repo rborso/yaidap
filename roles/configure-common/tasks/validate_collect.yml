@@ -1,0 +1,110 @@
+---
+# Aggregate validation messages for structured integration validate runs.
+
+- name: initialize integration validation collection
+  ansible.builtin.set_fact:
+    yaidap_validate_errors: []
+    yaidap_validate_warnings: []
+  changed_when: false
+
+- name: scan inventory for CHANGE_ME placeholders
+  ansible.builtin.set_fact:
+    yaidap_validate_warnings: >-
+      {{
+        (yaidap_validate_warnings | default([]))
+        + [item ~ ': contains CHANGE_ME placeholder values']
+      }}
+  loop: "{{ groups['all'] | default([]) }}"
+  when: "'CHANGE_ME' in (hostvars[item] | to_json)"
+  changed_when: false
+
+- name: run configure-common validate
+  block:
+    - name: validate configure-common role inputs
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: validate.yml
+  rescue:
+    - name: record configure-common validate failure
+      ansible.builtin.set_fact:
+        yaidap_validate_errors: >-
+          {{
+            (yaidap_validate_errors | default([]))
+            + ['configure-common: ' ~ (ansible_failed_result.msg | default('validation failed') | string)]
+          }}
+
+- name: run configure-provisioning validate
+  block:
+    - name: validate configure-provisioning role inputs
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: validate.yml
+  rescue:
+    - name: record configure-provisioning validate failure
+      ansible.builtin.set_fact:
+        yaidap_validate_errors: >-
+          {{
+            (yaidap_validate_errors | default([]))
+            + ['configure-provisioning: ' ~ (ansible_failed_result.msg | default('validation failed') | string)]
+          }}
+
+- name: run configure-hypervisor validate
+  block:
+    - name: validate configure-hypervisor role inputs
+      ansible.builtin.import_role:
+        name: configure-hypervisor
+        tasks_from: validate.yml
+  rescue:
+    - name: record configure-hypervisor validate failure
+      ansible.builtin.set_fact:
+        yaidap_validate_errors: >-
+          {{
+            (yaidap_validate_errors | default([]))
+            + ['configure-hypervisor: ' ~ (ansible_failed_result.msg | default('validation failed') | string)]
+          }}
+
+- name: run configure-tempxe validate
+  block:
+    - name: validate configure-tempxe role inputs
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: validate.yml
+  rescue:
+    - name: record configure-tempxe validate failure
+      ansible.builtin.set_fact:
+        yaidap_validate_errors: >-
+          {{
+            (yaidap_validate_errors | default([]))
+            + ['configure-tempxe: ' ~ (ansible_failed_result.msg | default('validation failed') | string)]
+          }}
+
+- name: run configure-router validate
+  block:
+    - name: validate configure-router role inputs
+      ansible.builtin.import_role:
+        name: configure-router
+        tasks_from: validate.yml
+  rescue:
+    - name: record configure-router validate failure
+      ansible.builtin.set_fact:
+        yaidap_validate_errors: >-
+          {{
+            (yaidap_validate_errors | default([]))
+            + ['configure-router: ' ~ (ansible_failed_result.msg | default('validation failed') | string)]
+          }}
+
+- name: set integration validate result facts
+  ansible.builtin.set_fact:
+    yaidap_result_action: validate
+    yaidap_result_subject: "{{ ansible_limit | default('inventory') }}"
+    yaidap_result_phase: validated
+    yaidap_result_ok: "{{ (yaidap_validate_errors | default([]) | length) == 0 }}"
+    yaidap_result_message: >-
+      {{
+        'Inventory validation passed'
+        if ((yaidap_validate_errors | default([]) | length) == 0)
+        else 'Inventory validation failed'
+      }}
+    yaidap_result_warnings: "{{ yaidap_validate_warnings | default([]) }}"
+    yaidap_result_errors: "{{ yaidap_validate_errors | default([]) }}"
+  changed_when: false

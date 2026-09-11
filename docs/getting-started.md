@@ -24,6 +24,13 @@ controller **bck**). GPU passthrough detail: **[gpu-passthrough.md](gpu-passthro
 
 Before bare-metal `prepare`, read **[prepare and firewalld safety](prepare-safety.md)**.
 
+## Hub integration (optional)
+
+For orchestrators that parse a single `YAIDAP_RESULT=` JSON line from playbook
+logs, see **[integrations/umkim.md](integrations/umkim.md)**. Integration
+behavior is opt-in (`yaidap_emit_result`, composite playbooks); default
+YAIDAP-only commands are unchanged.
+
 ## Copy example inventory
 
 ```bash

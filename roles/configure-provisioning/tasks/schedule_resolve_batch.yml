@@ -73,3 +73,26 @@
     - schedule_persist | default(false) | bool
     - not (schedule_dry_run | default(false) | bool)
     - (item.source | default('')) == 'least-utilized'
+
+- name: capture placement table for integration result emission
+  ansible.builtin.set_fact:
+    yaidap_result_placement:
+      assignments: "{{ schedule_assignments | default([]) }}"
+      unplaced: "{{ schedule_unplaced_guests | default([]) }}"
+  changed_when: false
+
+- name: capture primary vm_location for integration result emission
+  ansible.builtin.set_fact:
+    yaidap_result_vm_location: >-
+      {{
+        (
+          schedule_assignments | default([])
+          | selectattr('guest', 'equalto', (schedule_target_guests | default([]) | first))
+          | map(attribute='hypervisor')
+          | list
+          | first
+          | default(hostvars[(schedule_target_guests | default([]) | first)].vm_location | default(''))
+        )
+      }}
+  changed_when: false
+  when: (schedule_target_guests | default([]) | length) > 0

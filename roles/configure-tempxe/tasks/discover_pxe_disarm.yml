@@ -1,0 +1,9 @@
+---
+# Stop TempXE after PXE discovery attempt (success or failure).
+
+- name: disarm tempxe after pxe discovery
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: tempxe_stop.yml
+  connection: local
+  become: true

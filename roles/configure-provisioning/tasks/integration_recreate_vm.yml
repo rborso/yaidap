@@ -1,0 +1,27 @@
+---
+# Destroy an existing libvirt domain before create when yaidap_recreate is requested.
+
+- name: index storages catalog for recreate destroy
+  ansible.builtin.set_fact:
+    storage_by_name: >-
+      {{ dict((storages | default([]) | map(attribute='name') | map('lower') | list) | zip(storages | default([]))) }}
+  changed_when: false
+
+- name: probe existing libvirt domain before recreate
+  ansible.builtin.command:
+    cmd: "virsh dominfo {{ inventory_hostname }}"
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  become: true
+  register: yaidap_recreate_dominfo
+  changed_when: false
+  failed_when: false
+  when:
+    - (vm_location | default('') | string | length) > 0
+    - vm_location in hostvars
+    - (provisioning_provider | default('libvirt') | lower) == 'libvirt'
+
+- name: destroy existing domain before recreate
+  ansible.builtin.import_tasks: destroy_vm.yml
+  when:
+    - yaidap_recreate_dominfo is defined
+    - yaidap_recreate_dominfo.rc | default(1) == 0

@@ -1,0 +1,31 @@
+---
+# Optional post-provision SSH / cloud-init readiness wait for integration consumers.
+
+- name: wait for guest ssh port after provisioning
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host }}"
+    port: 22
+    delay: 10
+    timeout: "{{ yaidap_wait_timeout | default(900) | int }}"
+    state: started
+  delegate_to: localhost
+  become: false
+  when:
+    - yaidap_wait_for_ssh | default(false) | bool
+    - (ansible_host | default('') | string | length) > 0
+
+- name: wait for ssh connection after provisioning
+  ansible.builtin.wait_for_connection:
+    timeout: "{{ yaidap_wait_timeout | default(900) | int }}"
+  when: yaidap_wait_for_ssh | default(false) | bool
+
+- name: wait for cloud-init completion on rocky cloud-init guests
+  ansible.builtin.command:
+    cmd: cloud-init status --wait
+  become: true
+  register: yaidap_cloudinit_wait
+  changed_when: false
+  failed_when: false
+  when:
+    - yaidap_wait_for_ssh | default(false) | bool
+    - (os | default('') | string | lower).startswith('rocky')

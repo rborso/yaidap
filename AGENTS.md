@@ -30,7 +30,7 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
 - `KNOWN_LIMITATIONS.md`
 - `docs/ansible-task-flow.md` — role task order and tags
-- `docs/integrations/umkim.md` — optional UMKIM hub contract (phased plan; must stay opt-in)
+- `docs/integrations/umkim.md` — optional UMKIM hub contract (`YAIDAP_RESULT`; must stay opt-in)
 
 ## Conventions
 

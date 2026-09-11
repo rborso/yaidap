@@ -1,0 +1,15 @@
+---
+# Build yaidap_result_handoff from inventory hostvars for integration consumers.
+
+- name: build provision handoff from inventory hostvars
+  ansible.builtin.set_fact:
+    yaidap_result_handoff: >-
+      {{
+        ({
+          'inventory_hostname': yaidap_handoff_host | default(inventory_hostname),
+          'ansible_host': hostvars[yaidap_handoff_host | default(inventory_hostname)].ansible_host | default(''),
+          'ansible_user': hostvars[yaidap_handoff_host | default(inventory_hostname)].ansible_user | default(''),
+          'os': hostvars[yaidap_handoff_host | default(inventory_hostname)].os | default(''),
+        }) | yaidap_integration_handoff
+      }}
+  changed_when: false

@@ -46,3 +46,19 @@
     - item.content is defined
     - (item.content | length) > 0
     - (schedule_hypervisor_memory_by_host.get(item.item.1, 0) | int) == 0
+
+- name: merge host_vars yaml notes memory into hypervisor memory map
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memory_by_host: >-
+      {{
+        (schedule_hypervisor_memory_by_host | default({}))
+        | combine({
+            item: (hostvars[item] | yaidap_schedule_hypervisor_memory_from_hostvars)
+          }, recursive=True)
+      }}
+  loop: "{{ schedule_pool_hypervisors | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - (schedule_hypervisor_memory_by_host.get(item, 0) | int) == 0
+    - (hostvars[item] | yaidap_schedule_hypervisor_memory_from_hostvars) > 0

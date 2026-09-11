@@ -1,0 +1,30 @@
+---
+# Print a single YAIDAP_RESULT= JSON line when yaidap_emit_result is true.
+
+- name: assemble YAIDAP integration result payload
+  ansible.builtin.set_fact:
+    yaidap_result_payload: >-
+      {{
+        {
+          'action': yaidap_result_action | default(yaidap_integration_action | default('')),
+          'subject': yaidap_result_subject | default(inventory_hostname | default('')),
+          'phase': yaidap_result_phase | default(''),
+          'ok': yaidap_result_ok | default(true) | bool,
+          'message': yaidap_result_message | default(''),
+          'handoff': yaidap_result_handoff | default(none),
+          'vm_location': yaidap_result_vm_location | default(none),
+          'placement': yaidap_result_placement | default(none),
+          'warnings': yaidap_result_warnings | default([]),
+          'errors': yaidap_result_errors | default([]),
+          'generated_paths': yaidap_result_generated_paths | default(none),
+          'discovery_summary': yaidap_result_discovery_summary | default(none),
+        } | yaidap_integration_build_result
+      }}
+  changed_when: false
+  when: yaidap_emit_result | default(false) | bool
+
+- name: emit YAIDAP_RESULT integration line
+  ansible.builtin.debug:
+    msg: "YAIDAP_RESULT={{ yaidap_result_payload | to_json }}"
+  changed_when: false
+  when: yaidap_emit_result | default(false) | bool

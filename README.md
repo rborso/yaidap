@@ -18,7 +18,7 @@ Security: [SECURITY.md](SECURITY.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_COND
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
 | [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / `storages` / `disks` |
-| [integrations/umkim.md](docs/integrations/umkim.md) | UMKIM hub integration plan (optional contract; standalone YAIDAP unchanged) |
+| [integrations/umkim.md](docs/integrations/umkim.md) | Optional hub integration contract (`YAIDAP_RESULT`; standalone YAIDAP unchanged) |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
 
 ## Quick start

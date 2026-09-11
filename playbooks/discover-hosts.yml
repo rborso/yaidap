@@ -12,3 +12,39 @@
   become: true
   roles:
     - configure-common
+  post_tasks:
+    - name: prepare discover integration result facts
+      ansible.builtin.set_fact:
+        yaidap_result_action: discover
+        yaidap_result_subject: "{{ inventory_hostname }}"
+        yaidap_result_phase: discovered
+        yaidap_result_ok: true
+        yaidap_result_message: Hardware discovery exported to generated inventory drafts
+        yaidap_result_generated_paths: >-
+          {{
+            [
+              (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+              ~ '/host_vars/' ~ inventory_hostname ~ '.yml',
+              (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+              ~ '/host_vars/' ~ inventory_hostname ~ '.notes.json',
+              (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+              ~ '/hosts/' ~ inventory_hostname
+            ]
+          }}
+      changed_when: false
+      when: yaidap_emit_result | default(false) | bool
+      tags: [check_host_details]
+
+    - name: build discover integration handoff from inventory
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_handoff_from_inventory.yml
+      when: yaidap_emit_result | default(false) | bool
+      tags: [check_host_details]
+
+    - name: emit discover integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      when: yaidap_emit_result | default(false) | bool
+      tags: [check_host_details]

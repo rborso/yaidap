@@ -1,0 +1,51 @@
+---
+# Validate prerequisites for composite PXE discovery.
+
+- name: require tempxe discovery enabled on target host
+  ansible.builtin.assert:
+    that:
+      - ((tempxe_discovery | default({})).enabled | default(false) | bool)
+    fail_msg: >-
+      Host {{ inventory_hostname }} must set tempxe_discovery.enabled=true for discover_pxe.
+
+- name: require pxe mac on target host uplinks or interfaces
+  ansible.builtin.assert:
+    that:
+      - pxe_mac_candidates | length > 0
+    fail_msg: >-
+      Host {{ inventory_hostname }} must define a PXE MAC on an uplink or interface
+      for discover_pxe.
+  vars:
+    pxe_iface_macs: >-
+      {{
+        interfaces | default([])
+        | selectattr('pxe', 'defined')
+        | selectattr('pxe')
+        | map(attribute='mac_address')
+        | map('default', '', true)
+        | map('string')
+        | map('trim')
+        | reject('equalto', '')
+        | list
+      }}
+    pxe_uplink_macs: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for nw in (uplink.networks | default([])) -%}
+          {%- if (nw.pxe | default(false) | bool) -%}
+            {%- set mac = (nw.mac_address | default(uplink.mac_address | default('')) | string | trim) -%}
+            {%- if mac | length > 0 -%}
+              {%- set _ = out.append(mac) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    pxe_mac_candidates: "{{ (pxe_iface_macs + pxe_uplink_macs) | unique }}"
+
+- name: ensure discovery mode does not require misleading install_os flag
+  ansible.builtin.set_fact:
+    install_os: false
+    yaidap_discovery_mode_effective: "{{ yaidap_discovery_mode | default('pxe') }}"
+  changed_when: false
+  when: not (install_os | default(false) | bool)
