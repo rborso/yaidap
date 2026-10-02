@@ -429,6 +429,37 @@
     - (interfaces[0].mac_address | default('') | length) > 0
     - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
 
+- name: generate MAC-based pxelinux for UEFI-first discovery hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: >-
+      {{ role_path }}/container/tftpboot/pxelinux.cfg/01-{{
+        (interfaces[0].mac_address | default('') | lower | regex_replace(':', '-'))
+      }}
+  vars:
+    tempxe_render_pxelinux: true
+  connection: local
+  delegate_facts: true
+  when:
+    - not (legacy | default(false) | bool)
+    - tempxe_is_discovery | default(false) | bool
+    - (interfaces[0].mac_address | default('') | length) > 0
+    - os is defined
+
+- name: generate IP-hex pxelinux for UEFI-first discovery hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
+  vars:
+    tempxe_render_pxelinux: true
+  connection: local
+  delegate_facts: true
+  when:
+    - not (legacy | default(false) | bool)
+    - tempxe_is_discovery | default(false) | bool
+    - (tempxe_boot_ip | default('') | string | length) > 0
+    - os is defined
+
 - name: generate fallback tftp default config
   ansible.builtin.template:
     src: default.j2

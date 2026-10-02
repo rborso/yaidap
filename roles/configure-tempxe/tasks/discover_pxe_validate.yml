@@ -43,9 +43,8 @@
       {{ out }}
     pxe_mac_candidates: "{{ (pxe_iface_macs + pxe_uplink_macs) | unique }}"
 
-- name: ensure discovery mode does not require misleading install_os flag
+- name: force install_os off for PXE discovery (inventory stays false; not a disk install)
   ansible.builtin.set_fact:
     install_os: false
     yaidap_discovery_mode_effective: "{{ yaidap_discovery_mode | default('pxe') }}"
   changed_when: false
-  when: not (install_os | default(false) | bool)

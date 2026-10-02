@@ -93,6 +93,9 @@ dhcp-host={{ mac }},set:pxehost{% if is_discovery %},set:discovery{% endif %},se
 pxe-service=tag:{{ host_tag }},tag:efi-x86_64,X86-64_EFI,YAIDAP Discovery,BOOTX64.EFI,{{ pxe_server_ip }}
 dhcp-option=tag:{{ host_tag }},tag:efi-x86_64,209,/grub.cfg-{{ host_ip_hex }}
 dhcp-boot=tag:{{ host_tag }},tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
+# Discovery BIOS/Legacy: pxelinux uses MAC- and IP-hex configs under pxelinux.cfg/.
+pxe-service=tag:{{ host_tag }},x86PC,YAIDAP Discovery BIOS,pxelinux.0,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},pxelinux.0,{{ pxe_server_ip }}
 {% endif %}
 {% if host_legacy %}
 dhcp-boot=tag:{{ host_tag }},tag:!ipxe,pxelinux.0,{{ pxe_server_ip }}
