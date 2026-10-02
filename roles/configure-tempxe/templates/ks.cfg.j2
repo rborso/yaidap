@@ -148,6 +148,10 @@ chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
 {% for extra in ssh_pubkeys %}
 grep -Fqx {{ extra | quote }} /home/{{ ks_user }}/.ssh/authorized_keys || echo {{ extra | quote }} >> /home/{{ ks_user }}/.ssh/authorized_keys
 {% endfor %}
+{% set _fleet_key = fleet_ansible_ssh_pubkey | default(fleet_provision_fleet_ansible_ssh_pubkey | default('')) %}
+{% if _fleet_key | string | length > 0 %}
+grep -Fqx {{ _fleet_key | quote }} /home/{{ ks_user }}/.ssh/authorized_keys || echo {{ _fleet_key | quote }} >> /home/{{ ks_user }}/.ssh/authorized_keys
+{% endif %}
 chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
 {% endif %}
 install -d -m 0755 /etc/systemd/logind.conf.d
