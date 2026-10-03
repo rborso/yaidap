@@ -1,0 +1,13 @@
+---
+- name: set hypervisor platform fact
+  ansible.builtin.set_fact:
+    hypervisor_is_proxmox: "{{ (os | default('') | lower).startswith('proxmox') }}"
+  changed_when: false
+
+- name: prepare proxmox hypervisor
+  ansible.builtin.import_tasks: prepare_proxmox.yml
+  when: hypervisor_is_proxmox | bool
+
+- name: prepare libvirt hypervisor
+  ansible.builtin.import_tasks: prepare_libvirt.yml
+  when: not (hypervisor_is_proxmox | bool)

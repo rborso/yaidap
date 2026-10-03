@@ -1,0 +1,29 @@
+---
+
+- name: validate tempxe role inputs
+  import_tasks: validate.yml
+  tags: [never, validate]
+
+- name: build tempxe container and boot artifacts
+  import_tasks: configure_tempxe.yml
+  tags: [never, configure_tempxe]
+
+- name: show tempxe mode summary only
+  import_tasks: tempxe_mode_summary.yml
+  tags: [never, tempxe_mode_summary]
+
+- name: show tempxe arming + container status
+  import_tasks: tempxe_status.yml
+  tags: [never, tempxe_status]
+
+- name: start tempxe pxe container
+  import_tasks: tempxe_start.yml
+  tags: [never, tempxe_start]
+
+- name: stop tempxe pxe container
+  import_tasks: tempxe_stop.yml
+  tags: [never, tempxe_stop]
+
+- name: collect PXE discovery tarballs into generated/host_vars
+  import_tasks: collect_discovery.yml
+  tags: [never, collect_discovery]

@@ -1,0 +1,11 @@
+---
+# GPU PT guests only. Merge the hosts below into inventory/demo/guests.yml
+# (keep demo-vm-* and external.bck). One GPU guest running at a time.
+guests:
+  hosts:
+    gpu-pt-vm01:
+      ansible_host: 172.16.10.178
+      vm_location: lab-gpu01
+    gpu-pt-pve01:
+      ansible_host: 172.16.10.179
+      vm_location: lab-gpu01

@@ -1,0 +1,4 @@
+---
+# Example vault variables (optional). See inventory/demo/group_vars/routers/vault.yml.example.
+vault_openwrt_pppoe_username: "CHANGE_ME"
+vault_openwrt_pppoe_password: "CHANGE_ME"

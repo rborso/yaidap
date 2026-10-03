@@ -1,0 +1,27 @@
+---
+# Collect PXE discovery drafts into generated/host_vars.
+
+- name: collect pxe discovery drafts for target host
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: collect_discovery.yml
+  connection: local
+  become: true
+
+- name: set discover_pxe generated path facts
+  ansible.builtin.set_fact:
+    yaidap_result_generated_paths: >-
+      {{
+        [
+          (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+          ~ '/host_vars/' ~ inventory_hostname ~ '.yml',
+          (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+          ~ '/host_vars/' ~ inventory_hostname ~ '.notes.json',
+          (check_host_details_output_dir | default(playbook_dir ~ '/../inventory/example/generated'))
+          ~ '/hosts/' ~ inventory_hostname
+        ]
+      }}
+    yaidap_result_discovery_summary:
+      hostname: "{{ inventory_hostname }}"
+      archives: "{{ yaidap_discover_pxe_archives | default([]) }}"
+  changed_when: false

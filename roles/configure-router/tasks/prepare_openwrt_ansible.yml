@@ -1,0 +1,49 @@
+---
+- name: ensure ansible remote tmp directory exists on openwrt
+  ansible.builtin.raw: "mkdir -p {{ ansible_remote_tmp | default('/tmp/.ansible/tmp') }} && chmod 1777 {{ ansible_remote_tmp | default('/tmp/.ansible/tmp') }}"
+  changed_when: false
+  when: openwrt_managed | default(false) | bool
+
+- name: verify openwrt ssh connectivity before ansible bootstrap
+  ansible.builtin.raw: "true"
+  register: openwrt_ssh_ready
+  until: openwrt_ssh_ready is succeeded
+  retries: 12
+  delay: 5
+  changed_when: false
+  when: openwrt_managed | default(false) | bool
+
+- name: detect ansible python runtime on openwrt
+  ansible.builtin.raw: "command -v python3 >/dev/null 2>&1"
+  register: openwrt_python3_present
+  failed_when: false
+  changed_when: false
+  when: openwrt_managed | default(false) | bool
+
+- name: refresh opkg metadata for ansible runtime install
+  ansible.builtin.raw: "opkg update"
+  register: openwrt_opkg_update
+  failed_when: false
+  changed_when: >-
+    (openwrt_opkg_update.stdout | default('') is search('Updated'))
+    or (openwrt_opkg_update.stdout | default('') is search('Downloaded'))
+  when:
+    - openwrt_managed | default(false) | bool
+    - openwrt_python3_present.rc != 0
+
+- name: install ansible python runtime on openwrt
+  ansible.builtin.raw: "opkg install {{ openwrt_ansible_packages | join(' ') }}"
+  register: openwrt_python_install
+  changed_when: >-
+    (openwrt_python_install.stdout | default('') is search('Installing'))
+    or (openwrt_python_install.stdout | default('') is search('Configuring'))
+  when:
+    - openwrt_managed | default(false) | bool
+    - openwrt_python3_present.rc != 0
+
+- name: verify ansible python runtime on openwrt after install
+  ansible.builtin.raw: "/usr/bin/python3 -c 'import sys; print(sys.version)'"
+  register: openwrt_python3_verify
+  changed_when: false
+  failed_when: openwrt_python3_verify.rc != 0
+  when: openwrt_managed | default(false) | bool

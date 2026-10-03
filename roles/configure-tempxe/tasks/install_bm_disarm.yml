@@ -1,0 +1,7 @@
+---
+# Stop TempXE after bare-metal install attempt (success or failure).
+
+- name: disarm tempxe after bare-metal install
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: tempxe_stop.yml

@@ -1,0 +1,152 @@
+---
+# Generated discovery draft. Update CHANGE_ME values before prepare/configure.
+# Extra hardware detail that is not part of the YAIDAP inventory schema lives under `notes`.
+
+generated:
+  tool: "{{ generated_tool | default('check_host_details') }}"
+  generated_at: "{{ generated_at | default(ansible_date_time.iso8601 | default('unknown')) }}"
+  source_host: "{{ generated_source_host | default(inventory_hostname) }}"
+  source_addr: "{{ generated_source_addr | default(ansible_host | default('unknown')) }}"
+{% if (generated_archive | default('') | string | length) > 0 %}
+  archive: "{{ generated_archive }}"
+{% endif %}
+
+legacy: false
+os: {{ generated_os | default((ansible_distribution | default('linux') | lower) ~ '-' ~ (ansible_distribution_major_version | default('0') | string)) }}
+configure_firewalld: false
+configure_cockpit: false
+
+disks:
+{% if generated_disks | length == 0 %}
+  []
+{% else %}
+{% for disk in generated_disks %}
+  - name: {{ disk.name }}
+    disk: {{ disk.disk }}
+    bootdisk: {{ 'true' if disk.bootdisk else 'false' }}
+    device: {{ disk.device }}
+    size: {{ disk.size }}
+    use_full_disk: true
+    # kernel={{ disk.discovered_kernel | default('') }} model={{ disk.discovered_model | default('') }} serial={{ disk.discovered_serial | default('') }}
+    # Extra disks: add a storages[] entry with disk: {{ disk.name }} (type unused until you pick a layout).
+
+{% endfor %}
+{% endif %}
+
+uplinks:
+{% if generated_interfaces | length == 0 %}
+  []
+{% else %}
+{% for iface in generated_interfaces %}
+  - name: n{{ loop.index0 }}p0
+    physical_network: CHANGE_ME
+    model: "{{ iface.model | default('virtio') }}"
+    # Discovery-time kernel name (hint only). prepare resolves ifname from mac_address.
+    interface: "{{ iface.discovered_ifname }}"
+    mac_address: "{{ iface.mac_address }}"
+    networks:
+      - zone: external
+        cloudinit: false
+        pxe: false
+        vm_network: false
+        network_name: CHANGE_ME
+        ip: "{{ iface.ip }}"
+        tcp_open:
+          - 22
+        udp_open:
+          - 53
+        services_open: []
+{% endfor %}
+{% endif %}
+
+# Non-inventory hardware detail for operators / future inventory drafting.
+notes:
+  collector: "{{ notes.collector | default('yaidap_discover') }}"
+  collected_at: "{{ notes.collected_at | default('unknown') }}"
+  distribution: "{{ notes.distribution | default('') }}"
+  kernel: "{{ notes.kernel | default('') }}"
+  system:
+    vendor: "{{ (notes.system | default({})).vendor | default('') }}"
+    product_name: "{{ (notes.system | default({})).product_name | default('') }}"
+    product_version: "{{ (notes.system | default({})).product_version | default('') }}"
+    serial: "{{ (notes.system | default({})).serial | default('') }}"
+    uuid: "{{ (notes.system | default({})).uuid | default('') }}"
+  motherboard:
+    vendor: "{{ (notes.motherboard | default({})).vendor | default('') }}"
+    name: "{{ (notes.motherboard | default({})).name | default('') }}"
+    version: "{{ (notes.motherboard | default({})).version | default('') }}"
+    serial: "{{ (notes.motherboard | default({})).serial | default('') }}"
+  bios:
+    vendor: "{{ (notes.bios | default({})).vendor | default('') }}"
+    version: "{{ (notes.bios | default({})).version | default('') }}"
+    date: "{{ (notes.bios | default({})).date | default('') }}"
+  cpu:
+    vendor: "{{ (notes.cpu | default({})).vendor | default('') }}"
+    model: "{{ (notes.cpu | default({})).model | default('') }}"
+    architecture: "{{ (notes.cpu | default({})).architecture | default('') }}"
+    sockets: "{{ (notes.cpu | default({})).sockets | default('') }}"
+    cores_per_socket: "{{ (notes.cpu | default({})).cores_per_socket | default('') }}"
+    threads_per_core: "{{ (notes.cpu | default({})).threads_per_core | default('') }}"
+    logical_cpus: "{{ (notes.cpu | default({})).logical_cpus | default('') }}"
+    hypervisor: "{{ (notes.cpu | default({})).hypervisor | default('') }}"
+  memory:
+    total_kib: {{ (notes.memory | default({})).total_kib | default('null') }}
+    modules:
+{% if (notes.memory | default({})).modules | default([]) | length == 0 %}
+      []
+{% else %}
+{% for mod in (notes.memory | default({})).modules | default([]) %}
+      - size: "{{ mod.size | default('') }}"
+        manufacturer: "{{ mod.manufacturer | default('') }}"
+        part_number: "{{ mod.part_number | default('') }}"
+        serial: "{{ mod.serial | default('') }}"
+        type: "{{ mod.type | default('') }}"
+        speed: "{{ mod.speed | default('') }}"
+        locator: "{{ mod.locator | default('') }}"
+{% endfor %}
+{% endif %}
+  disks:
+{% if notes.disks | default([]) | length == 0 %}
+    []
+{% else %}
+{% for disk in notes.disks | default([]) %}
+    - name: "{{ disk.name | default('') }}"
+      path: "{{ disk.path | default('') }}"
+      size_bytes: {{ disk.size_bytes | default('null') }}
+      vendor: "{{ disk.vendor | default('') }}"
+      model: "{{ disk.model | default('') }}"
+      serial: "{{ disk.serial | default('') }}"
+      wwn: "{{ disk.wwn | default('') }}"
+      tran: "{{ disk.tran | default('') }}"
+      rev: "{{ disk.rev | default('') }}"
+      by_id: "{{ disk.by_id | default('') }}"
+      inventory_disk: "{{ disk.inventory_disk | default(disk.name | default('')) }}"
+{% endfor %}
+{% endif %}
+  gpus:
+{% if notes.gpus | default([]) | length == 0 %}
+    []
+{% else %}
+{% for gpu in notes.gpus | default([]) %}
+    - pci: "{{ gpu.pci | default('') }}"
+      vendor_name: "{{ gpu.vendor_name | default('') }}"
+      vendor_id: "{{ gpu.vendor_id | default('') }}"
+      device_id: "{{ gpu.device_id | default('') }}"
+      description: "{{ gpu.description | default('') }}"
+      driver: "{{ gpu.driver | default('') }}"
+{% endfor %}
+{% endif %}
+  nics:
+{% if notes.nics | default([]) | length == 0 %}
+    []
+{% else %}
+{% for nic in notes.nics | default([]) %}
+    - ifname: "{{ nic.ifname | default('') }}"
+      mac_address: "{{ nic.mac_address | default('') }}"
+      operstate: "{{ nic.operstate | default('') }}"
+      driver: "{{ nic.driver | default('') }}"
+      bus: "{{ nic.bus | default('') }}"
+      chipset: "{{ nic.chipset | default('') }}"
+      http_iso_initrd_supported: {{ 'true' if ((nic.http_iso_initrd | default({})).supported | default(false)) else 'false' }}
+{% endfor %}
+{% endif %}

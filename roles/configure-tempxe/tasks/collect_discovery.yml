@@ -1,0 +1,280 @@
+---
+# Pull PXE discovery tarballs from TempXE and write the same generated/
+# drafts as SSH check_host_details (host_vars, notes.json, hosts entry).
+
+- name: resolve tempxe discovery output paths
+  ansible.builtin.set_fact:
+    tempxe_discovery_data_dir_effective: "{{ tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery') }}"
+  run_once: true
+
+- name: load tempxe container facts for discovery collect
+  ansible.builtin.import_tasks: tempxe_container_facts.yml
+
+- name: ensure tempxe discovery data directory exists
+  ansible.builtin.file:
+    path: "{{ tempxe_discovery_data_dir_effective }}"
+    state: directory
+    mode: '0755'
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: copy discovery archives from tempxe container when present
+  ansible.builtin.command:
+    cmd: >-
+      {{ tempxe_podman_cmd }}
+      cp
+      {{ tempxe_container_name_effective }}:/var/www/html/discovery-data/.
+      {{ tempxe_discovery_data_dir_effective }}/
+  become: true
+  connection: local
+  run_once: true
+  register: tempxe_discovery_cp
+  changed_when: tempxe_discovery_cp.rc == 0
+  failed_when: false
+  when: tempxe_container_status | default('absent') != 'absent'
+
+- name: list local PXE discovery archives
+  ansible.builtin.find:
+    paths: "{{ tempxe_discovery_data_dir_effective }}"
+    patterns: "*.tgz"
+    recurse: false
+  register: tempxe_discovery_archives
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: index PXE discovery archives by host and mac
+  ansible.builtin.set_fact:
+    tempxe_discovery_archive_index: "{{ tempxe_discovery_archive_index_built }}"
+  vars:
+    tempxe_discovery_archive_index_built: >-
+      {%- set by_host = {} -%}
+      {%- set by_mac = {} -%}
+      {%- for f in (tempxe_discovery_archives.files | default([])) -%}
+        {%- set stem = f.path | basename | regex_replace('\\.tgz$', '') -%}
+        {%- set parts = stem.split('__') -%}
+        {%- if parts | length >= 3 -%}
+          {%- set host = parts[1] -%}
+          {%- set mac = parts[2] | lower -%}
+          {%- set _ = by_host.update({host: (by_host.get(host, []) + [f.path])}) -%}
+          {%- set _ = by_mac.update({mac: (by_mac.get(mac, []) + [f.path])}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ {'by_host': by_host, 'by_mac': by_mac} }}
+  run_once: true
+
+- name: select latest PXE discovery archive for this host
+  ansible.builtin.set_fact:
+    generated_interfaces: []
+    generated_disks: []
+    pxe_discovery_archive: "{{ (pxe_discovery_candidates | sort | last) | default('') }}"
+  vars:
+    pxe_iface_macs: "{{ interfaces | default([]) | selectattr('mac_address', 'defined') | map(attribute='mac_address') | list }}"
+    pxe_uplink_macs: "{{ uplinks | default([]) | selectattr('mac_address', 'defined') | map(attribute='mac_address') | list }}"
+    pxe_host_mac: "{{ ((pxe_iface_macs + pxe_uplink_macs) | map('lower') | map('regex_replace', '[^0-9a-f]', '') | reject('equalto', '') | list | first) | default('') }}"
+    pxe_discovery_candidates: >-
+      {{
+        (
+          (tempxe_discovery_archive_index.by_host[inventory_hostname] | default([]))
+          + (
+              tempxe_discovery_archive_index.by_mac[pxe_host_mac] | default([])
+              if (pxe_host_mac | length) > 0 else []
+            )
+        ) | unique
+      }}
+
+- name: skip host when no PXE discovery archive is present
+  ansible.builtin.debug:
+    msg: >-
+      No PXE discovery archive for {{ inventory_hostname }} under
+      {{ tempxe_discovery_data_dir_effective }}
+      (container={{ tempxe_container_status | default('unknown') }}).
+  when: (pxe_discovery_archive | default('') | length) == 0
+
+- name: ensure PXE discovery unpack directory exists
+  ansible.builtin.file:
+    path: "/tmp/yaidap-pxe-discovery-{{ inventory_hostname }}"
+    state: directory
+    mode: '0755'
+  delegate_to: localhost
+  become: false
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: unpack PXE discovery archive
+  ansible.builtin.unarchive:
+    src: "{{ pxe_discovery_archive }}"
+    dest: "/tmp/yaidap-pxe-discovery-{{ inventory_hostname }}"
+    remote_src: true
+  delegate_to: localhost
+  become: false
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: read PXE discovery notes.json
+  ansible.builtin.slurp:
+    src: "/tmp/yaidap-pxe-discovery-{{ inventory_hostname }}/notes.json"
+  register: pxe_notes_slurp
+  delegate_to: localhost
+  become: false
+  failed_when: false
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: read PXE discovery ip_addr.json
+  ansible.builtin.slurp:
+    src: "/tmp/yaidap-pxe-discovery-{{ inventory_hostname }}/ip_addr.json"
+  register: pxe_ip_addr_slurp
+  delegate_to: localhost
+  become: false
+  failed_when: false
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: read PXE discovery ansible_host identity
+  ansible.builtin.slurp:
+    src: "/tmp/yaidap-pxe-discovery-{{ inventory_hostname }}/ansible_host"
+  register: pxe_ansible_host_slurp
+  delegate_to: localhost
+  become: false
+  failed_when: false
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: fail when PXE archive has no notes.json
+  ansible.builtin.assert:
+    that:
+      - pxe_notes_slurp.content is defined
+    fail_msg: >-
+      PXE discovery archive {{ pxe_discovery_archive }} has no notes.json.
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: parse PXE discovery notes and addresses
+  ansible.builtin.set_fact:
+    check_notes: "{{ pxe_notes_slurp.content | b64decode | from_json }}"
+    pxe_ip_addr: "{{ pxe_ip_addr_parsed }}"
+    pxe_archive_ansible_host: "{{ pxe_archive_host_text }}"
+  vars:
+    pxe_ip_addr_parsed: >-
+      {{
+        (pxe_ip_addr_slurp.content | b64decode | from_json)
+        if (pxe_ip_addr_slurp.content is defined)
+        else []
+      }}
+    pxe_archive_host_text: >-
+      {{
+        (pxe_ansible_host_slurp.content | b64decode | trim)
+        if (pxe_ansible_host_slurp.content is defined)
+        else ''
+      }}
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: map PXE discovered IPv4 addresses by MAC
+  ansible.builtin.set_fact:
+    pxe_ip_by_mac: "{{ pxe_ip_by_mac_built }}"
+  vars:
+    pxe_ip_by_mac_built: >-
+      {%- set out = {} -%}
+      {%- for link in (pxe_ip_addr | default([])) -%}
+        {%- set mac = (link.address | default('') | lower) -%}
+        {%- set ip = (
+              link.addr_info | default([])
+              | selectattr('family', 'equalto', 'inet')
+              | map(attribute='local')
+              | reject('match', '^127\\.')
+              | list
+              | first
+              | default('')
+            ) -%}
+        {%- if mac | length > 0 and ip | length > 0 -%}
+          {%- set _ = out.update({mac: ip}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: build generated interface values from PXE notes
+  ansible.builtin.set_fact:
+    generated_interfaces: "{{ generated_interfaces | default([]) + [ {
+      'zone': 'external',
+      'model': 'virtio',
+      'cloudinit': false,
+      'pxe': false,
+      'vm_network': false,
+      'mac_address': (item.mac_address | default('') | upper),
+      'network_name': 'CHANGE_ME',
+      'uplink': 'CHANGE_ME',
+      'ip': (pxe_iface_ip if (pxe_iface_ip | length) > 0 else 'CHANGE_ME'),
+      'tcp_open': [22],
+      'udp_open': [53],
+      'services_open': [],
+      'discovered_ifname': (item.ifname | default('')),
+      'discovered_ipv4': ([pxe_iface_ip] if (pxe_iface_ip | length) > 0 else [])
+    } ] }}"
+  vars:
+    pxe_iface_ip: "{{ pxe_ip_by_mac[(item.mac_address | default('') | lower)] | default('') }}"
+  loop: "{{ check_notes.nics | default([]) }}"
+  when:
+    - (pxe_discovery_archive | default('') | length) > 0
+    - (item.mac_address | default('') | length) > 0
+    - (item.mac_address | default('')) != '00:00:00:00:00:00'
+
+- name: build generated disk values from PXE notes
+  ansible.builtin.set_fact:
+    generated_disks: "{{ generated_disks | default([]) + [ {
+      'name': ('bootdisk' if (generated_disks | default([]) | length) == 0 else 'disk' ~ (generated_disks | default([]) | length)),
+      'disk': (item.inventory_disk | default(item.by_id | default(item.name | default('')))),
+      'bootdisk': ((generated_disks | default([]) | length) == 0),
+      'device': (generated_disks | default([]) | length),
+      'size': (((item.size_bytes | default(0) | int) / 1073741824) | round(0, 'ceil') | int),
+      'use_full_disk': true,
+      'discovered_path': (item.path | default('')),
+      'discovered_kernel': (item.name | default('')),
+      'discovered_model': (item.model | default('')),
+      'discovered_serial': (item.serial | default('')),
+      'discovered_vendor': (item.vendor | default(''))
+    } ] }}"
+  loop: "{{ check_notes.disks | default([]) }}"
+  when:
+    - (pxe_discovery_archive | default('') | length) > 0
+    - (item.name | default('')) is not match('^(zram|loop|ram|fd|dm-|md|sr)')
+
+- name: compose notes for generated inventory from PXE discovery
+  ansible.builtin.set_fact:
+    generated_tool: pxe_discovery
+    generated_os: CHANGE_ME
+    generated_at: "{{ check_notes.collected_at | default(now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ')) }}"
+    generated_source_host: "{{ inventory_hostname }}"
+    generated_source_addr: "{{ pxe_archive_ansible_host if (pxe_archive_ansible_host | default('') | length) > 0 else (ansible_host | default('unknown')) }}"
+    generated_archive: "{{ pxe_discovery_archive | basename }}"
+    notes: >-
+      {{
+        check_notes
+        | combine({
+            'source_host': inventory_hostname,
+            'source_addr': (
+              pxe_archive_ansible_host
+              if (pxe_archive_ansible_host | default('') | length) > 0
+              else (ansible_host | default('unknown'))
+            ),
+            'archive': (pxe_discovery_archive | basename),
+            'kernel': (check_notes.uname | default('')),
+            'distribution': (check_notes.distribution | default(''))
+          })
+      }}
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: export generated inventory drafts from PXE discovery
+  ansible.builtin.include_role:
+    name: configure-common
+    tasks_from: export_generated_inventory.yml
+    apply:
+      tags:
+        - always
+  when: (pxe_discovery_archive | default('') | length) > 0
+
+- name: print PXE discovery collect summary
+  ansible.builtin.debug:
+    msg:
+      - "host={{ inventory_hostname }} archive={{ generated_archive | default('none') }}"
+      - "generated_host_vars_file={{ generated_host_vars_path | default('skipped') }}"
+      - "generated_notes_file={{ generated_notes_path | default('skipped') }}"
+      - "nics={{ (generated_interfaces | default([]) | map(attribute='discovered_ifname') | list | join(', ')) if (generated_interfaces | default([]) | length) > 0 else 'none' }}"
+      - "disks={{ (generated_disks | default([]) | map(attribute='disk') | list | join(', ')) if (generated_disks | default([]) | length) > 0 else 'none' }}"
+  when: (pxe_discovery_archive | default('') | length) > 0

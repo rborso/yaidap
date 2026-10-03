@@ -1,0 +1,58 @@
+# create new
+# specify domain name
+# specify DNS server's hostname or IP address
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set openwrt_ztp = tempxe_openwrt_ztp | default({}) %}
+{% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
+{% set pxe_network_name = tempxe_network_name | default((interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='network_name') | first | default(interfaces[0].network_name)), true) %}
+{% set pxe_network = networks | selectattr('network_name', 'equalto', pxe_network_name) | first %}
+{% set network_router = pxe_network.gw %}
+{% set network_dns = pxe_network.dns %}
+{% set effective_router = tempxe_dhcp_router | default((pxe_server_ip if is_openwrt_ztp else network_router), true) %}
+{% set effective_dns = tempxe_dhcp_dns | default((pxe_server_ip if is_openwrt_ztp else network_dns), true) %}
+# default lease time
+default-lease-time 600;
+# max lease time
+max-lease-time 7200;
+# this DHCP server to be declared valid
+authoritative;
+
+#PXE first
+option space pxelinux;
+option pxelinux.magic code 208 = string;
+option pxelinux.configfile code 209 = text;
+option pxelinux.pathprefix code 210 = text;
+option pxelinux.reboottime code 211 = unsigned integer 32;
+option architecture-type code 93 = unsigned integer 16;
+option proxmox-auto-installer-url code 250 = text;
+option proxmox-auto-installer-cert-fingerprint code 251 = text;
+option ipxe-encap-opts code 175 = string;
+
+subnet {{ pxe_network.cidr | ansible.utils.ipaddr('network') }} netmask {{ pxe_network.cidr | ansible.utils.ipaddr('netmask') }} {
+{% if tempxe_dhcp_deny_unknown_clients | default(false) %}
+    deny unknown-clients;
+{% endif %}
+    range dynamic-bootp {{ pxe_network.dhcp_start }} {{ pxe_network.dhcp_end }};
+    # specify broadcast address
+    option broadcast-address {{ pxe_network.cidr | ansible.utils.ipaddr('broadcast') }};
+    # specify gateway
+    option routers {{ effective_router | ansible.utils.ipaddr('address') }};
+    option domain-name-servers {{ effective_dns }};
+    option domain-name "{{ pxe_network.domain }}";
+    next-server {{ pxe_server_ip }};
+
+    class "pxeclients" {
+        match if substring (option vendor-class-identifier, 0, 9) = "PXEClient";
+        # PXE servers hostname or IP address
+        next-server {{ pxe_server_ip }};
+
+        if option architecture-type = 00:07 {
+            filename "BOOTX64.EFI";
+        }
+        else {
+            filename "pxelinux.0";
+        }
+    }
+}
+# include configs
+include "/etc/dhcp/hosts.conf";

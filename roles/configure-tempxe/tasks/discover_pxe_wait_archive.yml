@@ -1,0 +1,41 @@
+---
+# Poll controller discovery archive directory for a matching PXE tarball.
+
+- name: resolve tempxe discovery output directory
+  ansible.builtin.set_fact:
+    tempxe_discovery_data_dir_effective: "{{ tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery') }}"
+  changed_when: false
+
+- name: poll for pxe discovery archive for target host
+  ansible.builtin.find:
+    paths: "{{ tempxe_discovery_data_dir_effective }}"
+    patterns: "*.tgz"
+    recurse: false
+  register: yaidap_discover_pxe_archive_find
+  delegate_to: localhost
+  become: false
+  until:
+    - yaidap_discover_pxe_archive_find.matched | default(0) | int > 0
+    - (
+        yaidap_discover_pxe_archive_find.files | default([])
+        | map(attribute='path')
+        | map('basename')
+        | select('search', inventory_hostname)
+        | list
+        | length
+      ) > 0
+  retries: "{{ ((yaidap_wait_timeout | default(900) | int) / 20) | int }}"
+  delay: 20
+  changed_when: false
+
+- name: record discovered archive paths
+  ansible.builtin.set_fact:
+    yaidap_discover_pxe_archives: >-
+      {{
+        yaidap_discover_pxe_archive_find.files | default([])
+        | map(attribute='path')
+        | map('basename')
+        | select('search', inventory_hostname)
+        | list
+      }}
+  changed_when: false

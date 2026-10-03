@@ -1,0 +1,88 @@
+---
+tempxe_server_ip: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
+tempxe_api_port: 18080
+# Empty = Podman system storage (/var/lib/containers). Do not use a path under
+# $HOME: layers stay user_home_t and break under SELinux enforcing.
+tempxe_podman_root: ""
+tempxe_podman_runroot: ""
+tempxe_container_name: pxe-server
+# Prefer this writable, SELinux-labeled content tree for ISO binds when present
+# (e.g. /var/lib/yaidap-tempxe/rocky-9). Falls back to role container/<iso>.
+tempxe_content_root: /var/lib/yaidap-tempxe
+# Cap controller CPU during TempXE image / initrd builds on a shared host.
+# threads: zstd -T and unsquashfs -processors; 0 = zstd -T0 (all cores).
+# jobs: podman build parallel stages. cpus/memory: podman --cpuset-cpus / --memory.
+# nice: nice(1) for podman build and local packing; 0 = unchanged.
+tempxe_build_threads: 0
+tempxe_build_jobs: 1
+tempxe_build_cpus: ""
+tempxe_build_memory: ""
+tempxe_build_nice: 0
+tempxe_unsquashfs_processors_opt: "{{ ('-processors ' ~ (tempxe_build_threads | int)) if (tempxe_build_threads | default(0) | int) > 0 else '' }}"
+# tempxe_start refuses when reinstall-armed hosts are in the play unless confirmed.
+tempxe_require_confirm: true
+tempxe_confirm: false
+tempxe_dhcp_mode: server
+# server: tempxe serves DHCP leases and PXE
+# proxy: tempxe injects PXE options only (router stays DHCP server)
+tempxe_proxy_enable_all_hosts: false
+# When true (dhcpd server mode), only inventory-defined host MACs get leases.
+tempxe_dhcp_deny_unknown_clients: false
+# Host NIC/bridge for ProxyDHCP (e.g. n0p1_lab_nw). Empty = all interfaces.
+# Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
+tempxe_bind_interface: ""
+# Where PXE discovery tarballs are bind-mounted and collected into drafts.
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
+tempxe_discovery_data_dir: "{{ check_host_details_output_dir }}/pxe-discovery"
+# Kickstart user/password come from these. cloudinit_password has no default.
+cloudinit_user: linux"
+
+
+proxmox_ai:
+  enabled: false
+  answer_url: ""
+  network_source: from-dhcp
+  # When false, initrd stays small and installer fetches proxmox.iso over HTTP.
+  # Stock Proxmox initrd has no NIC drivers (they live on the ISO). TempXE
+  # injects ethernet/USB-net modules plus common NIC firmware (see
+  # roles/configure-common/files/http-iso-nic-support.json) so wget can run.
+  embed_iso_in_initrd: true
+  # Kernel ramdisk_size (KB). 0 = auto: 3670016 (3.5G) without embedded ISO,
+  # 3145728 (3G) with embedded ISO. Do not use 16777216 (16G) on <=16G RAM hosts.
+  ramdisk_size_kb: 0
+
+tempxe_discovery:
+  enabled: false
+  post_url: ""
+  # When false (default), %pre blocks after POST so Anaconda does not install;
+  # reboot manually (console or inst.sshd) when ready for disk boot or OS install.
+  reboot_after_discovery: false
+  reboot_delay_seconds: 2
+
+tempxe_openwrt_ztp:
+  enabled: false
+  mode: baremetal
+  image_url: https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/openwrt-23.05.5-x86-64-generic-ext4-combined-efi.img.gz
+  virtualized_image_url: ""
+  kernel_url: ""
+  rootfs_tar_url: ""
+  install_disk: ""
+  reboot_delay_seconds: 2
+  lan:
+    proto: static
+    ipaddr: ""
+    netmask: 255.255.255.0
+    gateway: ""
+    dns: ""
+    # Stock OpenWrt serves LAN DHCP. Set false when TempXE (or another
+    # server) already answers DHCP on the lab network.
+    dhcp: true
+  wan:
+    proto: dhcp
+    pppoe_username: ""
+    pppoe_password: ""
+    # Optional 802.1Q VID for the PPPoE session (some ISPs tag WAN).
+    pppoe_vlan: ""
+    # Optional 802.1Q VID on the WAN NIC, bridged onto br-lan (VLAN converter).
+    lab_vlan: ""
+  root_authorized_keys: []

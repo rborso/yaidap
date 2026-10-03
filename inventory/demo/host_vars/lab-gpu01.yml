@@ -1,0 +1,71 @@
+---
+# Proxmox VE 9 + GPU PT on lab-gpu01 (live install; Rocky 10 PXE path blocked without F12).
+os: proxmox-9
+legacy: false
+install_os: false
+configure_firewalld: false
+allow_management_nic_rewire: true
+ansible_user: root
+ansible_python_interpreter: /usr/bin/python3
+
+tempxe_discovery:
+  enabled: false
+
+proxmox_ai:
+  enabled: true
+  network_source: from-answer
+  embed_iso_in_initrd: false
+  root_password: "CHANGE_ME"
+  disk_list:
+    - sda
+  fqdn: "lab-gpu01.example.lab"
+
+proxmox_bridge_map:
+  lab_nw: vmbr0
+
+disks:
+  - name: bootdisk
+    disk: disk/by-id/ata-Samsung_SSD_850_EVO_120GB_E000000000000002
+    bootdisk: true
+    device: 0
+    size: 112
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    model: e1000
+    interface: enp2s0
+    mac_address: "52:54:00:10:07:01"
+    networks:
+      - zone: lab
+        cloudinit: false
+        pxe: true
+        vm_network: true
+        network_name: lab_nw
+        tag: ""
+        bridge_name: vmbr0
+        ip: "172.16.10.7"
+        default_route: true
+        tcp_open:
+          - 22
+          - 8006
+          - 5900-5999
+        udp_open: []
+        services_open: []
+
+gpu_passthrough_host:
+  enabled: true
+  reboot_allowed: true
+  disable_nvidia_host_driver: true
+  auto_detect: false
+  include_audio_function: true
+  kernel_args:
+    - intel_iommu=on
+    - iommu=pt
+  pci_devices:
+    - "0000:01:00.0"
+    - "0000:01:00.1"
+  vfio_device_ids:
+    - "10de:1f82"
+    - "10de:10fa"

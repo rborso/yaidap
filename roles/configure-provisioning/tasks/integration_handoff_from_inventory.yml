@@ -1,0 +1,7 @@
+---
+# Delegate handoff assembly to configure-common integration helpers.
+
+- name: build provision handoff from inventory hostvars
+  ansible.builtin.import_role:
+    name: configure-common
+    tasks_from: integration_handoff_from_inventory.yml

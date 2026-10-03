@@ -1,0 +1,248 @@
+{% set owrt = tempxe_openwrt_ztp | default({}) %}
+{% set owrt_lan = owrt.lan | default({}) %}
+{% set owrt_wan = owrt.wan | default({}) %}
+{% set fallback_keys = [ssh_pubkey] if ssh_pubkey is defined else [] %}
+{% set openwrt_keys = owrt.root_authorized_keys | default(fallback_keys, true) %}
+{% set inventory_lan_mac = (interfaces | default([]) | selectattr('zone', 'defined') | selectattr('zone', 'equalto', 'lan') | map(attribute='mac_address') | first | default('')) %}
+{% set inventory_wan_mac = (interfaces | default([]) | selectattr('zone', 'defined') | selectattr('zone', 'equalto', 'wan') | map(attribute='mac_address') | first | default('')) %}
+{% set owrt_lan_mac = (owrt_lan.mac_address | default(inventory_lan_mac, true) | string | lower) %}
+{% set owrt_wan_mac = (owrt_wan.mac_address | default(inventory_wan_mac, true) | string | lower) %}
+{% set lab_vlan = owrt_wan.lab_vlan | default('') | string %}
+#!/bin/sh
+# YAIDAP OpenWrt LAN/WAN bootstrap (inventory ZTP). Not a router role.
+set -eu
+
+CHANGED=0
+LAN_MAC='{{ owrt_lan_mac }}'
+WAN_MAC='{{ owrt_wan_mac }}'
+LAN_PROTO='{{ owrt_lan.proto | default("static") }}'
+LAN_IP='{{ owrt_lan.ipaddr | default(ansible_host) }}'
+LAN_MASK='{{ owrt_lan.netmask | default("255.255.255.0") }}'
+LAN_GW='{{ owrt_lan.gateway | default("") }}'
+LAN_DNS='{{ owrt_lan.dns | default("") }}'
+LAN_DHCP='{{ (owrt_lan.dhcp | default(true)) | bool | ternary("1", "0") }}'
+WAN_PROTO='{{ owrt_wan.proto | default("dhcp") }}'
+WAN_IP='{{ owrt_wan.ipaddr | default("") }}'
+WAN_MASK='{{ owrt_wan.netmask | default("255.255.255.0") }}'
+WAN_GW='{{ owrt_wan.gateway | default("") }}'
+WAN_DNS='{{ owrt_wan.dns | default("") }}'
+WAN_PPPOE_USER='{{ vault_openwrt_pppoe_username | default(owrt_wan.pppoe_username | default("")) }}'
+WAN_PPPOE_PASS='{{ vault_openwrt_pppoe_password | default(owrt_wan.pppoe_password | default("")) }}'
+WAN_PPPOE_VLAN='{{ owrt_wan.pppoe_vlan | default("") }}'
+LAB_VLAN='{{ lab_vlan }}'
+HOSTNAME='{{ inventory_hostname }}'
+ULA_PREFIX="$(uci -q get network.globals.ula_prefix 2>/dev/null || true)"
+ULA_PREFIX="${ULA_PREFIX:-fdc7:3b03:492b::/48}"
+
+find_iface_by_mac() {
+  target_mac="$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -d ' \n')"
+  [ -n "${target_mac}" ] || return 1
+  for dev in /sys/class/net/*; do
+    ifname="$(basename "${dev}")"
+    case "${ifname}" in
+      lo|br-*|*.*|tun*|wg*|imq*|ifb*|docker*|virbr*|veth*)
+        continue
+        ;;
+    esac
+    [ -d "${dev}/bridge" ] && continue
+    [ -e "${dev}/device" ] || continue
+    [ -r "${dev}/address" ] || continue
+    current_mac="$(tr '[:upper:]' '[:lower:]' < "${dev}/address" | tr -d ' \n')"
+    if [ "${current_mac}" = "${target_mac}" ]; then
+      echo "${ifname}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+LAN_IF="$(find_iface_by_mac "${LAN_MAC}" || true)"
+WAN_IF="$(find_iface_by_mac "${WAN_MAC}" || true)"
+LAN_IF="${LAN_IF:-eth0}"
+WAN_IF="${WAN_IF:-eth1}"
+if [ "${WAN_PROTO}" = "pppoe" ] && [ -n "${WAN_PPPOE_VLAN}" ]; then
+  WAN_DEV="${WAN_IF}.${WAN_PPPOE_VLAN}"
+else
+  WAN_DEV="${WAN_IF}"
+fi
+
+if [ "${LAN_IF}" = "br-lan" ] || [ "${LAN_IF}" = "${WAN_IF}" ]; then
+  echo "Refusing OpenWrt apply: LAN_IF=${LAN_IF} WAN_IF=${WAN_IF}" >&2
+  exit 1
+fi
+
+network_matches() {
+  [ "$(uci -q get network.lan.ipaddr || true)" = "${LAN_IP}" ] || return 1
+  [ "$(uci -q get network.lan.netmask || true)" = "${LAN_MASK}" ] || return 1
+  [ "$(uci -q get network.lan.proto || true)" = "${LAN_PROTO}" ] || return 1
+  [ "$(uci -q get network.lan.device || true)" = "br-lan" ] || return 1
+  [ "$(uci -q get network.wan.proto || true)" = "${WAN_PROTO}" ] || return 1
+  [ "$(uci -q get network.wan.device || true)" = "${WAN_DEV}" ] || return 1
+  if [ "${WAN_PROTO}" = "pppoe" ]; then
+    [ "$(uci -q get network.wan.username || true)" = "${WAN_PPPOE_USER}" ] || return 1
+    [ "$(uci -q get network.wan6.device || true)" = "@wan" ] || return 1
+  fi
+  grep -q "list ports '${LAN_IF}'" /etc/config/network || return 1
+  if [ -n "${LAB_VLAN}" ]; then
+    grep -q "list ports '${WAN_IF}.${LAB_VLAN}'" /etc/config/network || return 1
+    grep -q "option vid '${LAB_VLAN}'" /etc/config/network || return 1
+    grep -q "option ifname '${WAN_IF}'" /etc/config/network || return 1
+  fi
+  if [ -n "${LAN_DNS}" ]; then
+    grep -q "list dns '${LAN_DNS}'" /etc/config/network || return 1
+  fi
+  if [ -n "${LAN_GW}" ]; then
+    [ "$(uci -q get network.lan.gateway || true)" = "${LAN_GW}" ] || return 1
+  fi
+  return 0
+}
+
+write_network() {
+  {
+    printf '%s\n' "config interface 'loopback'"
+    printf '\t%s\n' "option device 'lo'"
+    printf '\t%s\n' "option proto 'static'"
+    printf '\t%s\n' "option ipaddr '127.0.0.1'"
+    printf '\t%s\n' "option netmask '255.0.0.0'"
+    printf '\n'
+    printf '%s\n' "config globals 'globals'"
+    printf '\t%s\n' "option ula_prefix '${ULA_PREFIX}'"
+    printf '\n'
+    printf '%s\n' "config device"
+    printf '\t%s\n' "option name 'br-lan'"
+    printf '\t%s\n' "option type 'bridge'"
+    printf '\t%s\n' "list ports '${LAN_IF}'"
+    if [ -n "${LAB_VLAN}" ]; then
+      printf '\t%s\n' "list ports '${WAN_IF}.${LAB_VLAN}'"
+    fi
+    printf '\n'
+    printf '%s\n' "config interface 'lan'"
+    printf '\t%s\n' "option device 'br-lan'"
+    printf '\t%s\n' "option proto '${LAN_PROTO}'"
+    printf '\t%s\n' "option ipaddr '${LAN_IP}'"
+    printf '\t%s\n' "option netmask '${LAN_MASK}'"
+    if [ -n "${LAN_GW}" ]; then
+      printf '\t%s\n' "option gateway '${LAN_GW}'"
+    fi
+    if [ -n "${LAN_DNS}" ]; then
+      printf '\t%s\n' "list dns '${LAN_DNS}'"
+    fi
+    printf '\t%s\n' "option ip6assign '60'"
+    printf '\n'
+    printf '%s\n' "config interface 'wan'"
+    printf '\t%s\n' "option device '${WAN_DEV}'"
+    printf '\t%s\n' "option proto '${WAN_PROTO}'"
+    if [ "${WAN_PROTO}" = "static" ]; then
+      printf '\t%s\n' "option ipaddr '${WAN_IP}'"
+      printf '\t%s\n' "option netmask '${WAN_MASK}'"
+      if [ -n "${WAN_GW}" ]; then
+        printf '\t%s\n' "option gateway '${WAN_GW}'"
+      fi
+      if [ -n "${WAN_DNS}" ]; then
+        printf '\t%s\n' "list dns '${WAN_DNS}'"
+      fi
+    elif [ "${WAN_PROTO}" = "pppoe" ]; then
+      printf '\t%s\n' "option username '${WAN_PPPOE_USER}'"
+      printf '\t%s\n' "option password '${WAN_PPPOE_PASS}'"
+      printf '\t%s\n' "option ipv6 'auto'"
+    fi
+    printf '\n'
+    printf '%s\n' "config interface 'wan6'"
+    if [ "${WAN_PROTO}" = "pppoe" ]; then
+      printf '\t%s\n' "option device '@wan'"
+    else
+      printf '\t%s\n' "option device '${WAN_IF}'"
+    fi
+    printf '\t%s\n' "option proto 'dhcpv6'"
+    if [ -n "${LAB_VLAN}" ]; then
+      printf '\n'
+      printf '%s\n' "config device 'wan_vlan${LAB_VLAN}'"
+      printf '\t%s\n' "option type '8021q'"
+      printf '\t%s\n' "option ifname '${WAN_IF}'"
+      printf '\t%s\n' "option vid '${LAB_VLAN}'"
+      printf '\t%s\n' "option name '${WAN_IF}.${LAB_VLAN}'"
+    fi
+    if [ "${WAN_PROTO}" = "pppoe" ] && [ -n "${WAN_PPPOE_VLAN}" ] && [ "${WAN_PPPOE_VLAN}" != "${LAB_VLAN}" ]; then
+      printf '\n'
+      printf '%s\n' "config device 'wan_pppoe_vlan${WAN_PPPOE_VLAN}'"
+      printf '\t%s\n' "option type '8021q'"
+      printf '\t%s\n' "option ifname '${WAN_IF}'"
+      printf '\t%s\n' "option vid '${WAN_PPPOE_VLAN}'"
+      printf '\t%s\n' "option name '${WAN_IF}.${WAN_PPPOE_VLAN}'"
+    fi
+  } > /etc/config/network
+}
+
+dhcp_matches() {
+  if [ "${LAN_DHCP}" = "0" ]; then
+    [ "$(uci -q get dhcp.lan.ignore || true)" = "1" ] || return 1
+    [ "$(uci -q get dhcp.lan.dhcpv4 || true)" = "disabled" ] || return 1
+    [ "$(uci -q get dhcp.lan.dhcpv6 || true)" = "disabled" ] || return 1
+    [ "$(uci -q get dhcp.lan.ra || true)" = "disabled" ] || return 1
+  else
+    ignore="$(uci -q get dhcp.lan.ignore || true)"
+    [ -z "${ignore}" ] || [ "${ignore}" = "0" ] || return 1
+  fi
+  return 0
+}
+
+apply_dhcp() {
+  if [ "${LAN_DHCP}" = "0" ]; then
+    uci -q set dhcp.lan.ignore='1'
+    uci -q set dhcp.lan.dhcpv4='disabled'
+    uci -q set dhcp.lan.dhcpv6='disabled'
+    uci -q set dhcp.lan.ra='disabled'
+  else
+    uci -q delete dhcp.lan.ignore || true
+    uci -q set dhcp.lan.dhcpv4='server'
+  fi
+  uci commit dhcp
+}
+
+if ! network_matches; then
+  write_network
+  /etc/init.d/network reload || /etc/init.d/network restart || true
+  CHANGED=1
+fi
+
+if ! dhcp_matches; then
+  apply_dhcp
+  /etc/init.d/dnsmasq restart || true
+  /etc/init.d/odhcpd restart || true
+  CHANGED=1
+fi
+
+CURRENT_HOSTNAME="$(uci -q get system.@system[0].hostname || true)"
+if [ "${CURRENT_HOSTNAME}" != "${HOSTNAME}" ]; then
+  uci -q set system.@system[0].hostname="${HOSTNAME}"
+  uci commit system
+  echo "${HOSTNAME}" > /proc/sys/kernel/hostname 2>/dev/null || hostname "${HOSTNAME}" || true
+  echo "${HOSTNAME}" > /etc/hostname 2>/dev/null || true
+  CHANGED=1
+fi
+
+{% if openwrt_keys | length > 0 %}
+mkdir -p /etc/dropbear
+touch /etc/dropbear/authorized_keys
+chmod 600 /etc/dropbear/authorized_keys
+{% for key in openwrt_keys %}
+KEY='{{ key | replace("'", "'\\''") }}'
+if [ -n "${KEY}" ] && ! grep -qxF "${KEY}" /etc/dropbear/authorized_keys; then
+  printf '%s\n' "${KEY}" >> /etc/dropbear/authorized_keys
+  CHANGED=1
+fi
+{% endfor %}
+{% endif %}
+
+case "${0}" in
+  /etc/uci-defaults/*)
+    rm -f "${0}"
+    ;;
+esac
+
+if [ "${CHANGED}" -eq 1 ]; then
+  echo "CHANGED"
+else
+  echo "NO_CHANGE"
+fi
+exit 0

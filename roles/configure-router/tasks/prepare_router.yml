@@ -1,0 +1,119 @@
+---
+- name: configure masquerade on openwrt zones from uplinks
+  ansible.builtin.shell: |
+    set -eu
+    idx="$(uci show firewall | sed -n "s/^firewall\.@zone\[\([0-9]\+\)\]\.name='{{ item.zone }}'$/\1/p" | head -n1)"
+    if [ -z "$idx" ]; then
+      echo "Zone {{ item.zone }} not found" >&2
+      exit 1
+    fi
+    current="$(uci -q get firewall.@zone[$idx].masq || echo 0)"
+    desired="{{ '1' if (item.masquerade | default(false) | bool) else '0' }}"
+    if [ "$current" != "$desired" ]; then
+      uci set "firewall.@zone[$idx].masq=$desired"
+      echo CHANGED
+    fi
+  args:
+    executable: /bin/sh
+  loop: "{{ uplinks | default([]) | map(attribute='networks') | flatten }}"
+  register: openwrt_zone_masq
+  changed_when: "'CHANGED' in (stdout | default(''))"
+  when:
+    - (item.zone | default('') | string | length) > 0
+    - (ansible_facts['distribution'] | default('')) == "OpenWrt"
+
+- name: enforce openwrt wan zone masquerade and mtu fix
+  ansible.builtin.shell: |
+    set -eu
+    idx="$(uci show firewall | sed -n "s/^firewall\.@zone\[\([0-9]\+\)\]\.name='{{ openwrt_wan_zone_name }}'$/\1/p" | head -n1)"
+    if [ -z "$idx" ]; then
+      echo "Zone {{ openwrt_wan_zone_name }} not found" >&2
+      exit 1
+    fi
+
+    changed=0
+    if [ "{{ '1' if (openwrt_force_wan_masquerade | bool) else '0' }}" = "1" ]; then
+      current_masq="$(uci -q get firewall.@zone[$idx].masq || echo 0)"
+      if [ "$current_masq" != "1" ]; then
+        uci set "firewall.@zone[$idx].masq=1"
+        changed=1
+      fi
+    fi
+
+    if [ "{{ '1' if (openwrt_force_wan_mtu_fix | bool) else '0' }}" = "1" ]; then
+      current_mtu_fix="$(uci -q get firewall.@zone[$idx].mtu_fix || echo 0)"
+      if [ "$current_mtu_fix" != "1" ]; then
+        uci set "firewall.@zone[$idx].mtu_fix=1"
+        changed=1
+      fi
+    fi
+
+    if [ "$changed" -eq 1 ]; then
+      echo CHANGED
+    fi
+  args:
+    executable: /bin/sh
+  register: openwrt_wan_zone_hardening
+  changed_when: "'CHANGED' in openwrt_wan_zone_hardening.stdout"
+  when: (ansible_facts['distribution'] | default('')) == "OpenWrt"
+
+- name: ensure openwrt wan allows reverse proxy ports to the router
+  ansible.builtin.shell: |
+    set -eu
+
+    ensure_rule() {
+      local rule_name="$1"
+      local port="$2"
+      local idx section current_src current_proto current_dest_port current_target changed
+
+      idx="$(uci show firewall | sed -n "s/^firewall\.@rule\[\([0-9]\+\)\]\.name='${rule_name}'$/\1/p" | head -n1)"
+      if [ -z "$idx" ]; then
+        section="firewall.$(uci add firewall rule)"
+        uci set "${section}.name=${rule_name}"
+        changed=1
+      else
+        section="firewall.@rule[$idx]"
+        changed=0
+      fi
+
+      current_src="$(uci -q get ${section}.src || echo '')"
+      current_proto="$(uci -q get ${section}.proto || echo '')"
+      current_dest_port="$(uci -q get ${section}.dest_port || echo '')"
+      current_target="$(uci -q get ${section}.target || echo '')"
+
+      if [ "$current_src" != "wan" ]; then
+        uci set "${section}.src=wan"
+        changed=1
+      fi
+      if [ "$current_proto" != "tcp" ]; then
+        uci set "${section}.proto=tcp"
+        changed=1
+      fi
+      if [ "$current_dest_port" != "$port" ]; then
+        uci set "${section}.dest_port=$port"
+        changed=1
+      fi
+      if [ "$current_target" != "ACCEPT" ]; then
+        uci set "${section}.target=ACCEPT"
+        changed=1
+      fi
+
+      if [ "$changed" -eq 1 ]; then
+        echo CHANGED
+      fi
+    }
+
+    ensure_rule "Allow-Reverse-Proxy-HTTP" "80"
+    ensure_rule "Allow-Reverse-Proxy-HTTPS" "443"
+  args:
+    executable: /bin/sh
+  register: openwrt_router_input_rules
+  changed_when: "'CHANGED' in openwrt_router_input_rules.stdout"
+  when: (ansible_facts['distribution'] | default('')) == "OpenWrt"
+
+- name: commit and reload firewall on openwrt
+  ansible.builtin.command:
+    cmd: /bin/sh -lc "uci commit firewall && /etc/init.d/firewall restart"
+  when:
+    - (ansible_facts['distribution'] | default('')) == "OpenWrt"
+    - (openwrt_zone_masq is changed) or (openwrt_wan_zone_hardening is changed) or (openwrt_router_input_rules is changed)

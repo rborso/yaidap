@@ -1,0 +1,250 @@
+---
+- name: resolve lab ACME controller and backend inventory names
+  ansible.builtin.set_fact:
+    openwrt_lab_acme_controller_effective: "{{ openwrt_lab_acme_controller | default('virt01') }}"
+    openwrt_lab_backend_host_effective: "{{ openwrt_lab_backend_host | default('demo-vm-rocky10') }}"
+  changed_when: false
+  run_once: true
+
+- name: require lab ACME controller in inventory
+  ansible.builtin.assert:
+    that:
+      - openwrt_lab_acme_controller_effective in hostvars
+    fail_msg: >-
+      openwrt_lab_acme=true needs {{ openwrt_lab_acme_controller_effective }} in
+      the inventory (include controllers.yml).
+  run_once: true
+
+- name: ensure lab DynDNS state directory exists
+  ansible.builtin.file:
+    path: "{{ openwrt_lab_dyndns_state_dir }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: ensure lab Pebble state directory exists
+  ansible.builtin.file:
+    path: "{{ openwrt_lab_pebble_state_dir }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: ensure yaidap lib directory exists on controller
+  ansible.builtin.file:
+    path: /usr/local/lib/yaidap
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: install lab DynDNS updater
+  ansible.builtin.copy:
+    src: lab-dyndns.py
+    dest: /usr/local/lib/yaidap/lab-dyndns.py
+    mode: "0755"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  register: openwrt_lab_dyndns_script
+
+- name: render DynDNS alias list
+  ansible.builtin.copy:
+    dest: "{{ openwrt_lab_dyndns_state_dir }}/aliases"
+    mode: "0644"
+    content: |
+      {{ openwrt_dyndns_domain }}
+      {% for route in (openwrt_reverse_proxy_routes | default([])) %}
+      {{ route.host }}
+      {% endfor %}
+      {% for extra in (openwrt_ddns_aliases | default([])) %}
+      {{ extra }}
+      {% endfor %}
+      {% if (openwrt_public_dns_domain_enabled | default(false) | bool) and ((openwrt_public_dns_domain | default('') | string | trim | length) > 0) %}
+      {{ openwrt_public_dns_domain | lower | trim }}
+      *.{{ openwrt_public_dns_domain | lower | trim }}
+      {% endif %}
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  register: openwrt_lab_dyndns_aliases
+
+- name: install lab DynDNS systemd unit
+  ansible.builtin.template:
+    src: yaidap-dyndns.service.j2
+    dest: /etc/systemd/system/yaidap-dyndns.service
+    mode: "0644"
+  no_log: true
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  register: openwrt_lab_dyndns_unit
+
+- name: render Pebble ACME configuration
+  ansible.builtin.template:
+    src: pebble-config.json.j2
+    dest: "{{ openwrt_lab_pebble_state_dir }}/pebble-config.json"
+    mode: "0644"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: install lab Pebble systemd unit
+  ansible.builtin.template:
+    src: yaidap-pebble.service.j2
+    dest: /etc/systemd/system/yaidap-pebble.service
+    mode: "0644"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  register: openwrt_lab_pebble_unit
+
+- name: pull Pebble container image
+  ansible.builtin.command:
+    cmd: "podman pull {{ openwrt_lab_pebble_image }}"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  register: openwrt_lab_pebble_pull
+  changed_when: >-
+    'Downloading' in (openwrt_lab_pebble_pull.stdout | default(''))
+    or 'Copying blob' in (openwrt_lab_pebble_pull.stdout | default(''))
+    or 'Writing manifest' in (openwrt_lab_pebble_pull.stdout | default(''))
+
+- name: reload systemd after lab unit changes
+  ansible.builtin.command:
+    cmd: systemctl daemon-reload
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  when: openwrt_lab_dyndns_unit.changed or openwrt_lab_pebble_unit.changed
+
+- name: enable and start lab DynDNS
+  ansible.builtin.systemd:
+    name: yaidap-dyndns
+    enabled: true
+    state: started
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: restart lab DynDNS when unit, script, or aliases changed
+  ansible.builtin.systemd:
+    name: yaidap-dyndns
+    state: restarted
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  when: >-
+    openwrt_lab_dyndns_unit.changed
+    or openwrt_lab_dyndns_script.changed
+    or openwrt_lab_dyndns_aliases.changed
+
+- name: enable and start lab Pebble
+  ansible.builtin.systemd:
+    name: yaidap-pebble
+    enabled: true
+    state: started
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+
+- name: restart lab Pebble when unit changed
+  ansible.builtin.systemd:
+    name: yaidap-pebble
+    state: restarted
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  when: openwrt_lab_pebble_unit.changed
+
+- name: wait for lab DynDNS health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ openwrt_lab_acme_listen_ip }}:{{ openwrt_lab_dyndns_port | int }}/health"
+    return_content: true
+  register: openwrt_lab_dyndns_health
+  until: openwrt_lab_dyndns_health.status | default(0) == 200
+  retries: 15
+  delay: 1
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: false
+  run_once: true
+
+- name: wait for Pebble ACME directory
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:{{ openwrt_lab_pebble_dir_port | int }}/dir"
+    validate_certs: false
+    return_content: true
+  register: openwrt_lab_pebble_dir
+  until: openwrt_lab_pebble_dir.status | default(0) == 200
+  retries: 30
+  delay: 2
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: false
+  run_once: true
+
+- name: fetch Pebble root certificate
+  ansible.builtin.command:
+    cmd: "curl -fsSk https://127.0.0.1:{{ openwrt_lab_pebble_mgmt_port | int }}/roots/0"
+  register: openwrt_lab_pebble_root
+  changed_when: false
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: false
+  run_once: true
+
+- name: store Pebble root certificate on controller
+  ansible.builtin.copy:
+    dest: "{{ openwrt_lab_pebble_state_dir }}/pebble-root.pem"
+    mode: "0644"
+    content: "{{ openwrt_lab_pebble_root.stdout }}\n"
+  delegate_to: "{{ openwrt_lab_acme_controller_effective }}"
+  become: true
+  run_once: true
+  when: (openwrt_lab_pebble_root.stdout | default('') | length) > 0
+
+- name: start lab reverse-proxy backend when the host is in inventory
+  when: openwrt_lab_backend_host_effective in hostvars
+  block:
+    - name: ensure lab backend directory exists
+      ansible.builtin.file:
+        path: "{{ openwrt_lab_backend_dir }}"
+        state: directory
+        mode: "0755"
+      delegate_to: "{{ openwrt_lab_backend_host_effective }}"
+      become: true
+
+    - name: write lab backend index
+      ansible.builtin.copy:
+        dest: "{{ openwrt_lab_backend_dir }}/index.html"
+        mode: "0644"
+        content: "yaidap-backend-ok\n"
+      delegate_to: "{{ openwrt_lab_backend_host_effective }}"
+      become: true
+
+    - name: install lab backend systemd unit
+      ansible.builtin.template:
+        src: yaidap-rp-backend.service.j2
+        dest: /etc/systemd/system/yaidap-rp-backend.service
+        mode: "0644"
+      delegate_to: "{{ openwrt_lab_backend_host_effective }}"
+      become: true
+      register: openwrt_lab_backend_unit
+
+    - name: reload systemd on lab backend host
+      ansible.builtin.command:
+        cmd: systemctl daemon-reload
+      delegate_to: "{{ openwrt_lab_backend_host_effective }}"
+      become: true
+      when: openwrt_lab_backend_unit.changed
+
+    - name: enable and start lab reverse-proxy backend
+      ansible.builtin.systemd:
+        name: yaidap-rp-backend
+        enabled: true
+        state: started
+      delegate_to: "{{ openwrt_lab_backend_host_effective }}"
+      become: true

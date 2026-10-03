@@ -1,0 +1,34 @@
+---
+# Getting-started guest: mgmt_nw on classic trunk HV (hv01).
+# Only one HV uplink offers mgmt_nw, so hypervisor_uplink is optional.
+os: rocky-9
+legacy: false
+configure_firewalld: false
+vm_location: hv01
+provisioning_provider: libvirt
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 20
+    storage: local
+
+uplinks:
+  - name: n0p0
+    physical_network: default_l2
+    interface: eth0
+    networks:
+      - zone: external
+        network_name: mgmt_nw
+        model: e1000
+        cloudinit: true
+        pxe: false
+        vm_network: false
+        ip: "{{ ansible_host }}"
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

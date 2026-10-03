@@ -1,0 +1,18 @@
+---
+# Build TempXE artifacts and start discovery PXE for the target host.
+
+- name: build tempxe container and boot artifacts for discovery
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: configure_tempxe.yml
+  connection: local
+  become: true
+
+- name: start tempxe pxe container for discovery
+  ansible.builtin.import_role:
+    name: configure-tempxe
+    tasks_from: tempxe_start.yml
+  connection: local
+  become: true
+  vars:
+    tempxe_confirm: true

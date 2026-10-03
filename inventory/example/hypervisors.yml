@@ -1,0 +1,12 @@
+---
+hypervisors:
+  hosts:
+    # Classic trunk: one NIC carries mgmt (untagged) + lab (VLAN tag from networks[]).
+    hv01:
+      ansible_host: 192.168.1.10
+    # Same lab_nw L3 on two L1 presentations (trunk tagged + access untagged).
+    hv-dual-l1:
+      ansible_host: 192.168.1.11
+    # Mgmt NIC + bonded lab uplink (member stubs + type: bond).
+    hv-bond:
+      ansible_host: 192.168.1.12

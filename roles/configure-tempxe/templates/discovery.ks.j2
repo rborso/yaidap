@@ -1,0 +1,70 @@
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set discovery_post_url = (tempxe_discovery.post_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/discovery', true)) %}
+text
+skipx
+reboot
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+network --bootproto=dhcp
+url --url="http://{{ pxe_server_ip }}/{{ os }}"
+rootpw --iscrypted $2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYdqa1e
+
+%packages
+@^minimal-environment
+%end
+
+%pre --interpreter=/bin/bash
+set -u
+
+DISCOVERY_DIR="/tmp/discovery"
+ARCHIVE="/tmp/discovery.tgz"
+
+mkdir -p "${DISCOVERY_DIR}"
+echo "{{ inventory_hostname }}" > "${DISCOVERY_DIR}/inventory_hostname"
+echo "{{ ansible_host }}" > "${DISCOVERY_DIR}/ansible_host"
+echo "{{ interfaces[0].mac_address | default('') }}" > "${DISCOVERY_DIR}/primary_mac"
+
+# Prefer the shared collector published by tempxe; fall back to embedded copy.
+COLLECTOR="/tmp/yaidap_discover.sh"
+if command -v curl >/dev/null 2>&1; then
+  curl -fsS --retry 2 --retry-delay 1 \
+    "http://{{ pxe_server_ip }}/discovery-helper/yaidap_discover.sh" \
+    -o "${COLLECTOR}" && chmod 0755 "${COLLECTOR}" || true
+  curl -fsS --retry 2 --retry-delay 1 \
+    "http://{{ pxe_server_ip }}/discovery-helper/http-iso-nic-support.json" \
+    -o "/tmp/http-iso-nic-support.json" || true
+fi
+if [ ! -x "${COLLECTOR}" ]; then
+  cat > "${COLLECTOR}" <<'DISCOVER_EOF'
+{{ yaidap_discover_script }}
+DISCOVER_EOF
+  chmod 0755 "${COLLECTOR}"
+fi
+
+"${COLLECTOR}" "${DISCOVERY_DIR}" || true
+
+# Ensure identity files remain present even if collector overwrites nothing.
+echo "{{ inventory_hostname }}" > "${DISCOVERY_DIR}/inventory_hostname"
+echo "{{ ansible_host }}" > "${DISCOVERY_DIR}/ansible_host"
+echo "{{ interfaces[0].mac_address | default('') }}" > "${DISCOVERY_DIR}/primary_mac"
+
+tar -czf "${ARCHIVE}" -C "${DISCOVERY_DIR}" . || true
+
+DISCOVERY_URL="{{ discovery_post_url }}?host={{ inventory_hostname }}&mac={{ interfaces[0].mac_address | default('') | lower | regex_replace('[^0-9a-f]', '') }}"
+if command -v curl >/dev/null 2>&1; then
+  curl -fsS --retry 3 --retry-delay 2 -X POST --data-binary "@${ARCHIVE}" "${DISCOVERY_URL}" || true
+elif command -v wget >/dev/null 2>&1; then
+  wget -qO- --post-file="${ARCHIVE}" "${DISCOVERY_URL}" >/dev/null 2>&1 || true
+fi
+
+{% if tempxe_discovery.reboot_after_discovery | default(false) | bool %}
+sleep {{ tempxe_discovery.reboot_delay_seconds | default(2) }}
+reboot -f
+{% else %}
+echo "YAIDAP discovery complete for {{ inventory_hostname }}."
+echo "Reboot manually when ready (local disk, or PXE OS install after re-arming TempXE)."
+echo "Blocking here so Anaconda does not start a full OS install."
+exec tail -f /dev/null
+{% endif %}
+%end

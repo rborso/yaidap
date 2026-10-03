@@ -1,0 +1,167 @@
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set ks_user = cloudinit_user | default('linux') %}
+{% set ks_password = cloudinit_password %}
+{% set ks_password_hash = ks_password | password_hash('sha512') %}
+{% set ks_timezone = timezone | default('UTC') %}
+{% set os_l = (os | default('') | lower) %}
+{# RHEL/Rocky 10+ Anaconda disables root SSH unless --allow-ssh is set. #}
+{% set is_el10_plus = os_l.startswith('rocky-10') or os_l.startswith('redhat-10') or os_l.startswith('rhel-10') or os_l.startswith('alma-10') or os_l.startswith('centos-10') %}
+{% set iso_repo = (isos | selectattr('name', 'equalto', os) | map(attribute='repo') | first | default('Minimal')) %}
+# Fully non-interactive: do not pause on errors (text mode waits for input).
+cmdline
+reboot
+
+# installation source (AppStream/Minimal)
+repo --name="minimal" --baseurl=http://{{ pxe_server_ip }}/{{ os }}/{{ iso_repo }}
+# installation source (Base)
+url --url="http://{{ pxe_server_ip }}/{{ os }}"
+
+# installation packages
+%packages
+@^minimal-environment
+%end
+
+skipx
+keyboard --vckeymap=us --xlayouts='us'
+lang en_US.UTF-8
+
+# network settings — only the PXE/install NIC gets the inventory IP.
+# Extra bond-member NICs must stay down; assigning the same IP to both
+# breaks routing and stalls package download.
+{% set install_interfaces = interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list %}
+{% if install_interfaces | length == 0 and interfaces | length > 0 %}
+{% set install_interfaces = [interfaces[0]] %}
+{% endif %}
+{% set pxe_boot_ip = tempxe_boot_ip | default(install_interfaces[0].ip | default(ansible_host, true), true) %}
+{% set install_macs = install_interfaces | map(attribute='mac_address') | map('lower') | list %}
+{% for if in install_interfaces %}
+network --hostname={{ inventory_hostname }}.{{ domain }} --bootproto=static --ip={{ if.ip }} --device={{ if.mac_address }} --netmask={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='cidr')| first | ansible.utils.ipaddr('netmask') }} --gateway={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='gw') | first | ansible.utils.ipmath(0) }} --nameserver={{ networks | selectattr('network_name','search', if.network_name | lower) | map(attribute='dns') | first }} --activate
+{% endfor %}
+{# Rocky/RHEL 9 Anaconda dropped --bootproto=none. Leave non-PXE bond
+   members unmentioned so they stay down during install (avoids duplicate IP). #}
+
+
+# Destroy leftover hypervisor LVM (e.g. Proxmox pve) before partitioning.
+# Soft wipefs alone fails while VGs are busy and leaves Anaconda unable
+# to allocate the kickstart scheme ("Installation Destination insufficient").
+%pre --interpreter=/bin/bash --log=/tmp/ks-pre.log
+set -x
+vgchange -an || true
+for vg in $(vgs --noheadings -o vg_name 2>/dev/null); do
+  lvremove -ff "$vg" || true
+  vgremove -ff "$vg" || true
+done
+pvremove -ff --select all || true
+dmsetup remove_all || true
+for d in {% for disk in disks | default([]) %}{{ disk.disk | disk_dev_path }}{% if not loop.last %} {% endif %}{% endfor %}{% if (disks | default([]) | length) == 0 %}/dev/sda /dev/nvme0n1 /dev/vda{% endif %}; do
+  [ -b "$d" ] || continue
+  for p in ${d}[0-9]* ${d}p[0-9]*; do
+    [ -b "$p" ] || continue
+    wipefs -af "$p" || true
+  done
+  sgdisk --zap-all "$d" || true
+  dd if=/dev/zero of="$d" bs=1M count=16 status=none || true
+  wipefs -af "$d" || true
+done
+partprobe || true
+udevadm settle || true
+%end
+
+firstboot --disable
+
+# Allow SSH into the installer for debugging hung installs.
+# Note: --allow-ssh is valid on rootpw for EL10+, but NOT on sshpw
+# (Anaconda rejects it and aborts in cmdline mode).
+sshpw --username=root --iscrypted {{ ks_password_hash }}
+
+# initialize all partition tables
+{% if raid %}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }}
+zerombr
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }} --all --initlabel
+{% else %}
+ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }}
+zerombr
+clearpart --drives={{ disks[0].disk | disk_kickstart_ref }} --all --initlabel
+{% endif %}
+
+# Partitioning
+# reqpart creates biosboot (BIOS/GPT) or EFI as required by firmware.
+# UEFI still needs an explicit /boot/efi when not using autopart.
+{% if raid %}
+part raid.01 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
+part raid.02 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
+part raid.11 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=1024
+part raid.12 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=4096 --grow
+{% if legacy %}
+raid /boot --fstype="xfs" --level=RAID1 --device=boot raid.01 raid.11
+{% else %}
+raid /boot/efi --fstype="efi" --level=RAID1 --device=efi raid.01 raid.11
+{% endif %}
+raid / --fstype="xfs" --device=root --level=RAID1 raid.02 raid.12
+{% else %}
+reqpart
+{% if legacy %}
+part /boot --fstype="xfs" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
+{% else %}
+part /boot/efi --fstype="efi" --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=512
+{% endif %}
+{% set boot_disk = disks[0] %}
+{% set use_full = boot_disk.use_full_disk | default(true) | bool %}
+{% if use_full %}
+part / --fstype="xfs" --ondisk={{ boot_disk.disk | disk_kickstart_ref }} --size=4096 --grow
+{% else %}
+part / --fstype="xfs" --ondisk={{ boot_disk.disk | disk_kickstart_ref }} --size={{ (boot_disk.size | default(100) | int) * 1024 }}
+{% endif %}
+{% endif %}
+
+bootloader --location=mbr --boot-drive={{ disks[0].disk | disk_kickstart_ref }}
+timezone {{ ks_timezone }} --utc
+
+rootpw --iscrypted {{ ks_password_hash }}{{ ' --allow-ssh' if is_el10_plus else '' }}
+user --name={{ ks_user }} --gecos="{{ ks_user }}" --groups="wheel" --iscrypted --password={{ ks_password_hash }}
+{% if ssh_pubkey is defined and (ssh_pubkey | string | length) > 0 %}
+sshkey --username={{ ks_user }} "{{ ssh_pubkey }}"
+{% endif %}
+
+
+%post --interpreter=/bin/bash --log=/root/ks-post.log
+set -x
+ip a || true
+{% if legacy %}
+{# PXELinux prefers 01-<mac> over the IP-hex file; disarm both or reinstall loops. #}
+{% set pxe_mac = (install_interfaces[0].mac_address | default(interfaces[0].mac_address | default('')) | lower | regex_replace(':', '-')) %}
+curl -X POST -d "path=pxelinux.cfg/{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% if pxe_mac | length > 0 %}
+curl -X POST -d "path=pxelinux.cfg/01-{{ pxe_mac }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% endif %}
+{% else %}
+curl -X POST -d "path=grub.cfg-{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% endif %}
+echo "%wheel        ALL=(ALL)       NOPASSWD: ALL" >> /etc/sudoers.d/wheel
+chmod 440 /etc/sudoers.d/wheel
+{% if (ssh_pubkeys | default([]) | length) > 0 %}
+install -d -m 700 -o {{ ks_user }} -g {{ ks_user }} /home/{{ ks_user }}/.ssh
+touch /home/{{ ks_user }}/.ssh/authorized_keys
+chmod 600 /home/{{ ks_user }}/.ssh/authorized_keys
+chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
+{% for extra in ssh_pubkeys %}
+grep -Fqx {{ extra | quote }} /home/{{ ks_user }}/.ssh/authorized_keys || echo {{ extra | quote }} >> /home/{{ ks_user }}/.ssh/authorized_keys
+{% endfor %}
+{% set _fleet_key = fleet_ansible_ssh_pubkey | default(fleet_provision_fleet_ansible_ssh_pubkey | default('')) %}
+{% if _fleet_key | string | length > 0 %}
+grep -Fqx {{ _fleet_key | quote }} /home/{{ ks_user }}/.ssh/authorized_keys || echo {{ _fleet_key | quote }} >> /home/{{ ks_user }}/.ssh/authorized_keys
+{% endif %}
+chown {{ ks_user }}:{{ ks_user }} /home/{{ ks_user }}/.ssh/authorized_keys
+{% endif %}
+install -d -m 0755 /etc/systemd/logind.conf.d
+cat > /etc/systemd/logind.conf.d/99-yaidap-lid.conf <<'EOF'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+%end
+
+%addon com_redhat_kdump --disable
+%end

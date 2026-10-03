@@ -1,0 +1,92 @@
+---
+
+- name: delete cloudinit iso
+  ansible.builtin.file:
+    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+    state: absent
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+
+- name: check whether vm exists
+  ansible.builtin.command:
+    cmd: "virsh dominfo {{ inventory_hostname }}"
+  register: destroy_vm_dominfo
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+
+- name: check vm power state
+  ansible.builtin.command:
+    cmd: "virsh domstate {{ inventory_hostname }}"
+  register: destroy_vm_state
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when: destroy_vm_dominfo.rc == 0
+
+- name: stop openwrt pppoe session before poweroff
+  ansible.builtin.shell: |
+    set -euo pipefail
+    ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 \
+      "{{ ansible_user | default('root') }}@{{ ansible_host }}" \
+      'ifdown wan >/dev/null 2>&1 || true; ifdown wan6 >/dev/null 2>&1 || true; sleep 5'
+  become: false
+  delegate_to: "{{ vm_location }}"
+  failed_when: false
+  changed_when: true
+  when:
+    - destroy_vm_dominfo.rc == 0
+    - destroy_vm_state.rc == 0
+    - (destroy_vm_state.stdout | trim | lower) == 'running'
+    - ((((tempxe_openwrt_ztp | default({})).enabled) | default(false)) | bool)
+    - ((tempxe_openwrt_ztp.wan.proto | default('dhcp')) | string | lower) == 'pppoe'
+
+- name: power off vm when running
+  ansible.builtin.command:
+    cmd: "virsh destroy {{ inventory_hostname }}"
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - destroy_vm_dominfo.rc == 0
+    - destroy_vm_state.rc == 0
+    - (destroy_vm_state.stdout | trim | lower) == 'running'
+  changed_when: true
+
+- name: undefine vm when defined
+  ansible.builtin.command:
+    cmd: "virsh undefine {{ inventory_hostname }}"
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when: destroy_vm_dominfo.rc == 0
+  changed_when: true
+
+- name: delete bootdisk
+  ansible.builtin.file:
+    path: "{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    state: absent
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: True
+  loop: "{{ disks }}"
+  loop_control:
+    index_var: index
+  when: item.bootdisk | default(false) | bool
+
+- name: resolve effective destroy_data flag for libvirt destroy
+  ansible.builtin.set_fact:
+    libvirt_destroy_data_effective: "{{ (destroy_data if destroy_data is defined else true) | bool }}"
+  changed_when: false
+
+- name: delete non-boot disk when destroy_data is true
+  ansible.builtin.file:
+    path: "{{ storage_by_name[item.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ index }}.{{ item.format }}"
+    state: absent
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: True
+  loop: "{{ disks }}"
+  loop_control:
+    index_var: index
+  when:
+    - not (item.bootdisk | default(false) | bool)
+    - libvirt_destroy_data_effective

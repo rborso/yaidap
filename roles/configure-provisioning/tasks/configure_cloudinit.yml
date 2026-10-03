@@ -1,0 +1,84 @@
+---
+
+- name: require cloudinit_password for cloud-init guests
+  ansible.builtin.assert:
+    that:
+      - (cloudinit_password | default('') | string | trim | length) > 0
+    fail_msg: >-
+      cloudinit_password must be set for {{ inventory_hostname }}
+      (group_vars, vault, or -e). There is no role default.
+
+- name: make sure interfaces_dynamic is empty
+  ansible.builtin.set_fact:
+    interfaces_dynamic: []
+  changed_when: false
+
+- name: build interfaces_dynamic for cloud-init
+  ansible.builtin.set_fact:
+    interfaces_dynamic: "{{ interfaces_dynamic| default([]) + [ {'ip': ip, 'network_name': network_name,'vm_network': vm_network, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'infra_dhcp': infra_dhcp, 'default_route': default_route, 'tcp_open': tcp_open, 'udp_open': udp_open, 'cidr': cidr, 'gw':gw, 'dns':dns, 'domain':domain, 'tag':tag, 'mac_address': mac_address, 'ifname': ifname } ] }}"
+  loop: "{{ interfaces |flatten(levels=1)}}"
+  vars:
+    zone: "{{ item.zone }}"
+    model: "{{ item.model | default(omit) }}"
+    cloudinit: "{{ item.cloudinit }}"
+    pxe: "{{ item.pxe }}"
+    infra_dhcp: "{{ item.infra_dhcp | default(false) }}"
+    default_route: "{{ item.default_route | default(omit) }}"
+    network_name: "{{ item.network_name }}"
+    vm_network: "{{ item.vm_network }}"
+    ip: "{{ item.ip }}"
+    tcp_open: "{{ item.tcp_open }}"
+    udp_open: "{{ item.udp_open }}"
+    cidr: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='cidr') | first }}"
+    gw: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='gw') | first }}"
+    dns: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='dns') | first }}"
+    domain: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='domain') | first }}"
+    tag: "{{ networks | selectattr('network_name','search', item.network_name ) | map(attribute='tag') | first }}"
+    mac_address: "{{ item.mac_address | default('') }}"
+    ifname: "{{ item.ifname | default('') }}"
+  changed_when: false
+
+- name: generate cloud init files
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ item }}"
+  no_log: true
+  register: cloudinit_templates
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  loop:
+    - user-data
+    - meta-data
+    - network-config
+
+- name: check cloudinit iso status
+  ansible.builtin.stat:
+    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+  register: cloudinit_iso
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+
+- name: ensure genisoimage is installed on hypervisor for cloudinit iso
+  ansible.builtin.shell:
+    cmd: "command -v genisoimage >/dev/null 2>&1 || dnf -y install genisoimage"
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+
+- name: remove stale cloudinit iso when source files changed
+  ansible.builtin.file:
+    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+    state: absent
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - cloudinit_templates is changed
+    - cloudinit_iso.stat.exists
+
+- name: generate cloudinit iso
+  ansible.builtin.shell:
+    cmd: "genisoimage -output {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img -V cidata -r -J {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/user-data {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/meta-data {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/network-config"
+  delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
+  delegate_facts: true
+  when:
+    - (not cloudinit_iso.stat.exists) or (cloudinit_templates is changed)

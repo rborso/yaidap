@@ -1,0 +1,402 @@
+---
+
+- name: skip check on non-Linux hosts
+  ansible.builtin.debug:
+    msg: "check_host_details skipped: host is {{ ansible_system | default('unknown') }}, only Linux is supported."
+  when: (ansible_system | default('')) != "Linux"
+
+- name: end host on non-Linux systems
+  ansible.builtin.meta: end_host
+  when: (ansible_system | default('')) != "Linux"
+
+- name: ensure discovery work directory exists
+  ansible.builtin.file:
+    path: /tmp/yaidap-discovery
+    state: directory
+    mode: '0755'
+
+- name: install portable discovery collector
+  ansible.builtin.copy:
+    src: yaidap_discover.sh
+    dest: /tmp/yaidap_discover.sh
+    mode: '0755'
+
+- name: install HTTP-ISO NIC support catalog for discovery
+  ansible.builtin.copy:
+    src: http-iso-nic-support.json
+    dest: /tmp/http-iso-nic-support.json
+    mode: '0644'
+
+- name: run portable discovery collector
+  ansible.builtin.command:
+    cmd: /tmp/yaidap_discover.sh /tmp/yaidap-discovery
+  environment:
+    YAIDAP_NIC_SUPPORT_JSON: /tmp/http-iso-nic-support.json
+  register: check_discover_run
+  changed_when: false
+
+- name: read discovery notes.json
+  ansible.builtin.slurp:
+    src: /tmp/yaidap-discovery/notes.json
+  register: check_notes_slurp
+  failed_when: false
+
+- name: parse discovery notes
+  ansible.builtin.set_fact:
+    check_notes: >-
+      {{
+        (check_notes_slurp.content | b64decode | from_json)
+        if (check_notes_slurp.content is defined)
+        else {}
+      }}
+  changed_when: false
+
+- name: gather interface details from kernel
+  ansible.builtin.command:
+    cmd: ip -j address show
+  register: check_ip_addr_raw
+  changed_when: false
+
+- name: gather physical interfaces
+  ansible.builtin.shell:
+    cmd: |
+      for d in /sys/class/net/*; do
+        [ -L "$d" ] || continue
+        target="$(readlink "$d")"
+        case "$target" in
+          *virtual*) continue ;;
+        esac
+        basename "$d"
+      done | sort
+  register: check_physical_interfaces
+  changed_when: false
+
+- name: gather block device details
+  ansible.builtin.command:
+    cmd: lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN,VENDOR,REV
+  register: check_lsblk_raw
+  changed_when: false
+  failed_when: false
+
+- name: gather block device details (compat without VENDOR)
+  ansible.builtin.command:
+    cmd: lsblk -J -b -o NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,ROTA,TRAN
+  register: check_lsblk_raw_compat
+  changed_when: false
+  when: check_lsblk_raw.rc | default(0) != 0
+
+- name: gather /dev/disk/by-id entries
+  ansible.builtin.shell:
+    cmd: "ls -1 /dev/disk/by-id 2>/dev/null | sort || true"
+  register: check_disk_by_id_raw
+  changed_when: false
+
+- name: gather active NetworkManager connections
+  ansible.builtin.command:
+    cmd: nmcli -t -f NAME,TYPE,DEVICE connection show --active
+  register: check_nmcli_active
+  changed_when: false
+  failed_when: false
+
+- name: parse kernel command outputs
+  ansible.builtin.set_fact:
+    check_ip_addr: "{{ check_ip_addr_raw.stdout | from_json }}"
+    check_lsblk: >-
+      {{
+        (check_lsblk_raw.stdout | from_json)
+        if (check_lsblk_raw.rc | default(1) == 0)
+        else (check_lsblk_raw_compat.stdout | default('{"blockdevices":[]}') | from_json)
+      }}
+  changed_when: false
+
+- name: initialize expected and discovered values
+  ansible.builtin.set_fact:
+    check_host_details_gpu_passthrough_cfg: "{{ gpu_passthrough_host | default({}) }}"
+    check_host_details_gpu_pci_raw: "{{ (gpu_passthrough_host | default({})).get('pci_devices', []) }}"
+    expected_interface_macs: []
+    expected_disks: []
+    expected_gpu_pci_devices: []
+    actual_interface_names: []
+    actual_interface_macs: []
+    actual_disks: []
+    actual_disk_summary: []
+    gpu_device_state_lines: []
+    missing_gpu_pci_devices: []
+    gpu_not_vfio_devices: []
+    check_host_details_gpu_mismatch: false
+  changed_when: false
+
+- name: load expected MAC addresses from inventory
+  ansible.builtin.set_fact:
+    expected_interface_macs: "{{ interfaces | selectattr('mac_address', 'defined') | map(attribute='mac_address') | map('lower') | list | unique }}"
+  changed_when: false
+  when: interfaces is defined
+
+- name: load expected disk names from inventory
+  ansible.builtin.set_fact:
+    expected_disks: "{{ disks | selectattr('disk', 'defined') | map(attribute='disk') | list | unique }}"
+  changed_when: false
+  when: disks is defined
+
+- name: load expected gpu passthrough pci devices from inventory
+  ansible.builtin.set_fact:
+    expected_gpu_pci_devices: >-
+      {{
+        (
+          check_host_details_gpu_pci_raw
+          if (check_host_details_gpu_pci_raw is sequence and check_host_details_gpu_pci_raw is not string)
+          else (
+            []
+            if (
+              (check_host_details_gpu_pci_raw is string)
+              and ((check_host_details_gpu_pci_raw | lower) == 'auto')
+            )
+            else ([check_host_details_gpu_pci_raw] if ((check_host_details_gpu_pci_raw | string | length) > 0) else [])
+          )
+        )
+        | map('lower') | list | unique
+      }}
+  changed_when: false
+
+- name: collect actual interfaces and MAC addresses
+  ansible.builtin.set_fact:
+    actual_interface_names: "{{ actual_interface_names + [item.ifname] }}"
+    actual_interface_macs: "{{ actual_interface_macs + ([item.address | lower] if (item.address is defined and item.address | length > 0 and item.address != '00:00:00:00:00:00') else []) }}"
+  changed_when: false
+  loop: "{{ check_ip_addr }}"
+  when: item.ifname is defined and item.ifname != 'lo'
+
+- name: collect actual disk names and size summary
+  ansible.builtin.set_fact:
+    actual_disks: "{{ actual_disks + [item.name] }}"
+    actual_disk_summary: "{{ actual_disk_summary + [item.name ~ ':' ~ (item.size | string)] }}"
+  changed_when: false
+  loop: "{{ check_lsblk.blockdevices | default([]) }}"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
+
+- name: calculate inventory mismatches
+  ansible.builtin.set_fact:
+    missing_interface_macs: "{{ expected_interface_macs | difference(actual_interface_macs) }}"
+    missing_disks: "{{ expected_disks | difference(actual_disks) }}"
+    check_host_details_has_mismatch: "{{ (expected_interface_macs | difference(actual_interface_macs) | length > 0) or (expected_disks | difference(actual_disks) | length > 0) }}"
+  changed_when: false
+
+- name: report inventory mismatches (non-failing)
+  ansible.builtin.debug:
+    msg:
+      - "Inventory mismatch detected (informational only)."
+      - "missing_macs={{ missing_interface_macs | join(', ') if (missing_interface_macs | length > 0) else 'none' }}"
+      - "missing_disks={{ missing_disks | join(', ') if (missing_disks | length > 0) else 'none' }}"
+  when: check_host_details_has_mismatch
+
+- name: gather state of expected gpu passthrough pci devices
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      dev="{{ item }}"
+      if [ ! -e "/sys/bus/pci/devices/${dev}" ]; then
+        echo "device=${dev} present=no driver=none iommu_group=missing desc=missing"
+        exit 0
+      fi
+      driver_name="none"
+      if [ -L "/sys/bus/pci/devices/${dev}/driver" ]; then
+        driver_name="$(basename "$(readlink -f /sys/bus/pci/devices/${dev}/driver)")"
+      fi
+      iommu_group="missing"
+      if [ -L "/sys/bus/pci/devices/${dev}/iommu_group" ]; then
+        iommu_group="$(basename "$(readlink -f /sys/bus/pci/devices/${dev}/iommu_group)")"
+      fi
+      lspci_line="$(lspci -Dnn -s "${dev}" 2>/dev/null || true)"
+      echo "device=${dev} present=yes driver=${driver_name} iommu_group=${iommu_group} desc=${lspci_line}"
+  register: check_gpu_pci_device_states
+  changed_when: false
+  failed_when: false
+  loop: "{{ expected_gpu_pci_devices }}"
+  when: expected_gpu_pci_devices | length > 0
+
+- name: parse gpu passthrough pci device states
+  ansible.builtin.set_fact:
+    gpu_device_state_lines: "{{ check_gpu_pci_device_states.results | default([]) | map(attribute='stdout') | map('trim') | list }}"
+    missing_gpu_pci_devices: "{{ check_gpu_pci_device_states.results | default([]) | selectattr('stdout', 'search', 'present=no') | map(attribute='item') | list }}"
+    gpu_not_vfio_devices: "{{ check_gpu_pci_device_states.results | default([]) | rejectattr('stdout', 'search', 'driver=vfio-pci') | map(attribute='item') | list }}"
+    check_host_details_gpu_mismatch: >-
+      {{
+        (check_gpu_pci_device_states.results | default([]) | selectattr('stdout', 'search', 'present=no') | list | length > 0)
+        or (
+          (check_host_details_gpu_passthrough_cfg.get('enabled', false) | bool)
+          and (check_gpu_pci_device_states.results | default([]) | rejectattr('stdout', 'search', 'driver=vfio-pci') | list | length > 0)
+        )
+      }}
+  changed_when: false
+  when: expected_gpu_pci_devices | length > 0
+
+- name: report gpu passthrough mismatches (non-failing)
+  ansible.builtin.debug:
+    msg:
+      - "GPU passthrough mismatch detected (informational only)."
+      - "missing_gpu_pci={{ missing_gpu_pci_devices | join(', ') if (missing_gpu_pci_devices | length > 0) else 'none' }}"
+      - "non_vfio_gpu_pci={{ gpu_not_vfio_devices | join(', ') if (gpu_not_vfio_devices | length > 0) else 'none' }}"
+  when: check_host_details_gpu_mismatch
+
+- name: initialize generated inventory values
+  ansible.builtin.set_fact:
+    generated_interfaces: []
+    generated_disks: []
+    generated_tool: check_host_details
+    generated_os: "{{ (ansible_distribution | default('linux') | lower) ~ '-' ~ (ansible_distribution_major_version | default('0') | string) }}"
+    generated_at: "{{ ansible_date_time.iso8601 | default('unknown') }}"
+    generated_source_host: "{{ inventory_hostname }}"
+    generated_source_addr: "{{ ansible_host | default('unknown') }}"
+    generated_archive: ""
+  changed_when: false
+
+- name: build generated interface values
+  ansible.builtin.set_fact:
+    generated_interfaces: "{{ generated_interfaces + [ {
+      'zone': 'external',
+      'model': 'virtio',
+      'cloudinit': false,
+      'pxe': false,
+      'vm_network': false,
+      'mac_address': (item.address | upper),
+      'network_name': 'CHANGE_ME',
+      'uplink': 'CHANGE_ME',
+      'ip': (iface_ipv4 if (iface_ipv4 | length) > 0 else 'CHANGE_ME'),
+      'tcp_open': [22],
+      'udp_open': [53],
+      'services_open': [],
+      'discovered_ifname': item.ifname,
+      'discovered_ipv4': (item.addr_info | default([]) | selectattr('family', 'equalto', 'inet') | map(attribute='local') | list)
+    } ] }}"
+  changed_when: false
+  vars:
+    iface_ipv4: "{{ item.addr_info | default([]) | selectattr('family', 'equalto', 'inet') | map(attribute='local') | first | default('') }}"
+    physical_ifnames: "{{ check_physical_interfaces.stdout_lines | default([]) }}"
+  loop: "{{ check_ip_addr }}"
+  when:
+    - item.ifname is defined
+    - item.ifname != 'lo'
+    - item.ifname in physical_ifnames
+    - item.address is defined
+    - item.address | length > 0
+    - item.address != '00:00:00:00:00:00'
+
+- name: resolve preferred by-id identifier for each discovered disk
+  ansible.builtin.shell: |
+    set -euo pipefail
+    kern="{{ item.name }}"
+    pick=""
+    for id in /dev/disk/by-id/*; do
+      [ -e "$id" ] || continue
+      base="$(basename "$id")"
+      [[ "$base" == *-part* ]] && continue
+      target="$(readlink -f "$id")"
+      [ "$(basename "$target")" = "$kern" ] || continue
+      case "$base" in
+        ata-*|nvme-*)
+          if [ -z "$pick" ] || [[ "$base" == ata-* ]] || [[ "$base" == nvme-* && "$pick" != ata-* ]]; then
+            pick="$base"
+          fi
+          ;;
+        scsi-*)
+          [ -z "$pick" ] && pick="$base"
+          ;;
+        wwn-*)
+          [ -z "$pick" ] && pick="$base"
+          ;;
+      esac
+    done
+    if [ -n "$pick" ]; then
+      echo "disk/by-id/${pick}"
+    fi
+  args:
+    executable: /bin/bash
+  register: check_disk_by_id_pick
+  changed_when: false
+  failed_when: false
+  loop: "{{ check_lsblk.blockdevices | default([]) }}"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: build generated disk values
+  ansible.builtin.set_fact:
+    generated_disks: "{{ generated_disks + [ {
+      'name': ('bootdisk' if disk_index == 0 else 'disk' ~ disk_index),
+      'disk': (disk_inventory_id | default(item.name)),
+      'bootdisk': (disk_index == 0),
+      'device': disk_index,
+      'size': (((item.size | int) / 1073741824) | round(0, 'ceil') | int),
+      'use_full_disk': true,
+      'discovered_path': (item.path | default('')),
+      'discovered_kernel': (item.name | default('')),
+      'discovered_model': (item.model | default('')),
+      'discovered_serial': (item.serial | default('')),
+      'discovered_vendor': (item.vendor | default(''))
+    } ] }}"
+  changed_when: false
+  vars:
+    disk_index: "{{ generated_disks | length }}"
+    disk_pick: "{{ (check_disk_by_id_pick.results | default([]) | selectattr('item.name', 'equalto', item.name) | map(attribute='stdout') | map('trim') | reject('equalto', '') | list | first) | default('', true) }}"
+    disk_inventory_id: "{{ disk_pick if (disk_pick | length) > 0 else item.name }}"
+  loop: "{{ check_lsblk.blockdevices | default([]) }}"
+  when:
+    - item.type == "disk"
+    - item.name is not match('^(zram|loop|ram|fd|dm-|md|sr)')
+
+- name: compose notes for generated inventory (non-inventory extras)
+  ansible.builtin.set_fact:
+    notes: >-
+      {{
+        {
+          'collector': (check_notes.collector | default('yaidap_discover')),
+          'collected_at': (check_notes.collected_at | default(ansible_date_time.iso8601 | default('unknown'))),
+          'source_host': inventory_hostname,
+          'source_addr': (ansible_host | default('unknown')),
+          'distribution': ((ansible_distribution | default('linux')) ~ ' ' ~ (ansible_distribution_version | default(''))),
+          'kernel': (ansible_kernel | default(check_notes.uname | default(''))),
+          'system': (check_notes.system | default({})),
+          'motherboard': (check_notes.motherboard | default({})),
+          'bios': (check_notes.bios | default({})),
+          'cpu': (check_notes.cpu | default({})),
+          'memory': (check_notes.memory | default({})),
+          'disks': (check_notes.disks | default([])),
+          'gpus': (check_notes.gpus | default([])),
+          'nics': (check_notes.nics | default([])),
+          'http_iso_nic_check': (check_notes.http_iso_nic_check | default({})),
+          'gpu_passthrough_expected': expected_gpu_pci_devices,
+          'gpu_passthrough_states': gpu_device_state_lines
+        }
+      }}
+  changed_when: false
+
+- name: export generated inventory drafts
+  ansible.builtin.import_tasks: export_generated_inventory.yml
+
+- name: print host detail summary
+  ansible.builtin.debug:
+    msg:
+      - "host={{ inventory_hostname }} fqdn={{ ansible_fqdn | default('n/a') }} os={{ ansible_distribution | default('n/a') }} {{ ansible_distribution_version | default('n/a') }} kernel={{ ansible_kernel | default('n/a') }}"
+      - "system={{ (notes.system.vendor | default('n/a')) }} / {{ (notes.system.product_name | default('n/a')) }} serial={{ (notes.system.serial | default('n/a')) }}"
+      - "motherboard={{ (notes.motherboard.vendor | default('n/a')) }} {{ (notes.motherboard.name | default('n/a')) }} bios={{ (notes.bios.vendor | default('n/a')) }} {{ (notes.bios.version | default('n/a')) }}"
+      - "cpu={{ (notes.cpu.model | default('n/a')) }} vendor={{ (notes.cpu.vendor | default('n/a')) }} logical={{ (notes.cpu.logical_cpus | default(ansible_processor_vcpus | default('n/a'))) }} memory_kib={{ (notes.memory.total_kib | default(ansible_memtotal_mb | default('n/a'))) }}"
+      - "physical_interfaces={{ check_physical_interfaces.stdout_lines | default([]) | join(', ') }}"
+      - "all_interfaces={{ actual_interface_names | join(', ') }}"
+      - "all_macs={{ actual_interface_macs | join(', ') }}"
+      - "expected_macs={{ expected_interface_macs | join(', ') if (expected_interface_macs | length > 0) else 'none' }} missing_macs={{ missing_interface_macs | join(', ') if (missing_interface_macs | length > 0) else 'none' }}"
+      - "host_disks={{ actual_disk_summary | join(', ') if (actual_disk_summary | length > 0) else 'none' }}"
+      - "disk_notes={{ (notes.disks | map(attribute='name') | list | join(', ')) if (notes.disks | default([]) | length > 0) else 'none' }}"
+      - "gpus={{ (notes.gpus | map(attribute='description') | list | join(' | ')) if (notes.gpus | default([]) | length > 0) else 'none' }}"
+      - "http_iso_nic_ok={{ (notes.http_iso_nic_check.ok | default('n/a')) }} unsupported={{ ((notes.http_iso_nic_check.unsupported | default([])) | map(attribute='ifname') | list | join(', ')) if ((notes.http_iso_nic_check.unsupported | default([])) | length > 0) else 'none' }}"
+      - "expected_disks={{ expected_disks | join(', ') if (expected_disks | length > 0) else 'none' }} missing_disks={{ missing_disks | join(', ') if (missing_disks | length > 0) else 'none' }}"
+      - "gpu_expected_pci={{ expected_gpu_pci_devices | join(', ') if (expected_gpu_pci_devices | length > 0) else 'none' }} missing_gpu_pci={{ missing_gpu_pci_devices | join(', ') if (missing_gpu_pci_devices | length > 0) else 'none' }} non_vfio_gpu_pci={{ gpu_not_vfio_devices | join(', ') if (gpu_not_vfio_devices | length > 0) else 'none' }}"
+      - "disk_by_id_preview={{ (check_disk_by_id_raw.stdout_lines | default([]))[:20] | join(', ') }}"
+      - "nm_active_connections={{ check_nmcli_active.stdout_lines | default([]) | join(', ') if (check_nmcli_active.stdout_lines | default([]) | length > 0) else 'none' }}"
+      - "generated_inventory_file={{ generated_host_inventory_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
+      - "generated_host_vars_file={{ generated_host_vars_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
+      - "generated_notes_file={{ generated_notes_path if (check_host_details_export_inventory | bool) else 'disabled' }}"
+      - "result={{ 'mismatch_found' if (check_host_details_has_mismatch | bool) else 'ok' }} (informational only, no failure)"

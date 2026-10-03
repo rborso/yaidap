@@ -1,0 +1,119 @@
+---
+# Place one guest: pin existing domains, or pick least-utilized hypervisor.
+
+- name: probe existing libvirt domain across pool hypervisors
+  ansible.builtin.command:
+    cmd: "virsh dominfo {{ schedule_guest }}"
+  delegate_to: "{{ hostvars[item]['ansible_host'] | default(item) }}"
+  become: true
+  loop: "{{ schedule_pool_hypervisors | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+  register: schedule_existing_domain_probe
+  changed_when: false
+  failed_when: false
+
+- name: set placement from existing libvirt domain
+  ansible.builtin.set_fact:
+    schedule_selected_hypervisor: >-
+      {{
+        (
+          schedule_existing_domain_probe.results
+          | default([])
+          | selectattr('rc', 'defined')
+          | selectattr('rc', 'equalto', 0)
+          | map(attribute='item')
+          | list
+          | first
+          | default('')
+        )
+      }}
+    schedule_selected_source: existing_domain
+  when:
+    - (
+        schedule_existing_domain_probe.results
+        | default([])
+        | selectattr('rc', 'defined')
+        | selectattr('rc', 'equalto', 0)
+        | list
+        | length
+      ) > 0
+
+- name: pick least-utilized hypervisor when domain is not already defined
+  ansible.builtin.set_fact:
+    schedule_pick_result: >-
+      {{
+        hostvars
+        | yaidap_schedule_pick_hypervisor(
+            groups,
+            schedule_guest,
+            schedule_placement_state,
+            hypervisor_memory_reserve_mib | default(4096) | int,
+            memory | default(3072) | int,
+            storage_type_aliases | default({'local': 'dir'}),
+            storage_types_by_os | default({}),
+            schedule_hypervisor_memory_by_host | default({})
+          )
+      }}
+  when: schedule_selected_hypervisor | default('') | length == 0
+
+- name: apply least-utilized hypervisor pick
+  ansible.builtin.set_fact:
+    schedule_selected_hypervisor: "{{ schedule_pick_result.hypervisor | default('') }}"
+    schedule_selected_source: least-utilized
+  when:
+    - schedule_selected_hypervisor | default('') | length == 0
+    - schedule_pick_result is defined
+
+- name: record failed placement
+  ansible.builtin.set_fact:
+    schedule_unplaced_guests: >-
+      {{
+        (schedule_unplaced_guests | default([]))
+        + [
+            schedule_guest ~ ' (' ~ (schedule_pick_result.memory_mib | default('?')) ~ ' MiB): '
+            ~ (
+              schedule_pick_result.rejections | default([]) | join('; ')
+              if (schedule_pick_result.rejections | default([]) | length) > 0
+              else 'no eligible hypervisor'
+            )
+          ]
+      }}
+  when: schedule_selected_hypervisor | default('') | length == 0
+
+- name: update in-memory placement state for successful assignment
+  ansible.builtin.set_fact:
+    schedule_placement_state: >-
+      {{
+        schedule_placement_state
+        | yaidap_schedule_apply_placement(
+            schedule_guest,
+            schedule_selected_hypervisor,
+            hostvars[schedule_guest] | yaidap_schedule_guest_memory_mib(memory | default(3072) | int)
+          )
+      }}
+    schedule_assignments: >-
+      {{
+        (schedule_assignments | default([]))
+        + [{
+            'guest': schedule_guest,
+            'hypervisor': schedule_selected_hypervisor,
+            'memory_mib': hostvars[schedule_guest] | yaidap_schedule_guest_memory_mib(memory | default(3072) | int),
+            'source': schedule_selected_source | default('unknown')
+          }]
+      }}
+  when: schedule_selected_hypervisor | default('') | length > 0
+
+- name: persist resolved vm_location into guest host_vars
+  ansible.builtin.include_tasks: schedule_persist_vm_location.yml
+  when:
+    - schedule_persist | default(false) | bool
+    - schedule_selected_hypervisor | default('') | length > 0
+    - schedule_selected_source == 'least-utilized'
+
+- name: reset per-guest placement facts
+  ansible.builtin.set_fact:
+    schedule_selected_hypervisor: ""
+    schedule_selected_source: ""
+    schedule_pick_result: {}
+  changed_when: false

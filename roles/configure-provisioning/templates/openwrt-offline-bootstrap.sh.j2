@@ -1,0 +1,104 @@
+{% set owrt = tempxe_openwrt_ztp | default({}) %}
+{% set owrt_lan = owrt.lan | default({}) %}
+{% set fallback_keys = [ssh_pubkey] if ssh_pubkey is defined else [] %}
+{% set openwrt_keys = owrt.root_authorized_keys | default(fallback_keys, true) %}
+#!/bin/bash
+set -euo pipefail
+
+VM_NAME="{{ inventory_hostname }}"
+DISK_PATH="{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk0.{{ disks[0].format }}"
+MNT_PATH="/mnt/openwrt-ztp-{{ inventory_hostname }}"
+
+cleanup() {
+  umount "${MNT_PATH}" >/dev/null 2>&1 || true
+  qemu-nbd --disconnect /dev/nbd0 >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+modprobe nbd max_part=16 >/dev/null 2>&1 || true
+virsh destroy "${VM_NAME}" >/dev/null 2>&1 || true
+umount /mnt/openwrt-check >/dev/null 2>&1 || true
+qemu-nbd --disconnect /dev/nbd0 >/dev/null 2>&1 || true
+qemu-nbd --connect=/dev/nbd0 "${DISK_PATH}"
+
+for _ in $(seq 1 30); do
+  [ -b /dev/nbd0p2 ] && break
+  sleep 1
+done
+[ -b /dev/nbd0p2 ]
+
+mkdir -p "${MNT_PATH}"
+mount -o rw /dev/nbd0p2 "${MNT_PATH}"
+
+cat > "${MNT_PATH}/etc/config/network" <<'EOF_OPENWRT_NETWORK'
+{% include 'openwrt-network.config.j2' %}
+EOF_OPENWRT_NETWORK
+
+{% if not ((owrt_lan.dhcp | default(true)) | bool) %}
+if [ -f "${MNT_PATH}/etc/config/dhcp" ]; then
+  tmp_dhcp="$(mktemp)"
+  awk '
+    BEGIN { skip=0 }
+    /^config dhcp '\''lan'\''/ {
+      print "config dhcp '\''lan'\''"
+      print "\toption interface '\''lan'\''"
+      print "\toption start '\''100'\''"
+      print "\toption limit '\''150'\''"
+      print "\toption leasetime '\''12h'\''"
+      print "\toption dhcpv4 '\''disabled'\''"
+      print "\toption dhcpv6 '\''disabled'\''"
+      print "\toption ra '\''disabled'\''"
+      print "\toption ignore '\''1'\''"
+      skip=1
+      next
+    }
+    skip && /^config / { skip=0 }
+    skip { next }
+    { print }
+  ' "${MNT_PATH}/etc/config/dhcp" > "${tmp_dhcp}"
+  cat "${tmp_dhcp}" > "${MNT_PATH}/etc/config/dhcp"
+  rm -f "${tmp_dhcp}"
+fi
+{% endif %}
+
+if [ -f "${MNT_PATH}/etc/config/system" ]; then
+  sed -i "s/option hostname .*/option hostname '{{ inventory_hostname }}'/" "${MNT_PATH}/etc/config/system"
+fi
+printf '%s\n' '{{ inventory_hostname }}' > "${MNT_PATH}/etc/hostname"
+
+mkdir -p "${MNT_PATH}/etc/uci-defaults"
+cat > "${MNT_PATH}/etc/uci-defaults/99-yaidap-network" <<'EOF_OPENWRT_APPLY'
+{% include 'openwrt-apply-network.sh.j2' %}
+EOF_OPENWRT_APPLY
+chmod 700 "${MNT_PATH}/etc/uci-defaults/99-yaidap-network"
+
+{% if openwrt_keys | length > 0 %}
+mkdir -p "${MNT_PATH}/etc/dropbear"
+cat > "${MNT_PATH}/etc/dropbear/authorized_keys" <<'EOF_OPENWRT_KEYS'
+{% for key in openwrt_keys %}
+{{ key }}
+{% endfor %}
+EOF_OPENWRT_KEYS
+chmod 600 "${MNT_PATH}/etc/dropbear/authorized_keys"
+{% endif %}
+
+{% if openwrt_root_password is defined and (openwrt_root_password | string | length) > 0 %}
+if [ -f "${MNT_PATH}/etc/shadow" ]; then
+  ROOT_HASH='{{ openwrt_root_password | password_hash("md5_crypt") }}'
+  sed -i "s#^root:[^:]*:#root:${ROOT_HASH}:#" "${MNT_PATH}/etc/shadow"
+fi
+cat > "${MNT_PATH}/etc/uci-defaults/99-ansible-root-password" <<'EOF_OPENWRT_ROOT_PASSWORD'
+#!/bin/sh
+printf '%s\n%s\n' '{{ openwrt_root_password }}' '{{ openwrt_root_password }}' | passwd root >/dev/null 2>&1
+rm -f /etc/uci-defaults/99-ansible-root-password
+exit 0
+EOF_OPENWRT_ROOT_PASSWORD
+chmod 700 "${MNT_PATH}/etc/uci-defaults/99-ansible-root-password"
+{% endif %}
+
+sync
+umount "${MNT_PATH}"
+qemu-nbd --disconnect /dev/nbd0
+# qemu-nbd release is not always instant; starting too early leaves the domain shut off.
+sleep 2
+virsh start "${VM_NAME}" >/dev/null

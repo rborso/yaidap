@@ -1,0 +1,408 @@
+---
+
+- name: gather facts for gpu passthrough host path
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - distribution
+      - os_family
+      - pkg_mgr
+
+- name: set gpu passthrough host facts
+  ansible.builtin.set_fact:
+    gpu_passthrough_host_enabled: "{{ (gpu_passthrough_host.enabled | default(false)) | bool }}"
+    gpu_passthrough_host_disable_nvidia: "{{ (gpu_passthrough_host.disable_nvidia_host_driver | default(true)) | bool }}"
+    gpu_passthrough_host_reboot_allowed: "{{ (gpu_passthrough_host.reboot_allowed | default(true)) | bool }}"
+    gpu_passthrough_host_auto_detect: "{{ (gpu_passthrough_host.auto_detect | default(true)) | bool }}"
+    gpu_passthrough_host_auto_detect_vendor_regex: "{{ gpu_passthrough_host.auto_detect_vendor_regex | default('(NVIDIA|AMD|ATI)') }}"
+    gpu_passthrough_host_include_audio_function: "{{ (gpu_passthrough_host.include_audio_function | default(true)) | bool }}"
+    gpu_passthrough_host_is_debian: >-
+      {{
+        (ansible_os_family | default('') | lower) == 'debian'
+        or ((os | default('') | lower).startswith('proxmox'))
+        or ((ansible_distribution | default('') | lower) in ['debian', 'ubuntu'])
+      }}
+    gpu_passthrough_host_pci_devices: >-
+      {{
+        (
+          gpu_passthrough_host.pci_devices
+          if (gpu_passthrough_host.pci_devices | default([])) is sequence and (gpu_passthrough_host.pci_devices | default([])) is not string
+          else (
+            []
+            if (
+              (gpu_passthrough_host.pci_devices | default('') is string)
+              and ((gpu_passthrough_host.pci_devices | default('') | lower) == 'auto')
+            )
+            else ([gpu_passthrough_host.pci_devices] if ((gpu_passthrough_host.pci_devices | default('') | string | length) > 0) else [])
+          )
+        )
+        | map('lower') | list | unique
+      }}
+    gpu_passthrough_host_kernel_args: "{{ gpu_passthrough_host.kernel_args | default(['intel_iommu=on', 'iommu=pt']) }}"
+    gpu_passthrough_host_vfio_device_ids: "{{ gpu_passthrough_host.vfio_device_ids | default([]) | map('lower') | list | unique }}"
+    gpu_passthrough_host_nvidia_blacklist_kernel_args:
+      - rd.driver.blacklist=nouveau
+      - rd.driver.blacklist=nvidia
+      - rd.driver.blacklist=nvidia_drm
+      - rd.driver.blacklist=nvidia_modeset
+      - rd.driver.blacklist=nvidia_uvm
+      - modprobe.blacklist=nouveau,nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm
+  changed_when: false
+
+- name: end host when gpu passthrough is disabled
+  ansible.builtin.meta: end_host
+  when: not gpu_passthrough_host_enabled
+
+- name: auto-detect gpu passthrough pci devices when not explicitly set
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      regex='{{ gpu_passthrough_host_auto_detect_vendor_regex }}'
+
+      mapfile -t gpu_candidates < <(
+        lspci -Dnn \
+        | awk -v regex="${regex}" 'BEGIN{IGNORECASE=1} /VGA compatible controller|3D controller|Display controller/ && $0 ~ regex {print $1}'
+      )
+
+      if [ "${#gpu_candidates[@]}" -eq 0 ]; then
+        echo "No GPU candidates found matching regex '${regex}'." >&2
+        exit 10
+      fi
+      if [ "${#gpu_candidates[@]}" -gt 1 ]; then
+        echo "Multiple GPU candidates detected: ${gpu_candidates[*]}." >&2
+        exit 11
+      fi
+
+      primary="${gpu_candidates[0]}"
+      echo "${primary}"
+
+      if {{ 'true' if gpu_passthrough_host_include_audio_function else 'false' }}; then
+        audio="${primary%.*}.1"
+        if [ -r "/sys/bus/pci/devices/${audio}/class" ]; then
+          class_code="$(cat /sys/bus/pci/devices/${audio}/class)"
+          if [[ "${class_code}" == 0x04* ]]; then
+            echo "${audio}"
+          fi
+        fi
+      fi
+    executable: /bin/bash
+  register: gpu_passthrough_host_auto_detect_result
+  changed_when: false
+  when:
+    - gpu_passthrough_host_auto_detect
+    - gpu_passthrough_host_pci_devices | length == 0
+
+- name: set effective gpu passthrough pci device list
+  ansible.builtin.set_fact:
+    gpu_passthrough_host_pci_devices_effective: >-
+      {{
+        (
+          gpu_passthrough_host_pci_devices
+          if (gpu_passthrough_host_pci_devices | length) > 0
+          else (gpu_passthrough_host_auto_detect_result.stdout_lines | default([]))
+        )
+        | map('trim') | reject('equalto', '') | map('lower') | list | unique
+      }}
+  changed_when: false
+
+- name: validate gpu passthrough host devices are configured
+  ansible.builtin.assert:
+    that:
+      - gpu_passthrough_host_pci_devices_effective | length > 0
+    fail_msg: >-
+      gpu_passthrough_host.enabled=true but no PCI devices configured.
+      Set gpu_passthrough_host.pci_devices, or enable auto-detection.
+
+- name: ensure pci tooling is installed for passthrough checks
+  ansible.builtin.package:
+    name: "{{ gpu_passthrough_host_pkg_list }}"
+    state: present
+  vars:
+    gpu_passthrough_host_is_debian: >-
+      {{
+        (ansible_os_family | default('') | lower) == 'debian'
+        or ((os | default('') | lower).startswith('proxmox'))
+        or ((ansible_distribution | default('') | lower) in ['debian', 'ubuntu'])
+      }}
+    gpu_passthrough_host_pkg_list: >-
+      {{
+        ['pciutils']
+        + (
+          ['grub2-tools', 'dracut']
+          if not (gpu_passthrough_host_is_debian | bool)
+          else ['grub2-common', 'initramfs-tools']
+        )
+      }}
+
+- name: validate configured gpu passthrough PCI device paths exist
+  ansible.builtin.stat:
+    path: "/sys/bus/pci/devices/{{ item }}"
+  loop: "{{ gpu_passthrough_host_pci_devices_effective }}"
+  register: gpu_passthrough_device_stats
+
+- name: fail when configured gpu passthrough PCI device is missing
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isdir or item.stat.islnk
+    fail_msg: "Configured PCI device {{ item.item }} was not found at /sys/bus/pci/devices/{{ item.item }}."
+  loop: "{{ gpu_passthrough_device_stats.results }}"
+
+- name: derive vfio device ids from configured pci devices when not explicitly set
+  ansible.builtin.shell:
+    cmd: >-
+      printf "%s:%s\n"
+      "$(sed 's/^0x//' /sys/bus/pci/devices/{{ item }}/vendor)"
+      "$(sed 's/^0x//' /sys/bus/pci/devices/{{ item }}/device)"
+  loop: "{{ gpu_passthrough_host_pci_devices_effective }}"
+  register: gpu_passthrough_detected_ids
+  changed_when: false
+  when: gpu_passthrough_host_vfio_device_ids | length == 0
+
+- name: set effective vfio device id list
+  ansible.builtin.set_fact:
+    gpu_passthrough_host_vfio_ids_effective: >-
+      {{
+        gpu_passthrough_host_vfio_device_ids
+        if (gpu_passthrough_host_vfio_device_ids | length) > 0
+        else (gpu_passthrough_detected_ids.results | map(attribute='stdout') | map('trim') | list | unique)
+      }}
+  changed_when: false
+
+- name: ensure vfio module auto-load configuration
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/vfio.conf
+    mode: '0644'
+    content: |
+      vfio
+      vfio_iommu_type1
+      vfio_pci
+  register: gpu_passthrough_vfio_modules_cfg
+
+- name: ensure vfio-pci ids configuration
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/vfio-pci-tempxe.conf
+    mode: '0644'
+    content: |
+      options vfio-pci ids={{ gpu_passthrough_host_vfio_ids_effective | join(',') }}
+  register: gpu_passthrough_vfio_ids_cfg
+
+- name: ensure host GPU modules are blacklisted for passthrough
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/blacklist-nvidia-tempxe.conf
+    mode: '0644'
+    content: |
+      blacklist nouveau
+      blacklist nvidia
+      blacklist nvidia_drm
+      blacklist nvidia_modeset
+      blacklist nvidia_uvm
+      options nouveau modeset=0
+  register: gpu_passthrough_nvidia_blacklist_cfg
+  when: gpu_passthrough_host_disable_nvidia
+
+- name: ensure nvidia blacklist file is absent when host nvidia should remain enabled
+  ansible.builtin.file:
+    path: /etc/modprobe.d/blacklist-nvidia-tempxe.conf
+    state: absent
+  register: gpu_passthrough_nvidia_blacklist_removed
+  when: not gpu_passthrough_host_disable_nvidia
+
+- name: read default kernel args before passthrough kernel arg update (RHEL/grubby)
+  ansible.builtin.shell:
+    cmd: "grubby --info=$(grubby --default-kernel)"
+  register: gpu_passthrough_grubby_info_before
+  changed_when: false
+  when: not (gpu_passthrough_host_is_debian | bool)
+
+- name: compute current kernel args from grubby
+  ansible.builtin.set_fact:
+    gpu_passthrough_current_kernel_args: >-
+      {{
+        (
+          gpu_passthrough_grubby_info_before.stdout_lines
+          | select('match', '^args=')
+          | first
+          | default('args=""')
+          | regex_replace('^args="(.*)"$', '\1')
+        ).split()
+      }}
+  changed_when: false
+  when: not (gpu_passthrough_host_is_debian | bool)
+
+- name: read GRUB_CMDLINE_LINUX_DEFAULT before passthrough kernel arg update (Debian/Proxmox)
+  ansible.builtin.shell:
+    cmd: |
+      if [ -f /etc/default/grub ]; then
+        # shellcheck disable=SC1091
+        . /etc/default/grub
+        printf '%s\n' "${GRUB_CMDLINE_LINUX_DEFAULT:-} ${GRUB_CMDLINE_LINUX:-}"
+      else
+        cat /proc/cmdline
+      fi
+    executable: /bin/bash
+  register: gpu_passthrough_grub_cmdline_before
+  changed_when: false
+  when: gpu_passthrough_host_is_debian | bool
+
+- name: compute current kernel args from grub
+  ansible.builtin.set_fact:
+    gpu_passthrough_current_kernel_args: "{{ (gpu_passthrough_grub_cmdline_before.stdout | default('') | trim).split() }}"
+  changed_when: false
+  when: gpu_passthrough_host_is_debian | bool
+
+- name: compute required gpu passthrough kernel args
+  ansible.builtin.set_fact:
+    gpu_passthrough_host_required_kernel_args: >-
+      {{
+        gpu_passthrough_host_kernel_args
+        + (gpu_passthrough_host_nvidia_blacklist_kernel_args if gpu_passthrough_host_disable_nvidia else [])
+      }}
+  changed_when: false
+
+- name: compute missing required kernel args
+  ansible.builtin.set_fact:
+    gpu_passthrough_missing_kernel_args: >-
+      {{
+        gpu_passthrough_host_required_kernel_args
+        | reject('in', gpu_passthrough_current_kernel_args)
+        | list
+      }}
+  changed_when: false
+
+- name: ensure required iommu kernel args are set (RHEL/grubby)
+  ansible.builtin.shell:
+    cmd: >-
+      grubby --update-kernel=ALL
+      --args='{{ gpu_passthrough_missing_kernel_args | join(" ") }}'
+  register: gpu_passthrough_grubby_args
+  changed_when: true
+  when:
+    - not (gpu_passthrough_host_is_debian | bool)
+    - gpu_passthrough_missing_kernel_args | length > 0
+
+- name: ensure required iommu kernel args are set (Debian/Proxmox grub)
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      GRUB_FILE=/etc/default/grub
+      test -f "${GRUB_FILE}"
+      missing='{{ gpu_passthrough_missing_kernel_args | join(" ") }}'
+      current="$(. "${GRUB_FILE}"; printf '%s' "${GRUB_CMDLINE_LINUX_DEFAULT:-}")"
+      new_value="$(printf '%s %s' "${current}" "${missing}" | xargs)"
+      if grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=' "${GRUB_FILE}"; then
+        sed -i -E "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"${new_value}\"|" "${GRUB_FILE}"
+      else
+        printf 'GRUB_CMDLINE_LINUX_DEFAULT="%s"\n' "${new_value}" >> "${GRUB_FILE}"
+      fi
+      update-grub
+    executable: /bin/bash
+  register: gpu_passthrough_grub_args
+  changed_when: true
+  when:
+    - gpu_passthrough_host_is_debian | bool
+    - gpu_passthrough_missing_kernel_args | length > 0
+
+- name: rebuild initramfs after passthrough host configuration changes (RHEL/dracut)
+  ansible.builtin.command:
+    cmd: dracut -f
+  register: gpu_passthrough_dracut
+  changed_when: true
+  when:
+    - not (gpu_passthrough_host_is_debian | bool)
+    - (gpu_passthrough_vfio_modules_cfg is changed)
+      or (gpu_passthrough_vfio_ids_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_cfg is defined and gpu_passthrough_nvidia_blacklist_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_removed is defined and gpu_passthrough_nvidia_blacklist_removed is changed)
+      or (gpu_passthrough_grubby_args is defined and gpu_passthrough_grubby_args is changed)
+
+- name: rebuild initramfs after passthrough host configuration changes (Debian/update-initramfs)
+  ansible.builtin.command:
+    cmd: update-initramfs -u -k all
+  register: gpu_passthrough_update_initramfs
+  changed_when: true
+  when:
+    - gpu_passthrough_host_is_debian | bool
+    - (gpu_passthrough_vfio_modules_cfg is changed)
+      or (gpu_passthrough_vfio_ids_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_cfg is defined and gpu_passthrough_nvidia_blacklist_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_removed is defined and gpu_passthrough_nvidia_blacklist_removed is changed)
+      or (gpu_passthrough_grub_args is defined and gpu_passthrough_grub_args is changed)
+
+- name: reboot hypervisor when gpu passthrough host configuration changed
+  ansible.builtin.reboot:
+    reboot_timeout: 900
+    connect_timeout: 10
+    post_reboot_delay: 15
+    msg: "Reboot triggered by configure-hypervisor prepare_gpu_passthrough"
+  when:
+    - gpu_passthrough_host_reboot_allowed
+    - (gpu_passthrough_vfio_modules_cfg is changed)
+      or (gpu_passthrough_vfio_ids_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_cfg is defined and gpu_passthrough_nvidia_blacklist_cfg is changed)
+      or (gpu_passthrough_nvidia_blacklist_removed is defined and gpu_passthrough_nvidia_blacklist_removed is changed)
+      or (gpu_passthrough_grubby_args is defined and gpu_passthrough_grubby_args is changed)
+      or (gpu_passthrough_grub_args is defined and gpu_passthrough_grub_args is changed)
+
+- name: assert iommu kernel args are active on runtime cmdline
+  ansible.builtin.command:
+    cmd: cat /proc/cmdline
+  register: gpu_passthrough_runtime_cmdline
+  changed_when: false
+
+- name: validate runtime cmdline includes required iommu args
+  ansible.builtin.assert:
+    that:
+      - item in gpu_passthrough_runtime_cmdline.stdout
+    fail_msg: "Runtime kernel command line is missing required arg '{{ item }}'."
+  loop: "{{ gpu_passthrough_host_kernel_args }}"
+
+- name: validate iommu group exists for configured pci devices
+  ansible.builtin.stat:
+    path: "/sys/bus/pci/devices/{{ item }}/iommu_group"
+  loop: "{{ gpu_passthrough_host_pci_devices_effective }}"
+  register: gpu_passthrough_iommu_group_stats
+
+- name: fail when configured pci device does not have iommu group
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.islnk
+    fail_msg: >-
+      PCI device {{ item.item }} has no iommu_group link.
+      Verify BIOS VT-d/Intel IOMMU settings and kernel args.
+  loop: "{{ gpu_passthrough_iommu_group_stats.results }}"
+
+- name: ensure target pci devices are bound to vfio-pci
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      dev="{{ item }}"
+      current_driver="none"
+      if [ -L "/sys/bus/pci/devices/${dev}/driver" ]; then
+        current_driver="$(basename "$(readlink -f /sys/bus/pci/devices/${dev}/driver)")"
+      fi
+      if [ "${current_driver}" != "vfio-pci" ]; then
+        modprobe vfio-pci
+        echo vfio-pci > "/sys/bus/pci/devices/${dev}/driver_override"
+        if [ -L "/sys/bus/pci/devices/${dev}/driver" ]; then
+          echo "${dev}" > "/sys/bus/pci/devices/${dev}/driver/unbind"
+        fi
+        echo "${dev}" > /sys/bus/pci/drivers_probe
+      fi
+      driver_path="$(readlink -f /sys/bus/pci/devices/${dev}/driver)"
+      driver_name="$(basename "${driver_path}")"
+      test "${driver_name}" = "vfio-pci"
+    executable: /bin/bash
+  loop: "{{ gpu_passthrough_host_pci_devices_effective }}"
+  register: gpu_passthrough_bind_results
+  changed_when: false
+
+- name: print gpu passthrough host readiness summary
+  ansible.builtin.debug:
+    msg:
+      - "gpu_passthrough_host_enabled={{ gpu_passthrough_host_enabled }}"
+      - "pci_devices={{ gpu_passthrough_host_pci_devices_effective | join(', ') }}"
+      - "vfio_ids={{ gpu_passthrough_host_vfio_ids_effective | join(', ') }}"
+      - "runtime_cmdline={{ gpu_passthrough_runtime_cmdline.stdout }}"

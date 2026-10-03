@@ -1,0 +1,52 @@
+---
+- name: validate router role inputs
+  import_tasks: validate.yml
+  tags: [never, validate]
+
+- name: start lab ACME CA, DynDNS, and HTTP backend
+  import_tasks: lab_acme.yml
+  tags: [never, prepare, configure, lab_acme]
+  when:
+    - openwrt_lab_acme | default(false) | bool
+    - openwrt_managed | default(false) | bool
+
+- name: prepare openwrt ansible runtime
+  import_tasks: prepare_openwrt_ansible.yml
+  tags: [never, prepare, configure]
+  when: openwrt_managed | default(false) | bool
+
+- name: ensure ansible remote tmp directory exists before fact gathering
+  ansible.builtin.raw: "mkdir -p {{ ansible_remote_tmp | default('/tmp/.ansible/tmp') }} && chmod 1777 {{ ansible_remote_tmp | default('/tmp/.ansible/tmp') }}"
+  changed_when: false
+  when: openwrt_managed | default(false) | bool
+  tags: [never, prepare, configure]
+
+- name: wait for openwrt ssh before fact gathering
+  ansible.builtin.wait_for_connection:
+    timeout: 120
+  when: openwrt_managed | default(false) | bool
+  tags: [never, prepare, configure]
+
+- name: gather facts
+  ansible.builtin.setup:
+  tags: [never, prepare, configure]
+  when: openwrt_managed | default(false) | bool
+
+- name: grow openwrt root filesystem to inventory disk size
+  import_tasks: grow_rootfs.yml
+  tags: [never, prepare, configure]
+  when:
+    - openwrt_managed | default(false) | bool
+    - openwrt_grow_rootfs | default(true) | bool
+
+- name: install and configure router firewall prequisitions
+  import_tasks: prepare_router.yml
+  tags: [never, prepare, configure]
+  when: openwrt_managed | default(false) | bool
+
+- name: install and configure openwrt services
+  import_tasks: configure_openwrt.yml
+  tags: [never, configure]
+  when:
+    - openwrt_managed | default(false) | bool
+    - (ansible_facts['distribution'] | default('')) == "OpenWrt"

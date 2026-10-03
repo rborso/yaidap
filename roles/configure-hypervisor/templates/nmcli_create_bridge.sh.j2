@@ -1,0 +1,109 @@
+#!/bin/bash
+set -euo pipefail
+
+changed=0
+bridge_ifname="{{ item.bridge_name | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true) }}"
+bridge_conn="bridge-${bridge_ifname}"
+port_ifname="{{ item.ifname }}"
+slave_conn="slave-${port_ifname}-to-${bridge_ifname}"
+legacy_conn="System ${port_ifname}"
+{% set is_bond_uplink = (item.uplink_type | default('physical') | string) == 'bond' %}
+{% if is_bond_uplink %}
+bond_conn="{{ item.uplink | string }}"
+{% endif %}
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${bridge_conn}"; then
+  nmcli connection add type bridge autoconnect yes con-name "${bridge_conn}" ifname "${bridge_ifname}"
+  changed=1
+fi
+
+{% if item.ip is defined and item.ip | string | length > 0 %}
+{% if item.default_route | default(true) | bool %}
+desired_ipv4="{{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }}"
+nmcli connection modify "${bridge_conn}" bridge.stp no ipv4.addresses "${desired_ipv4}" ipv4.gateway {{ item.gw | ansible.utils.ipmath(0) }} ipv4.never-default false ipv4.method manual ipv6.method ignore connection.autoconnect yes ipv4.dns {{ item.dns }}
+{% else %}
+desired_ipv4="{{ item.ip }}/{{ item.cidr | ansible.utils.ipaddr('prefix') }}"
+nmcli connection modify "${bridge_conn}" bridge.stp no ipv4.addresses "${desired_ipv4}" ipv4.gateway "" ipv4.never-default true ipv4.method manual ipv6.method ignore connection.autoconnect yes ipv4.dns {{ item.dns }}
+{% endif %}
+current_ipv4="$(nmcli -g IP4.ADDRESS device show "${bridge_ifname}" 2>/dev/null | head -n1 || true)"
+configured_ipv4="$(nmcli -g ipv4.addresses connection show "${bridge_conn}" 2>/dev/null | head -n1 || true)"
+if [ "${current_ipv4}" != "${desired_ipv4}" ] || [ "${configured_ipv4}" != "${desired_ipv4}" ]; then
+  changed=1
+fi
+{% else %}
+nmcli c modify "${bridge_conn}" bridge.stp no ipv4.method disabled ipv6.method ignore connection.autoconnect yes
+if nmcli -g IP4.ADDRESS device show "${bridge_ifname}" 2>/dev/null | grep -q .; then
+  changed=1
+fi
+{% endif %}
+
+if nmcli -t -f NAME connection show | grep -Fxq "${legacy_conn}"; then
+  nmcli connection del "${legacy_conn}" || true
+  changed=1
+fi
+
+{% if is_bond_uplink %}
+# Bond uplink: attach the bond connection as the bridge port (not a separate
+# ethernet bridge-slave on the bond device — that conflicts with the bond profile).
+if nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
+  nmcli connection down "${slave_conn}" >/dev/null 2>&1 || true
+  nmcli connection del "${slave_conn}" >/dev/null 2>&1 || true
+  changed=1
+fi
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${bond_conn}"; then
+  echo "bond connection ${bond_conn} not found; run bond prepare before bridge" >&2
+  exit 1
+fi
+
+current_master="$(nmcli -g connection.master connection show "${bond_conn}" 2>/dev/null | head -n1 || true)"
+current_slave_type="$(nmcli -g connection.slave-type connection show "${bond_conn}" 2>/dev/null | head -n1 || true)"
+if [ "${current_master}" != "${bridge_ifname}" ] || [ "${current_slave_type}" != "bridge" ]; then
+  nmcli connection modify "${bond_conn}" \
+    connection.master "${bridge_ifname}" \
+    connection.slave-type bridge \
+    ipv4.method disabled \
+    ipv6.method ignore \
+    connection.autoconnect yes
+  changed=1
+fi
+
+active_names="$(nmcli -t -f NAME connection show --active || true)"
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then
+  nmcli c up "${bridge_conn}" || true
+fi
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bond_conn}"; then
+  nmcli c up "${bond_conn}" || true
+fi
+{% else %}
+while IFS= read -r direct_conn; do
+  [ -n "${direct_conn}" ] || continue
+  [ "${direct_conn}" = "${slave_conn}" ] && continue
+  [ "${direct_conn}" = "${bridge_conn}" ] && continue
+  nmcli connection down "${direct_conn}" >/dev/null 2>&1 || true
+  nmcli connection del "${direct_conn}" >/dev/null 2>&1 || true
+  changed=1
+done < <(nmcli -t -f NAME,DEVICE,TYPE connection show | awk -F: -v dev="${port_ifname}" '$2==dev && $3=="802-3-ethernet" {print $1}')
+
+if ! nmcli -t -f NAME connection show | grep -Fxq "${slave_conn}"; then
+  nmcli connection add type bridge-slave autoconnect yes con-name "${slave_conn}" ifname "${port_ifname}" master "${bridge_ifname}"
+  changed=1
+else
+  nmcli connection modify "${slave_conn}" connection.interface-name "${port_ifname}" connection.master "${bridge_ifname}" connection.slave-type bridge connection.autoconnect yes
+fi
+# USB NICs often skip PROMISC when enslaved; VM unicast (PPPoE PADO) is dropped.
+nmcli connection modify "${slave_conn}" 802-3-ethernet.accept-all-mac-addresses 1 >/dev/null 2>&1 || true
+ip link set "${port_ifname}" promisc on >/dev/null 2>&1 || true
+
+active_names="$(nmcli -t -f NAME connection show --active || true)"
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${bridge_conn}"; then
+  nmcli c up "${bridge_conn}" || true
+fi
+if [ "${changed}" -eq 1 ] || ! echo "${active_names}" | grep -Fxq "${slave_conn}"; then
+  nmcli c up "${slave_conn}" || true
+fi
+{% endif %}
+
+if [ "${changed}" -eq 1 ]; then
+  echo "CHANGED"
+fi

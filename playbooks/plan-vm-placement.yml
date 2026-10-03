@@ -1,0 +1,48 @@
+---
+- name: Gather hypervisor capacity for vm placement plan
+  hosts: hypervisors
+  gather_facts: true
+  become: true
+  tags: [never, plan]
+  tasks:
+    - name: gather hypervisor scheduling facts
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_gather_hypervisors.yml
+
+- name: Plan VM placement on controller
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [never, plan]
+  vars:
+    schedule_dry_run: true
+    schedule_persist: false
+  tasks:
+    - name: resolve vm placement without persisting inventory
+      ansible.builtin.import_role:
+        name: configure-provisioning
+        tasks_from: schedule_resolve_batch.yml
+
+    - name: prepare plan_vm integration result facts
+      ansible.builtin.set_fact:
+        yaidap_result_action: plan_vm
+        yaidap_result_subject: >-
+          {{
+            (ansible_limit | default('') | string | trim)
+            if (ansible_limit | default('') | string | trim | length) > 0
+            else (schedule_target_guests | default([]) | join(','))
+          }}
+        yaidap_result_phase: planned
+        yaidap_result_ok: true
+        yaidap_result_message: VM placement planned (dry-run)
+        yaidap_result_placement: "{{ yaidap_result_placement | default(none) }}"
+      changed_when: false
+      when: yaidap_emit_result | default(false) | bool
+
+    - name: emit plan_vm integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      when: yaidap_emit_result | default(false) | bool

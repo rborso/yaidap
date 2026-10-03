@@ -1,0 +1,20 @@
+---
+
+- name: install epel release
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+  when:
+    - os is defined
+    - (os | string | lower).startswith('rocky')
+    - not (skip_dnf_packages | default(false) | bool)
+
+- name: install common_packages
+  ansible.builtin.dnf:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ common_packages | default([]) }}"
+  when:
+    - (ansible_pkg_mgr | default('')) in ['dnf', 'yum', 'dnf5']
+    - not ((os | default('') | string | lower).startswith('proxmox'))
+    - not (skip_dnf_packages | default(false) | bool)

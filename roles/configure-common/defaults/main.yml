@@ -1,0 +1,92 @@
+---
+configure_ntp: false
+configure_firewalld: false
+configure_ignore_lid_switch: true
+memory: 3072
+cores: 2
+domain: example.lab
+timezone: UTC
+dns: 8.8.8.8
+ssh_pubkey: "ssh-ed25519 AAAA... replace-me"
+cloudinit_user: linux
+
+check_host_details_export_inventory: true
+check_host_details_inventory_group: hypervisors
+check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
+
+# Optional extra firewalld service XML files shipped under roles/configure-common/files/
+firewalld_extra_service_files: []
+skip_dnf_packages: false
+
+# storages[].type aliases and per-OS allow lists. `local` is the historical
+# libvirt directory pool type; prepare treats it as `dir`.
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  fedora:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
+
+storage_types_require_disk:
+  - lvmthin
+  - lvm
+  - zfspool
+  - extend_local_lvm
+
+storage_types_all:
+  - dir
+  - nfs
+  - lvmthin
+  - lvm
+  - zfspool
+  - unused
+  - extend_local_lvm
+
+# UMKIM / hub integration (opt-in; standalone YAIDAP defaults unchanged)
+yaidap_emit_result: false
+yaidap_wait_for_ssh: false
+yaidap_wait_timeout: 900
+yaidap_recreate: false
+yaidap_integration_action: ""
+yaidap_pxe_reboot: true
+yaidap_discovery_mode: ""
+
+# Cluster firewall profile. Applied only when configure_firewalld is true.
+# configure_firewalld stays false so prepare does not enable firewalld or
+# lock SSH. When an operator turns it on, trust the same networks UMKIM
+# discovers or falls back to, and open the ingress ports the product binds.
+# API (6443) and kubelet (10250) are not opened on the zone; they are reached
+# because these sources and the WireGuard interfaces sit in zone trusted
+# (same idea as roles/k3s spoke_overlay_nat and fleet_spoke_firewall).
+# Set firewalld_cluster_profile: false to keep the historical port-list-only behavior.
+firewalld_cluster_profile: true
+firewalld_trusted_sources:
+  - 10.10.0.0/16    # UMKIM wireguard_subnet
+  - 192.168.0.0/16  # Calico default IP pool (UMKIM disables flannel)
+  - 10.43.0.0/16    # k3s default service CIDR
+firewalld_trusted_interfaces:
+  - wg-umkim
+  - wg0
+# Ingress listeners. Spoke Traefik NodePorts match umkim roles/spoke_ingress
+# defaults; 80/443 are the hub gateway binds (hostNetwork, ACME).
+firewalld_cluster_tcp_ports:
+  - 80
+  - 443
+  - 30080
+  - 30443
+  - 30081
+

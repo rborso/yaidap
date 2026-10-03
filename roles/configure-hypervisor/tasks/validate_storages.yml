@@ -1,0 +1,96 @@
+---
+# Schema checks that do not need a live hypervisor. Used by --tags validate
+# on localhost (walk hostvars) and safe to skip when groups are empty.
+
+- name: resolve storages catalog for validate
+  ansible.builtin.set_fact:
+    storages_validate_catalog: >-
+      {{
+        storages
+        if (storages is defined)
+        else (
+          (hostvars[groups['hypervisors'][0]].storages | default([]))
+          if ((groups['hypervisors'] | default([]) | length) > 0)
+          else []
+        )
+      }}
+  changed_when: false
+
+- name: validate storages catalog is a list of unique names
+  ansible.builtin.assert:
+    that:
+      - storages_validate_catalog is sequence
+      - storages_validate_catalog is not string
+      - (storages_validate_catalog | map(attribute='name') | list | unique | length) == (storages_validate_catalog | length)
+    fail_msg: >-
+      storages must be a list of objects with unique name fields.
+      Guest disks[].storage and hypervisor prepare both use this catalog.
+  when: (storages_validate_catalog | default([]) | length) > 0
+
+- name: validate each storages entry has a known type
+  ansible.builtin.assert:
+    that:
+      - (item.name | default('') | string | length) > 0
+      - storage_type_canonical in (storage_types_all | default([]))
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} type={{ item.type | default('?') }}
+      is not supported. Allowed: {{ (storage_types_all | default([])) | join(', ') }}
+      (alias local → dir).
+  vars:
+    storage_type_canonical: >-
+      {{
+        (storage_type_aliases | default({})).get(
+          (item.type | default('dir') | string | lower),
+          (item.type | default('dir') | string | lower)
+        )
+      }}
+  loop: "{{ storages_validate_catalog | default([]) }}"
+  when: (storages_validate_catalog | default([]) | length) > 0
+
+- name: validate storages os and hosts are lists
+  ansible.builtin.assert:
+    that:
+      - item.os is not defined or (item.os is sequence and item.os is not string)
+      - item.hosts is not defined or (item.hosts is sequence and item.hosts is not string)
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} must use list values for
+      os: and hosts: (for example os: [rocky] or hosts: [virt03]).
+  loop: "{{ storages_validate_catalog | default([]) }}"
+  when: (storages_validate_catalog | default([]) | length) > 0
+
+- name: validate hypervisor storages against each host os
+  ansible.builtin.assert:
+    that:
+      - storage_os_errors | length == 0
+    fail_msg: "{{ storage_os_errors | join('\n') }}"
+  vars:
+    storage_os_errors: >-
+      {%- set err = [] -%}
+      {%- set aliases = (storage_type_aliases | default({'local': 'dir'})) -%}
+      {%- for h in (groups['hypervisors'] | default([])) -%}
+        {%- set hv_os = (hostvars[h].os | default('') | string | lower) -%}
+        {%- set family = (hv_os.split('-')[0] if hv_os else '') -%}
+        {%- set allowed = (storage_types_by_os[family] | default([])) -%}
+        {%- for s in (hostvars[h].storages | default([])) -%}
+          {%- set hosts = s.hosts | default([]) -%}
+          {%- set os_list = s.os | default([]) | map('lower') | list -%}
+          {%- set host_ok = (hosts | length == 0) or (h in hosts) -%}
+          {%- set os_ok = (os_list | length == 0) or (family in os_list) or (hv_os in os_list) -%}
+          {%- if host_ok and os_ok -%}
+            {%- set raw_type = (s.type | default('dir') | string | lower) -%}
+            {%- set stype = (aliases[raw_type] | default(raw_type)) -%}
+            {%- if family | length == 0 -%}
+              {%- set _ = err.append(h ~ ': os is unset; cannot check storage ' ~ (s.name | default('?'))) -%}
+            {%- elif stype not in allowed -%}
+              {%- set _ = err.append(
+                h ~ ' os=' ~ (hostvars[h].os | default('')) ~
+                ' cannot use storages[].name=' ~ (s.name | default('?')) ~
+                ' type=' ~ stype ~
+                ' (allowed: ' ~ (allowed | join(', ')) ~ ')'
+              ) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ err }}
+  when: (groups['hypervisors'] | default([]) | length) > 0

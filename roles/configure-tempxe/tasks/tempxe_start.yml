@@ -1,0 +1,111 @@
+---
+# Start the tempxe PXE container after printing the arming report.
+# Destructive arming requires -e tempxe_confirm=true (unless tempxe_require_confirm=false).
+
+- name: load tempxe container facts
+  ansible.builtin.include_tasks: tempxe_container_facts.yml
+  run_once: true
+
+- name: print tempxe arming report before start
+  ansible.builtin.include_tasks: tempxe_arming_report.yml
+  run_once: true
+
+- name: require explicit confirm when reinstall-armed hosts are in the play
+  ansible.builtin.assert:
+    that:
+      - (tempxe_confirm | default(false) | bool)
+    fail_msg: >-
+      Refusing to start TempXE: play includes reinstall-armed host(s)
+      {{ tempxe_armed_reinstall_hosts | join(', ') }}
+      (MACs: {{ tempxe_armed_reinstall_macs | default([]) | join(', ') if (tempxe_armed_reinstall_macs | default([]) | length > 0) else 'none' }}).
+      Re-run with -e tempxe_confirm=true after reviewing the arming report,
+      or --limit to a safer host set. Use --tags tempxe_stop to disarm later.
+  when:
+    - tempxe_require_confirm | default(true) | bool
+    - (tempxe_armed_reinstall_hosts | default([]) | length) > 0
+  run_once: true
+
+- name: warn when starting with discovery-armed hosts
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: starting TempXE with discovery-armed host(s)
+      {{ tempxe_armed_discovery_hosts | join(', ') }}
+      (MACs: {{ tempxe_armed_discovery_macs | default([]) | join(', ') }}).
+      Those MACs will network-boot discovery while the container runs.
+  when: (tempxe_armed_discovery_hosts | default([]) | length) > 0
+  run_once: true
+
+- name: resolve tempxe iso bind mounts
+  ansible.builtin.include_tasks: tempxe_resolve_isos.yml
+  run_once: true
+
+- name: ensure podman storage roots exist for tempxe start
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ [tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list }}"
+  become: true
+  connection: local
+  run_once: true
+  when: ([tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list | length) > 0
+
+- name: remove leftover non-running tempxe container before start
+  ansible.builtin.command:
+    cmd: "{{ tempxe_podman_cmd }} rm -f {{ tempxe_container_name_effective }}"
+  become: true
+  connection: local
+  run_once: true
+  register: tempxe_prestart_rm
+  changed_when: tempxe_prestart_rm.rc == 0
+  failed_when: false
+  when: tempxe_container_status | default('absent') != 'running'
+
+- name: ensure tempxe discovery data directory exists before start
+  ansible.builtin.file:
+    path: "{{ tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery') }}"
+    state: directory
+    mode: '0755'
+  become: false
+  connection: local
+  run_once: true
+
+- name: start tempxe pxe container
+  ansible.builtin.shell:
+    cmd: >-
+      {{ tempxe_podman_cmd }}
+      run -d --replace --name {{ tempxe_container_name_effective }} --net=host
+      --cap-add=NET_ADMIN --cap-add=NET_RAW
+      -e TEMPXE_DHCP_MODE={{ tempxe_dhcp_mode | default('server') }}
+      -e TEMPXE_DHCP_INTERFACE={{ tempxe_bind_interface | default('') | quote }}
+      {% if (tempxe_server_ip | default('') | string | length) > 0 %}-e TEMPXE_BIND_IP={{ tempxe_server_ip | quote }}{% endif %}
+      -v {{ (tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery')) | quote }}:/var/www/html/discovery-data:rw,Z
+      {{ tempxe_iso_volume_args | default([]) | join(' ') }}
+      tempxe:rocky9
+  become: true
+  connection: local
+  run_once: true
+  register: tempxe_start_result
+
+- name: refresh tempxe container status after start
+  ansible.builtin.include_tasks: tempxe_container_facts.yml
+  run_once: true
+
+- name: confirm tempxe container is running
+  ansible.builtin.assert:
+    that:
+      - tempxe_container_status == 'running'
+    fail_msg: >-
+      TempXE container '{{ tempxe_container_name_effective }}' did not reach running state
+      (status={{ tempxe_container_status }}). Check podman logs.
+      start_stderr={{ tempxe_start_result.stderr | default('') }}
+  run_once: true
+
+- name: print tempxe armed reminder after start
+  ansible.builtin.debug:
+    msg:
+      - "TempXE container '{{ tempxe_container_name_effective }}' is RUNNING (PXE armed)."
+      - "REINSTALL MACs on the wire: {{ tempxe_armed_reinstall_macs | default([]) | join(', ') if (tempxe_armed_reinstall_macs | default([]) | length > 0) else 'none' }}"
+      - "DISCOVERY MACs on the wire: {{ tempxe_armed_discovery_macs | default([]) | join(', ') if (tempxe_armed_discovery_macs | default([]) | length > 0) else 'none' }}"
+      - "When finished: ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_stop"
+  run_once: true

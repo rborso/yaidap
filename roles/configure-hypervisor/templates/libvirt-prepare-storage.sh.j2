@@ -1,0 +1,103 @@
+#!/bin/bash
+# Managed by YAIDAP prepare. Apply one storages[] backend on libvirt/Rocky.
+set -euo pipefail
+
+TYPE="{{ item.type }}"
+DEV="{{ item.disk_dev }}"
+ST="{{ item.name }}"
+MP="{{ item.path }}"
+SERVER="{{ item.server }}"
+EXPORT="{{ item.export }}"
+OPTIONS="{{ item.options }}"
+
+fstype_of() {
+  lsblk -n -d -o FSTYPE "$1" 2>/dev/null | awk '{print $1}' | head -n1
+}
+
+refuse_unexpected_fs() {
+  local expected="$1"
+  local fs
+  fs="$(fstype_of "$DEV")"
+  if [ -n "$fs" ] && [ "$fs" != "$expected" ]; then
+    echo "REFUSING $DEV has FSTYPE=$fs (expected empty or $expected)" >&2
+    exit 1
+  fi
+  if lsblk -n -o TYPE,FSTYPE "$DEV" | awk '$1=="part" && $2!=""{found=1} END{exit found?0:1}'; then
+    echo "REFUSING $DEV has partitions; set storage by hand or wipe first" >&2
+    exit 1
+  fi
+}
+
+require_blockdev() {
+  if [ ! -b "$DEV" ]; then
+    echo "MISSING $DEV" >&2
+    exit 1
+  fi
+  REAL="$(readlink -f "$DEV" || echo "$DEV")"
+  if findmnt -n -o SOURCE / | grep -Fq "$REAL"; then
+    echo "REFUSING $DEV is mounted at /" >&2
+    exit 1
+  fi
+}
+
+CHANGED=0
+
+case "$TYPE" in
+  nfs)
+    if [ -z "$SERVER" ] || [ -z "$EXPORT" ] || [ -z "$MP" ]; then
+      echo "REFUSING nfs storage $ST missing server/export/path" >&2
+      exit 1
+    fi
+    mkdir -p "$MP"
+    NFS_OPTS="${OPTIONS:-defaults,_netdev,nofail}"
+    FSTAB_LINE="${SERVER}:${EXPORT} ${MP} nfs ${NFS_OPTS} 0 0"
+    if ! grep -Eq "^[^#]*[[:space:]]${MP}[[:space:]]+nfs[[:space:]]" /etc/fstab; then
+      echo "$FSTAB_LINE" >> /etc/fstab
+      CHANGED=1
+    fi
+    if ! findmnt -n "$MP" >/dev/null 2>&1; then
+      mount "$MP"
+      CHANGED=1
+    fi
+    if [ "$CHANGED" -eq 1 ]; then
+      echo "STATUS=changed $ST mounted at $MP"
+    else
+      echo "STATUS=ok $ST already mounted at $MP"
+    fi
+    ;;
+
+  dir)
+    mkdir -p "$MP"
+    if [ -n "$DEV" ]; then
+      require_blockdev
+      refuse_unexpected_fs "ext4"
+      if [ "$(fstype_of "$DEV")" != "ext4" ]; then
+        mkfs.ext4 -F -L "$ST" "$DEV"
+        CHANGED=1
+      fi
+      UUID="$(blkid -s UUID -o value "$DEV")"
+      if [ -z "$UUID" ]; then
+        echo "REFUSING no UUID after mkfs on $DEV" >&2
+        exit 1
+      fi
+      if ! grep -q "UUID=${UUID}" /etc/fstab; then
+        echo "UUID=${UUID} ${MP} ext4 defaults,nofail 0 2" >> /etc/fstab
+        CHANGED=1
+      fi
+      if ! findmnt -n "$MP" >/dev/null 2>&1; then
+        mount "$MP"
+        CHANGED=1
+      fi
+    fi
+    if [ "$CHANGED" -eq 1 ]; then
+      echo "STATUS=changed $ST at $MP"
+    else
+      echo "STATUS=ok $ST at $MP"
+    fi
+    ;;
+
+  *)
+    echo "REFUSING unknown or unsupported libvirt storages[].type=$TYPE" >&2
+    exit 1
+    ;;
+esac

@@ -1,0 +1,39 @@
+---
+# PXE discovery only. Single onboard lab NIC (BIOS box).
+# install_os: true arms the PXE menu; discovery kickstart does not wipe disks.
+# No gpu_passthrough_host here — add that after collect (Step 9).
+os: rocky-9
+legacy: true
+install_os: true
+configure_firewalld: false
+
+tempxe_discovery:
+  enabled: true
+  reboot_delay_seconds: 2
+
+disks:
+  - name: bootdisk
+    disk: CHANGE_ME_AFTER_DISCOVERY
+    bootdisk: true
+    device: 0
+    size: 120
+    use_full_disk: true
+
+uplinks:
+  - name: n0p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:10:07:01"
+    networks:
+      - zone: lab
+        model: e1000
+        cloudinit: false
+        pxe: true
+        network_name: lab_nw
+        tag: ""
+        vm_network: false
+        ip: "172.16.10.7"
+        default_route: true
+        tcp_open:
+          - 22
+        udp_open: []
+        services_open: []

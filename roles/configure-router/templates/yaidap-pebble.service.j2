@@ -1,0 +1,21 @@
+[Unit]
+Description=YAIDAP lab ACME CA (Pebble)
+After=network-online.target yaidap-dyndns.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PEBBLE_VA_NOSLEEP=1
+Environment=PEBBLE_WFE_NONCEREJECT=0
+ExecStart=/usr/bin/podman run --rm --name yaidap-pebble --network host --replace \
+  -e PEBBLE_VA_NOSLEEP=1 \
+  -e PEBBLE_WFE_NONCEREJECT=0 \
+  -v {{ openwrt_lab_pebble_state_dir }}/pebble-config.json:/test/config/pebble-config.json:ro,Z \
+  {{ openwrt_lab_pebble_image }} \
+  -config /test/config/pebble-config.json -dnsserver 127.0.0.1:{{ openwrt_lab_dns_port | default(5353) | int }}
+ExecStop=/usr/bin/podman stop -t 10 yaidap-pebble
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

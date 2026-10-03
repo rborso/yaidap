@@ -1,0 +1,40 @@
+#cloud-config
+{% set openwrt_cfg = tempxe_openwrt_ztp | default({}) %}
+{% set openwrt_mode = (openwrt_cfg.mode | default('baremetal') | lower) %}
+{% set is_openwrt = ((os | default('') | lower).startswith('openwrt')) or ((openwrt_cfg.enabled | default(false)) and (vm_location is defined) and (openwrt_mode in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit'])) %}
+{# UMKIM hub fleet Ansible key (accept both contract names) #}
+{% set fleet_ansible_ssh_pubkey = fleet_ansible_ssh_pubkey | default(fleet_provision_fleet_ansible_ssh_pubkey | default('')) %}
+
+{% if is_openwrt %}
+users:
+  - name: root
+    ssh_authorized_keys:
+      - {{ ssh_pubkey }}
+{% if fleet_ansible_ssh_pubkey | string | length > 0 %}
+      - {{ fleet_ansible_ssh_pubkey }}
+{% endif %}
+write_files:
+  - path: /etc/uci-defaults/99-ztp-network
+    permissions: "0755"
+    content: |
+{% filter indent(6, true) %}
+{% include 'openwrt-apply-network.sh.j2' %}
+{% endfilter %}
+runcmd:
+  - [ sh, /etc/uci-defaults/99-ztp-network ]
+{% else %}
+users:
+  - default
+  - name: {{ cloudinit_user }}
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    groups: sudo
+    plain_text_passwd: '{{ cloudinit_password }}'
+    ssh_authorized_keys:
+      - {{ ssh_pubkey }}
+{% for extra in ssh_pubkeys | default([]) %}
+      - {{ extra }}
+{% endfor %}
+{% if fleet_ansible_ssh_pubkey | string | length > 0 %}
+      - {{ fleet_ansible_ssh_pubkey }}
+{% endif %}
+{% endif %}

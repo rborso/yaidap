@@ -1,0 +1,1256 @@
+---
+
+- name: gather controller localhost facts
+  ansible.builtin.setup:
+  delegate_to: localhost
+  delegate_facts: true
+  run_once: true
+
+- name: Bare include (free-form)
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
+  run_once: true
+
+- name: normalize host interfaces from uplinks when provided
+  ansible.builtin.set_fact:
+    interfaces_effective: >-
+      {%- set normalized = [] -%}
+      {%- if (uplinks | default([]) | length) > 0 -%}
+      {%- for uplink in (uplinks | default([])) -%}
+      {%- for nw in (uplink.networks | default([])) -%}
+      {%- set _ = normalized.append({
+        'physical_network': (nw.physical_network | default(uplink.physical_network | default(''))),
+        'uplink_type': (uplink.type | default('physical')),
+        'uplink_members': (uplink.members | default([])),
+        'zone': (nw.zone | default(uplink.zone | default('external'))),
+        'model': (nw.model | default(uplink.model | default('virtio'))),
+        'cloudinit': (nw.cloudinit | default(false)),
+        'pxe': (nw.pxe | default(false)),
+        'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),
+        'network_name': (nw.network_name | default('')),
+        'uplink': (uplink.name | default('')),
+        'bridge_name': (nw.bridge_name | default(none)),
+        'vm_network': (nw.vm_network | default(false)),
+        'ip': (nw.ip | default(none)),
+        'tcp_open': (nw.tcp_open | default([])),
+        'udp_open': (nw.udp_open | default([])),
+        'services_open': (nw.services_open | default([])),
+        'infra_dhcp': (nw.infra_dhcp | default(false)),
+        'attach_mode': (nw.attach_mode | default('bridge')),
+        'tag_override': (nw.tag is defined),
+        'tag': (nw.tag if (nw.tag is defined) else ''),
+        'default_route': (nw.default_route if (nw.default_route is defined) else none),
+        'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
+      }) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ normalized }}
+      {%- else -%}
+      {{ interfaces | default([]) }}
+      {%- endif -%}
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
+- name: reject nested network uplink override inside uplinks
+  ansible.builtin.assert:
+    that:
+      - item.1.uplink is not defined
+    fail_msg: >-
+      Host {{ inventory_hostname }} defines uplinks[].networks[].uplink, which is
+      not allowed. The uplink is inherited from uplinks[].name.
+  loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
+  when: (uplinks | default([]) | length) > 0
+  connection: local
+  delegate_facts: true
+
+- name: set interfaces to normalized effective list
+  ansible.builtin.set_fact:
+    interfaces: "{{ interfaces_effective }}"
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
+- name: derive tempxe boot IP from pxe-enabled interface
+  ansible.builtin.set_fact:
+    tempxe_boot_ip: >-
+      {{
+        (
+          interfaces_effective
+          | selectattr('pxe', 'defined')
+          | selectattr('pxe')
+          | map(attribute='ip')
+          | reject('equalto', none)
+          | reject('equalto', '')
+          | list
+          | first
+          | default(ansible_host, true)
+        )
+      }}
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
+- name: derive tempxe boot MAC and prefix for HTTP ISO fetch
+  ansible.builtin.set_fact:
+    tempxe_boot_mac: >-
+      {{
+        (
+          interfaces_effective
+          | selectattr('pxe', 'defined')
+          | selectattr('pxe')
+          | map(attribute='mac_address')
+          | reject('equalto', none)
+          | reject('equalto', '')
+          | list
+          | first
+          | default('')
+          | lower
+        )
+      }}
+    tempxe_boot_prefix: >-
+      {{
+        (
+          networks
+          | selectattr('network_name', 'equalto', (
+              interfaces_effective
+              | selectattr('pxe', 'defined')
+              | selectattr('pxe')
+              | map(attribute='network_name')
+              | list
+              | first
+              | default(tempxe_network_name | default('lab_nw'), true)
+            ))
+          | map(attribute='cidr')
+          | list
+          | first
+          | default('0.0.0.0/24')
+          | ansible.utils.ipaddr('prefix')
+        ) | default(24, true)
+      }}
+  changed_when: false
+  connection: local
+  delegate_facts: true
+
+- name: decide if host should use proxmox automated installer
+  ansible.builtin.set_fact:
+    tempxe_is_proxmox: "{{ (((proxmox_ai | default({})).enabled) | default(false)) or ((os | default('') | lower).startswith('proxmox')) }}"
+    tempxe_is_discovery: "{{ (((tempxe_discovery | default({})).enabled) | default(false)) }}"
+    tempxe_openwrt_mode: "{{ (tempxe_openwrt_ztp.mode | default('baremetal')) | lower }}"
+    tempxe_is_openwrt_ztp: "{{ ((((tempxe_openwrt_ztp | default({})).enabled) | default(false)) and (((tempxe_openwrt_ztp.mode | default('baremetal')) | lower) not in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit'])) }}"
+  connection: local
+  delegate_facts: true
+
+- name: initialize required ISO name list for this play
+  ansible.builtin.set_fact:
+    tempxe_required_iso_names: []
+  delegate_to: localhost
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: collect required ISO names from selected hosts
+  # Single-shot map so multi-OS plays keep every OS (loop+hostvars mid-task
+  # updates are not visible; delegated set_fact also templates from the play host).
+  ansible.builtin.set_fact:
+    tempxe_required_iso_names: >-
+      {%- set names = [] -%}
+      {%- for h in ansible_play_hosts_all -%}
+        {%- if not (hostvars[h].tempxe_is_openwrt_ztp | default(false) | bool) -%}
+          {%- set _ = names.append(hostvars[h].os | default('')) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ names | reject('equalto', '') | unique | list }}
+  delegate_to: localhost
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: build required ISO list for this play
+  ansible.builtin.set_fact:
+    tempxe_required_isos: "{{ isos | selectattr('name', 'in', hostvars['localhost'].tempxe_required_iso_names | default([])) | list }}"
+  delegate_to: localhost
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: validate required ISO names exist in configured ISO list
+  ansible.builtin.assert:
+    that:
+      - tempxe_missing_iso_names | length == 0
+    fail_msg: "Missing ISO definitions in roles/configure-tempxe/defaults/isos.yaml: {{ tempxe_missing_iso_names | join(', ') }}"
+  vars:
+    tempxe_configured_iso_names: "{{ (isos | map(attribute='name') | list) }}"
+    tempxe_missing_iso_names: "{{ (hostvars['localhost'].tempxe_required_iso_names | default([])) | difference(tempxe_configured_iso_names) }}"
+  delegate_to: localhost
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: select effective ISO list for current host mode
+  ansible.builtin.set_fact:
+    tempxe_effective_isos: "{{ [] if tempxe_is_openwrt_ztp else (hostvars['localhost'].tempxe_required_isos | default(isos)) }}"
+  connection: local
+  delegate_facts: true
+
+- name: ensure tempxe build directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ role_path }}/container"
+    - "{{ role_path }}/container/tftpboot"
+    - "{{ role_path }}/container/tftpboot/pxelinux.cfg"
+    - "{{ role_path }}/container/openwrt"
+    - "{{ role_path }}/container/openwrt-build"
+    - "{{ role_path }}/container/proxmox"
+    - "{{ role_path }}/container/proxmox-build"
+    - "{{ role_path }}/container/ks"
+    - "{{ role_path }}/container/openwrt-ks"
+    - "{{ role_path }}/container/discovery-ks"
+    - "{{ role_path }}/container/discovery-helper"
+    - "{{ role_path }}/container/hosts"
+    - "{{ role_path }}/container/answers"
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: publish shared discovery collector into tempxe tree
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../roles/configure-common/files/yaidap_discover.sh"
+    dest: "{{ role_path }}/container/discovery-helper/yaidap_discover.sh"
+    mode: '0755'
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: publish HTTP-ISO NIC support catalog into tempxe tree
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../roles/configure-common/files/http-iso-nic-support.json"
+    dest: "{{ role_path }}/container/discovery-helper/http-iso-nic-support.json"
+    mode: '0644'
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: validate mutually exclusive host boot modes
+  ansible.builtin.assert:
+    that:
+      - ((tempxe_is_proxmox | bool | int) + (tempxe_is_discovery | bool | int) + (tempxe_is_openwrt_ztp | bool | int)) <= 1
+    fail_msg: "proxmox_ai.enabled, tempxe_discovery.enabled, and tempxe_openwrt_ztp.enabled are mutually exclusive per host."
+  connection: local
+  delegate_facts: true
+
+- name: Print all available facts
+  ansible.builtin.debug:
+    var: ansible_facts
+  connection: local
+  when: debug is defined
+  run_once: true
+
+- name: generate pxeboot.conf isos
+  ansible.builtin.template:
+    src: pxeboot.conf.j2
+    dest: "{{ role_path }}/container/pxeboot.conf"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: copy python script
+  ansible.builtin.copy:
+    src: pxeboot_modifier.py
+    dest: "{{ role_path }}/container/pxeboot_modifier.py"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: copy start.sh for container
+  ansible.builtin.copy:
+    src: start.sh
+    dest: "{{ role_path }}/container/start.sh"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: generate Containerfile
+  ansible.builtin.template:
+    src: Containerfile.j2
+    dest: "{{ role_path }}/container/Containerfile"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+
+# from here, we'll create the container files
+
+- name: generate dhcpd.conf
+  ansible.builtin.template:
+    src: dhcpd.conf.j2
+    dest: "{{ role_path }}/container/dhcpd.conf"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: generate dnsmasq proxy-dhcp config
+  ansible.builtin.template:
+    src: dnsmasq.conf.j2
+    dest: "{{ role_path }}/container/dnsmasq.conf"
+  connection: local
+  delegate_facts: true
+  run_once: true
+
+- name: decide whether Proxmox bare-metal iPXE NBPs are required
+  ansible.builtin.set_fact:
+    tempxe_needs_ipxe_nbp: >-
+      {{
+        (
+          ansible_play_hosts_all
+          | map('extract', hostvars)
+          | selectattr('proxmox_ai', 'defined')
+          | map(attribute='proxmox_ai')
+          | selectattr('enabled', 'defined')
+          | selectattr('enabled')
+          | list
+          | length
+        ) > 0
+        or
+        (
+          ansible_play_hosts_all
+          | map('extract', hostvars)
+          | map(attribute='os')
+          | select('defined')
+          | map('lower')
+          | select('match', '^proxmox')
+          | list
+          | length
+        ) > 0
+      }}
+    tempxe_ipxe_efi_src: >-
+      {{
+        (
+          [
+            '/usr/share/ipxe/ipxe-x86_64.efi',
+            '/usr/share/ipxe/ipxe-snponly-x86_64.efi',
+            '/usr/share/ipxe/ipxe-i386.efi',
+          ]
+          | select('file')
+          | list
+          | first
+          | default('')
+        )
+      }}
+    tempxe_ipxe_undionly_src: >-
+      {{
+        (
+          [
+            '/usr/share/ipxe/undionly.kpxe',
+            role_path ~ '/container/tftpboot/undionly.kpxe',
+          ]
+          | select('file')
+          | list
+          | first
+          | default('')
+        )
+      }}
+  run_once: true
+
+- name: ensure iPXE undionly NBP exists for BIOS Proxmox chainloading
+  ansible.builtin.copy:
+    src: "{{ tempxe_ipxe_undionly_src }}"
+    dest: "{{ role_path }}/container/tftpboot/undionly.kpxe"
+    mode: '0644'
+    remote_src: true
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_undionly_src | string | length) > 0
+
+- name: download iPXE undionly NBP when not available locally
+  ansible.builtin.get_url:
+    url: "https://boot.ipxe.org/undionly.kpxe"
+    dest: "{{ role_path }}/container/tftpboot/undionly.kpxe"
+    mode: '0644'
+    timeout: 60
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_undionly_src | string | length) == 0
+    - not ((role_path ~ '/container/tftpboot/undionly.kpxe') is file)
+
+- name: ensure iPXE EFI NBP exists for UEFI Proxmox chainloading
+  ansible.builtin.copy:
+    src: "{{ tempxe_ipxe_efi_src }}"
+    dest: "{{ role_path }}/container/tftpboot/ipxe.efi"
+    mode: '0644'
+    remote_src: true
+  connection: local
+  run_once: true
+  when:
+    - tempxe_needs_ipxe_nbp | bool
+    - (tempxe_ipxe_efi_src | string | length) > 0
+
+- name: assert iPXE EFI NBP is available for Proxmox builds
+  ansible.builtin.assert:
+    that:
+      - (tempxe_ipxe_efi_src | string | length) > 0
+        or (role_path ~ '/container/tftpboot/ipxe.efi') is file
+    fail_msg: >-
+      Missing iPXE EFI binary for Proxmox bare-metal PXE.
+      Install ipxe-bootimgs-x86 (provides /usr/share/ipxe.efi) or place
+      ipxe.efi under roles/configure-tempxe/container/tftpboot/.
+  when: tempxe_needs_ipxe_nbp | bool
+  run_once: true
+
+# from here the client side
+
+- name: generate tftp config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
+  connection: local
+  delegate_facts: True
+  when:
+    - legacy
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
+
+- name: generate MAC-based tftp config for BIOS/iPXE clients
+  ansible.builtin.template:
+    src: default.j2
+    dest: >-
+      {{ role_path }}/container/tftpboot/pxelinux.cfg/01-{{
+        (interfaces[0].mac_address | default('') | lower | regex_replace(':', '-'))
+      }}
+  connection: local
+  delegate_facts: true
+  when:
+    - legacy
+    - (interfaces[0].mac_address | default('') | length) > 0
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
+
+- name: generate MAC-based pxelinux for UEFI-first discovery hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: >-
+      {{ role_path }}/container/tftpboot/pxelinux.cfg/01-{{
+        (interfaces[0].mac_address | default('') | lower | regex_replace(':', '-'))
+      }}
+  vars:
+    tempxe_render_pxelinux: true
+  connection: local
+  delegate_facts: true
+  when:
+    - not (legacy | default(false) | bool)
+    - tempxe_is_discovery | default(false) | bool
+    - (interfaces[0].mac_address | default('') | length) > 0
+    - os is defined
+
+- name: generate IP-hex pxelinux for UEFI-first discovery hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
+  vars:
+    tempxe_render_pxelinux: true
+  connection: local
+  delegate_facts: true
+  when:
+    - not (legacy | default(false) | bool)
+    - tempxe_is_discovery | default(false) | bool
+    - (tempxe_boot_ip | default('') | string | length) > 0
+    - os is defined
+
+- name: generate fallback tftp default config
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/pxelinux.cfg/default"
+  connection: local
+  delegate_facts: true
+  when:
+    - legacy
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
+
+- name: generate uefi config file for hosts
+  ansible.builtin.template:
+    src: default.j2
+    dest: "{{ role_path }}/container/tftpboot/grub.cfg-{{ tempxe_boot_ip | ansible.utils.ip4_hex | upper }}"
+  when:
+    - not legacy
+    - os is defined or tempxe_is_proxmox or tempxe_is_discovery or tempxe_is_openwrt_ztp
+  connection: local
+  delegate_facts: True
+
+- name: require cloudinit_password for rocky kickstart
+  ansible.builtin.assert:
+    that:
+      - (cloudinit_password | default('') | string | trim | length) > 0
+    fail_msg: >-
+      cloudinit_password must be set for PXE kickstart of {{ inventory_hostname }}
+      (group_vars, vault, or -e). There is no role default.
+  connection: local
+  delegate_facts: true
+  when:
+    - os is defined
+    - not tempxe_is_proxmox
+    - not tempxe_is_discovery
+    - not tempxe_is_openwrt_ztp
+
+- name: generate ks config
+  ansible.builtin.template:
+    src: ks.cfg.j2
+    dest: "{{ role_path }}/container/ks/{{ inventory_hostname }}.cfg"
+    mode: '0644'
+  no_log: true
+  connection: local
+  delegate_facts: True
+  when:
+    - os is defined
+    - not tempxe_is_proxmox
+    - not tempxe_is_discovery
+    - not tempxe_is_openwrt_ztp
+
+- name: validate openwrt ztp values
+  ansible.builtin.assert:
+    that:
+      - (tempxe_openwrt_ztp.image_url | default('')) | length > 0
+    fail_msg: "OpenWrt ZTP requires tempxe_openwrt_ztp.image_url."
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: derive openwrt image prefix from image_url
+  ansible.builtin.set_fact:
+    tempxe_openwrt_image_prefix: >-
+      {{
+        ((tempxe_openwrt_ztp.image_url | string).split('?') | first)
+        | replace('-ext4-combined-efi.img.gz', '')
+        | replace('-ext4-combined-legacy.img.gz', '')
+        | replace('-ext4-combined.img.gz', '')
+        | replace('-squashfs-combined-efi.img.gz', '')
+        | replace('-squashfs-combined-legacy.img.gz', '')
+        | replace('-squashfs-combined.img.gz', '')
+        | replace('-combined-efi.img.gz', '')
+        | replace('-combined-ext4.img.gz', '')
+        | replace('-combined-legacy.img.gz', '')
+        | replace('-combined.img.gz', '')
+      }}
+  connection: local
+  when: tempxe_is_openwrt_ztp
+
+- name: derive openwrt native netboot artifact urls
+  ansible.builtin.set_fact:
+    tempxe_openwrt_kernel_url: "{{ tempxe_openwrt_ztp.kernel_url | default(tempxe_openwrt_image_prefix ~ '-kernel.bin', true) }}"
+    tempxe_openwrt_rootfs_tar_url: "{{ tempxe_openwrt_ztp.rootfs_tar_url | default((tempxe_openwrt_image_prefix | replace('-generic', '')) ~ '-rootfs.tar.gz', true) }}"
+  connection: local
+  when: tempxe_is_openwrt_ztp
+
+- name: debug openwrt native netboot artifact urls
+  ansible.builtin.debug:
+    msg:
+      image_url: "{{ tempxe_openwrt_ztp.image_url }}"
+      image_prefix: "{{ tempxe_openwrt_image_prefix }}"
+      kernel_url: "{{ tempxe_openwrt_kernel_url }}"
+      rootfs_tar_url: "{{ tempxe_openwrt_rootfs_tar_url }}"
+  connection: local
+  when:
+    - tempxe_is_openwrt_ztp
+    - debug is defined
+
+- name: validate openwrt native netboot urls
+  ansible.builtin.assert:
+    that:
+      - (tempxe_openwrt_kernel_url | default('')) | length > 0
+      - (tempxe_openwrt_rootfs_tar_url | default('')) | length > 0
+    fail_msg: >-
+      OpenWrt ZTP requires boot artifacts (kernel + rootfs tarball). Set
+      tempxe_openwrt_ztp.kernel_url and tempxe_openwrt_ztp.rootfs_tar_url
+      if automatic derivation from image_url is not valid.
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: ensure openwrt native netboot host directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}"
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: remove stale legacy openwrt ztp artifacts
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.cpio.gz"
+    - "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/ztp-overlay.cpio.gz"
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: check bsdtar is installed on controller for openwrt initramfs generation
+  ansible.builtin.command:
+    cmd: "bsdtar --version"
+  changed_when: false
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: generate openwrt native init script
+  ansible.builtin.template:
+    src: openwrt-ztp-init.sh.j2
+    dest: "{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}/init"
+    mode: '0755'
+  register: openwrt_init_script
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: check for generated openwrt native initramfs image
+  ansible.builtin.stat:
+    path: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/initramfs.cpio.gz"
+  register: openwrt_initramfs_image
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: download openwrt native rootfs tarball
+  ansible.builtin.get_url:
+    url: "{{ tempxe_openwrt_rootfs_tar_url }}"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz"
+    mode: '0644'
+    force: false
+  register: openwrt_rootfs_tar
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: download openwrt install image for local http serving
+  ansible.builtin.get_url:
+    url: "{{ tempxe_openwrt_ztp.image_url }}"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz"
+    mode: '0644'
+    force: false
+  register: openwrt_install_image
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: build openwrt native initramfs image
+  ansible.builtin.shell:
+    cmd: >
+      set -eu;
+      WORKDIR="{{ role_path }}/container/openwrt-build/{{ inventory_hostname }}";
+      ROOTFS_DIR="${WORKDIR}/rootfs";
+      rm -rf "${ROOTFS_DIR}";
+      mkdir -p "${ROOTFS_DIR}";
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}
+      renice -n {{ tempxe_build_nice | int }} $$ >/dev/null 2>&1 || true;
+      {% endif %}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}
+      taskset -cp {{ tempxe_build_cpus }} $$ >/dev/null 2>&1 || true;
+      {% endif %}
+      bsdtar -xzf {{ role_path }}/container/openwrt/{{ inventory_hostname }}/rootfs.tar.gz -C "${ROOTFS_DIR}";
+      install -m 0755 "${WORKDIR}/init" "${ROOTFS_DIR}/init";
+      install -m 0644 {{ role_path }}/container/openwrt/{{ inventory_hostname }}/openwrt.img.gz "${ROOTFS_DIR}/openwrt.img.gz";
+      cd "${ROOTFS_DIR}";
+      bsdtar --format=newc -cf - .
+      | gzip -9 > ../../../openwrt/{{ inventory_hostname }}/initramfs.cpio.gz
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_openwrt_ztp
+    - openwrt_init_script.changed or openwrt_rootfs_tar.changed or openwrt_install_image.changed or not openwrt_initramfs_image.stat.exists
+
+- name: download openwrt native netboot kernel
+  ansible.builtin.get_url:
+    url: "{{ tempxe_openwrt_kernel_url }}"
+    dest: "{{ role_path }}/container/openwrt/{{ inventory_hostname }}/vmlinuz"
+    mode: '0644'
+    force: false
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_openwrt_ztp
+
+- name: validate discovery inventory values
+  ansible.builtin.assert:
+    that:
+      - interfaces | length > 0
+      - interfaces[0].mac_address is defined
+    fail_msg: "tempxe_discovery requires interfaces[0].mac_address for host correlation."
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_discovery
+
+- name: generate discovery profile
+  ansible.builtin.template:
+    src: discovery.ks.j2
+    dest: "{{ role_path }}/container/discovery-ks/{{ inventory_hostname }}.cfg"
+    mode: '0644'
+  vars:
+    yaidap_discover_script: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/configure-common/files/yaidap_discover.sh') }}"
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_discovery
+
+- name: validate proxmox inventory values
+  ansible.builtin.assert:
+    that:
+      - interfaces | length > 0
+      - interfaces[0].mac_address is defined
+    fail_msg: "proxmox_ai requires interfaces[0].mac_address for answer file mapping."
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: generate proxmox answer config
+  ansible.builtin.template:
+    src: answer.toml.j2
+    dest: "{{ role_path }}/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    mode: '0644'
+  no_log: true
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: duplicate proxmox answer for bond member MACs
+  ansible.builtin.copy:
+    src: "{{ role_path }}/container/answers/{{ interfaces[0].mac_address | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    dest: "{{ role_path }}/container/answers/{{ item | lower | regex_replace('[^0-9a-f]', '') }}.toml"
+    mode: '0644'
+    remote_src: true
+  loop: "{{ proxmox_answer_extra_macs }}"
+  vars:
+    bond_uplink: "{{ uplinks | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({}) }}"
+    bond_member_names: "{{ bond_uplink.members | default([]) }}"
+    proxmox_answer_extra_macs: >-
+      {{
+        uplinks
+        | selectattr('name', 'defined')
+        | selectattr('name', 'in', bond_member_names)
+        | map(attribute='mac_address')
+        | list
+        | reject('equalto', interfaces[0].mac_address)
+        | list
+      }}
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - (bond_uplink | length) > 0
+    - (proxmox_answer_extra_macs | length) > 0
+
+- name: generate proxmox first-boot bond script
+  ansible.builtin.template:
+    src: proxmox-first-boot-bond.sh.j2
+    dest: "{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot.sh"
+    mode: '0755'
+  vars:
+    bond_uplink: "{{ uplinks | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({}) }}"
+    bond_member_names: "{{ bond_uplink.members | default([]) }}"
+    bond_members: >-
+      {%- set out = [] -%}
+      {%- for member_name in (bond_uplink.members | default([])) -%}
+        {%- set member = (uplinks | selectattr('name', 'equalto', member_name) | list | first | default({})) -%}
+        {%- if member -%}
+          {%- set _ = out.append(member) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    bond_primary_mac: "{{ (bond_members[0].mac_address if (bond_members | length) > 0 else interfaces[0].mac_address) }}"
+    bond_secondary_mac: "{{ (bond_members[1].mac_address if (bond_members | length) > 1 else '') }}"
+    bond_mode: "{{ bond_uplink.mode | default('active-backup') }}"
+    bond_miimon: "{{ bond_uplink.miimon | default(100) }}"
+    mgmt_cidr: >-
+      {{
+        (interfaces[0].ip | string)
+        ~ '/'
+        ~ (
+          networks
+          | selectattr('network_name', 'equalto', interfaces[0].network_name)
+          | map(attribute='cidr')
+          | first
+          | ansible.utils.ipaddr('prefix')
+        )
+      }}
+    mgmt_gw: "{{ networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | map(attribute='gw') | first }}"
+    mgmt_dns: "{{ networks | selectattr('network_name', 'equalto', interfaces[0].network_name) | map(attribute='dns') | first }}"
+    bridge_name: "{{ interfaces[0].bridge_name | default('vmbr0') }}"
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - ((proxmox_ai | default({})).first_boot.configure_bond | default(false) | bool)
+
+- name: generate proxmox first-boot mgmt bridge fix script
+  ansible.builtin.template:
+    src: proxmox-first-boot-mgmt.sh.j2
+    dest: "{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"
+    mode: '0755'
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - ((proxmox_ai | default({})).fix_mgmt_bridge | default(true) | bool)
+    - not ((proxmox_ai | default({})).first_boot.configure_bond | default(false) | bool)
+
+- name: generate proxmox iPXE boot script
+  ansible.builtin.template:
+    src: proxmox-boot.ipxe.j2
+    dest: "{{ role_path }}/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
+    mode: '0644'
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: generate discovery iPXE boot script
+  ansible.builtin.template:
+    src: discovery-boot.ipxe.j2
+    dest: "{{ role_path }}/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
+    mode: '0644'
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_discovery
+
+- name: render per-host dhcp snippet for tempxe container
+  ansible.builtin.template:
+    src: hosts.cfg.j2
+    dest: "{{ role_path }}/container/hosts/{{ inventory_hostname }}.cfg"
+  connection: local
+  delegate_facts: True
+
+- name: list per-host dhcp snippet files on disk
+  ansible.builtin.find:
+    paths: "{{ role_path }}/container/hosts/"
+    patterns: '*.cfg'
+  register: dhcp_hostconfig_on_disk
+  connection: local
+  run_once: true
+
+- name: remove stale per-host dhcp snippets outside this play
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ dhcp_hostconfig_on_disk.files | default([]) }}"
+  when: (item.path | basename | regex_replace('\\.cfg$', '')) not in ansible_play_hosts_all
+  connection: local
+  run_once: true
+
+- name: collect per-host dhcp snippet files
+  ansible.builtin.find:
+    paths: "{{ role_path }}/container/hosts/"
+    patterns: '*.cfg'
+  register: dhcp_hostconfig
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: render aggregated dhcp hosts.conf for tempxe container
+  ansible.builtin.template:
+    src: hosts.conf.j2
+    dest: "{{ role_path }}/container/hosts.conf"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: unmount ISOs before ensuring mountpoints
+  ansible.posix.mount:
+    path: "{{ role_path }}/container/{{ item.name }}"
+    src: "{{ role_path }}/container/{{ item.name }}.iso"
+    fstype: iso9660
+    opts: loop,ro
+    state: unmounted
+    boot: false
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
+  become: true
+
+- name: create directories for ISO images in /var/pxe
+  ansible.builtin.file:
+    path: "{{ role_path }}/container/{{ item.name }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: download tempxe iso images with curl
+  ansible.builtin.shell:
+    # get_url re-downloads some mirrors; curl -f with creates skips existing files.
+    # ProxMox mirrors may need -k for cert/hostname mismatches.
+    cmd: >-
+      curl -fL --retry 3 --retry-delay 2 -k
+      -o {{ role_path }}/container/{{ item.name }}.iso
+      '{{ item.url }}'
+    creates: "{{ role_path }}/container/{{ item.name }}.iso"
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: Mount ISOs
+  ansible.posix.mount:
+    path: "{{ role_path }}/container/{{ item.name }}"
+    src: "{{ role_path }}/container/{{ item.name }}.iso"
+    fstype: iso9660
+    opts: loop,ro
+    state: ephemeral
+    boot: false
+  loop: "{{ tempxe_effective_isos }}"
+  connection: local
+  delegate_facts: True
+  run_once: true
+  become: true
+
+- name: select proxmox iso metadata for embedded netboot initrd
+  ansible.builtin.set_fact:
+    tempxe_proxmox_iso_entry: "{{ (tempxe_effective_isos | selectattr('name', 'equalto', os) | list | first) }}"
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: validate proxmox iso metadata for embedded netboot initrd
+  ansible.builtin.assert:
+    that:
+      - tempxe_proxmox_iso_entry is defined
+      - (tempxe_proxmox_iso_entry.initrd_path | default('')) | length > 0
+    fail_msg: "Missing proxmox ISO metadata for host '{{ inventory_hostname }}' (os={{ os }})."
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: ensure proxmox netboot build directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ role_path }}/container/proxmox/{{ inventory_hostname }}"
+    - "{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}"
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: generate proxmox auto-installer mode file
+  ansible.builtin.template:
+    src: proxmox-auto-installer-mode.toml.j2
+    dest: "{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/auto-installer-mode.toml"
+    mode: '0644'
+  register: tempxe_proxmox_mode_file
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: check for generated proxmox embedded initrd image
+  ansible.builtin.stat:
+    path: "{{ role_path }}/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
+  register: tempxe_proxmox_embedded_initrd
+  connection: local
+  delegate_facts: true
+  when: tempxe_is_proxmox
+
+- name: check zstd is installed on controller for proxmox embedded initrd generation
+  ansible.builtin.command:
+    cmd: "zstd --version"
+  changed_when: false
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - (tempxe_proxmox_rebuild_initrd | default(false) | bool) or (tempxe_proxmox_mode_file.changed or not tempxe_proxmox_embedded_initrd.stat.exists)
+
+- name: check unsquashfs is installed for HTTP-ISO NIC module injection
+  ansible.builtin.command:
+    cmd: bash -lc 'command -v unsquashfs'
+  changed_when: false
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - not ((proxmox_ai.embed_iso_in_initrd | default(true)) | bool)
+    - (tempxe_proxmox_rebuild_initrd | default(false) | bool) or (tempxe_proxmox_mode_file.changed or not tempxe_proxmox_embedded_initrd.stat.exists)
+
+- name: build proxmox embedded initrd for network boot
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}
+      renice -n {{ tempxe_build_nice | int }} $$ >/dev/null 2>&1 || true
+      {% endif %}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}
+      taskset -cp {{ tempxe_build_cpus }} $$ >/dev/null 2>&1 || true
+      {% endif %}
+      WORK="{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}"
+      ROOT="${WORK}/root"
+      ORIG_INITRD="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}/{{ tempxe_proxmox_iso_entry.initrd_path }}"
+      ISO_PATH="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}.iso"
+      OUT="{{ role_path }}/container/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img"
+
+      rm -rf "${ROOT}"
+      mkdir -p "${ROOT}"
+
+      (
+        cd "${ROOT}"
+        zstd -dc "${ORIG_INITRD}" | cpio -id --quiet
+      )
+      test -f "${ROOT}/init"
+
+      install -m 0644 "${WORK}/auto-installer-mode.toml" "${ROOT}/auto-installer-mode.toml"
+      FB_BOND="{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot.sh"
+      FB_MGMT="{{ role_path }}/container/answers/{{ inventory_hostname }}-first-boot-mgmt.sh"
+      if [ -f "${FB_BOND}" ]; then
+        install -m 0755 "${FB_BOND}" "${ROOT}/proxmox-first-boot"
+      elif [ -f "${FB_MGMT}" ]; then
+        install -m 0755 "${FB_MGMT}" "${ROOT}/proxmox-first-boot"
+      fi
+      if [ "{{ (proxmox_ai.embed_iso_in_initrd | default(true)) | bool | ternary('yes', 'no') }}" = "yes" ]; then
+        install -m 0644 "${ISO_PATH}" "${ROOT}/proxmox.iso"
+      else
+        # Stock installer initrd has USB/storage modules only. NIC drivers live on
+        # the ISO; HTTP ISO fetch needs them in the initrd or ip/wget see only lo.
+        KVER="$(ls "${ROOT}/lib/modules")"
+        test -n "${KVER}"
+        test "$(echo "${KVER}" | wc -w)" -eq 1
+        SQ="{{ role_path }}/container/{{ tempxe_proxmox_iso_entry.name }}/pve-installer.squashfs"
+        test -f "${SQ}"
+        NETMOD="${WORK}/netmods"
+        rm -rf "${NETMOD}"
+        /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/ethernet" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/usb" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/mii.ko" \
+          "usr/lib/modules/${KVER}/kernel/drivers/net/phy/realtek"
+        CATALOG="{{ role_path }}/../configure-common/files/http-iso-nic-support.json"
+        if [ -f "${CATALOG}" ]; then
+          python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("firmware_paths") or []))' "${CATALOG}" > "${WORK}/fw-paths.txt"
+          while IFS= read -r fwrel; do
+            [ -n "${fwrel}" ] || continue
+            /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" \
+              "usr/lib/firmware/${fwrel}" || true
+          done < "${WORK}/fw-paths.txt"
+        else
+          /usr/sbin/unsquashfs -d "${NETMOD}" -f -n -no-xattrs {{ tempxe_unsquashfs_processors_opt }} "${SQ}" "usr/lib/firmware/rtl_nic" || true
+        fi
+        mkdir -p "${ROOT}/lib/modules/${KVER}/kernel/drivers/net" "${ROOT}/lib/firmware"
+        cp -a "${NETMOD}/usr/lib/modules/${KVER}/kernel/drivers/net/." "${ROOT}/lib/modules/${KVER}/kernel/drivers/net/"
+        if [ -d "${NETMOD}/usr/lib/firmware" ]; then
+          cp -a "${NETMOD}/usr/lib/firmware/." "${ROOT}/lib/firmware/"
+        fi
+        /usr/sbin/depmod -b "${ROOT}" "${KVER}"
+        test -f "${ROOT}/lib/modules/${KVER}/kernel/drivers/net/ethernet/realtek/r8169.ko"
+        grep -q ' r8169$' "${ROOT}/lib/modules/${KVER}/modules.alias"
+        rm -rf "${NETMOD}"
+        mkdir -p "${ROOT}/usr/share/udhcpc" "${ROOT}/etc/udhcpc"
+        install -m 0755 "{{ role_path }}/files/udhcpc-default.script" "${ROOT}/usr/share/udhcpc/default.script"
+        ln -sf /usr/share/udhcpc/default.script "${ROOT}/etc/udhcpc/default.script"
+      fi
+
+      EMBED_ISO="{{ (proxmox_ai.embed_iso_in_initrd | default(true)) | bool | ternary('yes', 'no') }}" \
+      TEMPXE_ISO_CLIENT_CIDR="{{ tempxe_boot_ip }}/{{ tempxe_boot_prefix | default(24) }}" \
+      TEMPXE_ISO_BOOT_MAC="{{ tempxe_boot_mac | default('') }}" \
+      python3 - <<'PY'
+      import os
+      from pathlib import Path
+
+      init_file = Path("{{ role_path }}/container/proxmox-build/{{ inventory_hostname }}/root/init")
+      content = init_file.read_text(encoding="utf-8")
+      old = (
+          "    if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then\n"
+          "        debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "    fi\n"
+      )
+      new = (
+          "    if [ -f /auto-installer-mode.toml ]; then\n"
+          "        mkdir -p /mnt/.workdir/cdrom-work /mnt/.workdir/cdrom-upper /mnt/.workdir/cdrom-overlay\n"
+          "        if ! mount -t overlay -o lowerdir=/mnt,upperdir=/mnt/.workdir/cdrom-upper,workdir=/mnt/.workdir/cdrom-work none /mnt/.workdir/cdrom-overlay; then\n"
+          "            debugsh_err_reboot \"mount cdrom overlay failed\"\n"
+          "        fi\n"
+          "        cp /auto-installer-mode.toml /mnt/.workdir/cdrom-overlay/auto-installer-mode.toml || debugsh_err_reboot \"copy auto-installer mode file failed\"\n"
+          "        if [ -f /proxmox-first-boot ]; then\n"
+          "            cp /proxmox-first-boot /mnt/.workdir/cdrom-overlay/proxmox-first-boot || debugsh_err_reboot \"copy first-boot executable failed\"\n"
+          "            chmod 0755 /mnt/.workdir/cdrom-overlay/proxmox-first-boot || true\n"
+          "        fi\n"
+          "        if ! mount --bind /mnt/.workdir/cdrom-overlay /mnt/.installer-mp/cdrom; then\n"
+          "            debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "        fi\n"
+          "    else\n"
+          "        if ! mount --bind /mnt /mnt/.installer-mp/cdrom; then\n"
+          "            debugsh_err_reboot \"bind mount cdrom failed\"\n"
+          "        fi\n"
+          "    fi\n"
+      )
+      if old not in content:
+          raise SystemExit("could not patch proxmox init script for auto-installer mode overlay")
+      content = content.replace(old, new, 1)
+
+      if os.environ.get("EMBED_ISO", "yes") != "yes":
+          import re
+
+          def _safe(val, pattern):
+              val = (val or "").strip()
+              return val if re.fullmatch(pattern, val) else ""
+
+          iso_client_cidr = _safe(
+              os.environ.get("TEMPXE_ISO_CLIENT_CIDR", ""),
+              r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+",
+          )
+          iso_boot_mac = _safe(
+              os.environ.get("TEMPXE_ISO_BOOT_MAC", ""),
+              r"[0-9a-fA-F:]+",
+          ).lower()
+          marker = '    initrdisoimage="/proxmox.iso"\n\n    if [ -f $initrdisoimage ]; then'
+          fetch = (
+              '    initrdisoimage="/proxmox.iso"\n\n'
+              '    proxmox_iso_url=\n'
+              '    iso_client_cidr="' + iso_client_cidr + '"\n'
+              '    iso_boot_mac="' + iso_boot_mac + '"\n'
+              '    for par in $(cat /proc/cmdline); do\n'
+              '        case $par in\n'
+              '            proxmox-iso-url=*) proxmox_iso_url="${par#proxmox-iso-url=}" ;;\n'
+              '            BOOTIF=*) iso_boot_mac=$(echo "${par#BOOTIF=}" | sed "s/^01-//;s/^1-//;s/-/:/g" | tr "A-Z" "a-z") ;;\n'
+              '        esac\n'
+              '    done\n'
+              '    if [ ! -f "$initrdisoimage" ] && [ -n "$proxmox_iso_url" ]; then\n'
+              '        echo "bringing up network for ISO fetch"\n'
+              '        /sbin/mdev -s || true\n'
+              '        sleep 2\n'
+              '        for fn in $(find /sys/devices/* -regex "^[^\\ ]*/modalias" 2>/dev/null); do\n'
+              '            alias=$(cat "$fn" 2>/dev/null) || continue\n'
+              '            [ -n "$alias" ] || continue\n'
+              '            for mod in $(modprobe -q -R "$alias"); do\n'
+              '                modprobe -q "$mod" || true\n'
+              '            done\n'
+              '        done\n'
+              '        /sbin/mdev -s || true\n'
+              '        ip link set lo up || true\n'
+              '        echo "net devices:"\n'
+              '        ls /sys/class/net || true\n'
+              '        IFACE=\n'
+              '        if [ -n "$iso_boot_mac" ]; then\n'
+              '            for n in $(ls /sys/class/net); do\n'
+              '                [ "$n" = "lo" ] && continue\n'
+              '                addr=$(cat "/sys/class/net/$n/address" 2>/dev/null | tr "A-Z" "a-z")\n'
+              '                if [ "$addr" = "$iso_boot_mac" ]; then\n'
+              '                    IFACE="$n"\n'
+              '                    break\n'
+              '                fi\n'
+              '            done\n'
+              '        fi\n'
+              '        if [ -z "$IFACE" ]; then\n'
+              '            for n in $(ls /sys/class/net); do\n'
+              '                [ "$n" = "lo" ] && continue\n'
+              '                [ -d "/sys/class/net/$n/wireless" ] && continue\n'
+              '                IFACE="$n"\n'
+              '                break\n'
+              '            done\n'
+              '        fi\n'
+              '        echo "using iface ${IFACE:-none} mac ${iso_boot_mac:-unknown}"\n'
+              '        if [ -n "$IFACE" ]; then\n'
+              '            ip link set "$IFACE" up || true\n'
+              '            w=1\n'
+              '            while [ "$w" -le 15 ]; do\n'
+              '                [ "$(cat /sys/class/net/$IFACE/carrier 2>/dev/null)" = "1" ] && break\n'
+              '                echo "waiting for carrier on $IFACE ($w)"\n'
+              '                w=$((w + 1))\n'
+              '                sleep 1\n'
+              '            done\n'
+              '            echo "DHCP on $IFACE"\n'
+              '            udhcpc -n -q -t 10 -T 2 -i "$IFACE" -s /usr/share/udhcpc/default.script || true\n'
+              '            if ! ip addr show "$IFACE" | grep -q " inet "; then\n'
+              '                echo "DHCP did not configure $IFACE, assigning $iso_client_cidr"\n'
+              '                ip addr add "$iso_client_cidr" dev "$IFACE" || true\n'
+              '                ip link set "$IFACE" up || true\n'
+              '            fi\n'
+              '        fi\n'
+              '        ip addr; ip route\n'
+              '        echo "fetching proxmox ISO from $proxmox_iso_url"\n'
+              '        wget_ok=\n'
+              '        for try in 1 2 3 4 5; do\n'
+              '            if /usr/bin/wget -O "$initrdisoimage" "$proxmox_iso_url"; then\n'
+              '                wget_ok=1\n'
+              '                break\n'
+              '            fi\n'
+              '            echo "ISO download try $try failed, retrying"\n'
+              '            sleep 3\n'
+              '        done\n'
+              '        if [ -z "$wget_ok" ]; then\n'
+              '            debugsh_err_reboot "ISO download failed"\n'
+              '        fi\n'
+              '    fi\n\n'
+              '    if [ -f $initrdisoimage ]; then'
+          )
+          if marker not in content:
+              raise SystemExit("could not patch proxmox init script for HTTP ISO fetch")
+          content = content.replace(marker, fetch, 1)
+
+      init_file.write_text(content, encoding="utf-8")
+      PY
+
+      rm -f "${OUT}"
+      (
+        cd "${ROOT}"
+        find . -mindepth 1 -print0 | cpio --null -o -H newc --quiet | zstd -10 -T{{ tempxe_build_threads | default(0) | int }} -f -o "${OUT}"
+      )
+  become: true
+  connection: local
+  delegate_facts: true
+  when:
+    - tempxe_is_proxmox
+    - (tempxe_proxmox_rebuild_initrd | default(false) | bool) or (tempxe_proxmox_mode_file.changed or not tempxe_proxmox_embedded_initrd.stat.exists)
+
+- name: ensure podman storage roots exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ [tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list }}"
+  become: true
+  connection: local
+  delegate_facts: true
+  run_once: true
+  when: ([tempxe_podman_root, tempxe_podman_runroot] | select('truthy') | list | length) > 0
+
+- name: build image
+  ansible.builtin.shell:
+    cmd: >-
+      {% if (tempxe_build_nice | default(0) | int) != 0 %}nice -n {{ tempxe_build_nice | int }}{% endif %}
+      podman
+      {% if tempxe_podman_root | default('') | length > 0 %}--root {{ tempxe_podman_root }}{% endif %}
+      {% if tempxe_podman_runroot | default('') | length > 0 %}--runroot {{ tempxe_podman_runroot }}{% endif %}
+      build
+      --jobs {{ tempxe_build_jobs | default(1) | int }}
+      {% if (tempxe_build_cpus | default('') | string | length) > 0 %}--cpuset-cpus {{ tempxe_build_cpus }}{% endif %}
+      {% if (tempxe_build_memory | default('') | string | length) > 0 %}--memory {{ tempxe_build_memory }}{% endif %}
+      -t tempxe:rocky9 ./
+    chdir: "{{ role_path }}/container/"
+  environment: "{{ {'GOMAXPROCS': (tempxe_build_threads | string)} if (tempxe_build_threads | default(0) | int) > 0 else {} }}"
+  become: true
+  connection: local
+  delegate_facts: True
+  run_once: true
+
+- name: show podman build command
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
+  run_once: true
+
+- name: print tempxe arming report after build
+  ansible.builtin.include_tasks: tempxe_arming_report.yml
+  run_once: true
+
+- name: remind operator to use lifecycle tags
+  ansible.builtin.debug:
+    msg:
+      - "TempXE image built (tempxe:rocky9). Container is NOT started by configure_tempxe."
+      - "Review the arming report above, then:"
+      - "  start:  ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_start --limit <hosts> -e tempxe_confirm=true"
+      - "  status: ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_status"
+      - "  stop:   ansible-playbook -i <inventory> playbooks/configure-tempxe.yml --tags tempxe_stop"
+      - "Don't forget to tweak/disable your local firewall on the PXE path if needed."
+  run_once: true

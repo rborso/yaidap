@@ -1,0 +1,7 @@
+---
+- name: Prepare inventory hosts with common configuration
+  hosts: all
+  gather_facts: false
+  become: true
+  roles:
+    - configure-common

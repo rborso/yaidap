@@ -1,0 +1,114 @@
+---
+openwrt_managed: false
+openwrt_ansible_packages:
+  - python3-light
+  - python3
+
+openwrt_ddns_enabled: false
+openwrt_ddns_config_file: /etc/config/ddns
+openwrt_ddns_service_name: no-ip.com
+openwrt_ddns_update_script: ""
+openwrt_ddns_update_url: ""
+openwrt_ddns_interface: wan
+openwrt_ddns_ip_source: network
+openwrt_ddns_ip_network: wan
+# Empty: OpenWrt binds wget to ip_network (wan). Lab updater lives on LAN,
+# so openwrt_lab_acme defaults this to lan in configure_openwrt.yml.
+openwrt_ddns_bind_network: ""
+openwrt_ddns_ip_url: ""
+openwrt_ddns_use_api_check: 0
+openwrt_ddns_username: ""
+openwrt_contact_email: ""
+openwrt_dyndns_domain: ""
+openwrt_dyndns_password: ""
+# Extra exact names the lab DynDNS updater publishes alongside the DynDNS host.
+openwrt_ddns_aliases: []
+# Public zone that should resolve to this OpenWrt (A for the apex and every
+# subdomain). HTTP-01 cannot issue a wildcard certificate; nginx answers
+# ``*.domain`` on :80 and redirects to the first reverse-proxy host.
+openwrt_public_dns_domain: ""
+openwrt_public_dns_domain_enabled: false
+# When true, the DynDNS hostname HTTP/HTTPS redirects to the first reverse
+# proxy route (or openwrt_ddns_redirect_target) with an ACME certificate.
+openwrt_ddns_redirect_enabled: true
+openwrt_ddns_redirect_target: ""
+
+openwrt_reverse_proxy_engine: nginx
+openwrt_reverse_proxy_conf_file: /etc/nginx/conf.d/yaidap-reverse-proxy.conf
+openwrt_reverse_proxy_routes: []
+openwrt_uhttpd_relocate: true
+openwrt_uhttpd_http_port: 8080
+openwrt_uhttpd_https_port: 8443
+
+openwrt_router_packages:
+  - python3-light
+  - python3
+  - nginx-ssl
+  - acme
+  - ddns-scripts
+  - ddns-scripts-services
+  - curl
+  - ca-bundle
+  - drill
+  - parted
+  - e2fsprogs
+  - resize2fs
+  - ppp
+  - ppp-mod-pppoe
+  - luci-proto-ppp
+  - ddns-scripts-noip
+
+openwrt_router_packages_custom: []
+
+openwrt_wan_zone_name: wan
+openwrt_force_wan_masquerade: true
+openwrt_force_wan_mtu_fix: true
+
+openwrt_acme_config_file: /etc/config/acme
+openwrt_acme_key_type: ec256
+openwrt_acme_staging: false
+openwrt_acme_debug: 0
+openwrt_acme_wait_timeout: 120
+openwrt_acme_fail_on_missing_certs: false
+openwrt_acme_default_ca_production: https://acme-v02.api.letsencrypt.org/directory
+openwrt_acme_default_ca_staging: https://acme-staging-v02.api.letsencrypt.org/directory
+openwrt_acme_server: ""
+openwrt_acme_ca_bundle: ""
+openwrt_acme_insecure_api: false
+openwrt_acme_validate_dns_targets: true
+openwrt_acme_fail_on_dns_mismatch: true
+openwrt_acme_dns_validation_method: public
+openwrt_acme_dns_validation_resolver: "1.1.1.1"
+
+openwrt_internal_dns_enabled: false
+openwrt_internal_dns_domain: lan
+openwrt_internal_dns_upstream_servers: []
+openwrt_internal_dns_records: []
+openwrt_internal_dns_include_inventory_hosts: false
+openwrt_internal_dns_include_reverse_proxy_hosts: true
+openwrt_internal_dns_hosts_file: /tmp/hosts/ansible-internal-dns.hosts
+openwrt_internal_dns_rebind_domains: []
+openwrt_internal_dns_auto_rebind_for_effective_records: true
+
+openwrt_grow_rootfs: true
+# Extra 802.1Q VIDs to try when inventory pppoe_vlan is empty and PADI on
+# untagged WAN gets no session (some ISPs tag the PPPoE VLAN).
+openwrt_pppoe_vlan_fallbacks:
+  - ""
+
+# Lab ACME CA (Pebble) + HTTP DynDNS on the controller. Same ACME HTTP-01
+# path as Let's Encrypt; use a public DDNS provider + empty openwrt_acme_server
+# for production LE.
+openwrt_lab_acme: false
+openwrt_lab_acme_controller: virt01
+openwrt_lab_acme_listen_ip: "172.16.10.2"
+openwrt_lab_dyndns_port: 8053
+openwrt_lab_pebble_dir_port: 14000
+openwrt_lab_pebble_mgmt_port: 15000
+openwrt_lab_pebble_image: ghcr.io/letsencrypt/pebble:latest
+openwrt_lab_dns_port: 5353
+openwrt_lab_backend_host: demo-vm-rocky10
+openwrt_lab_backend_port: 8080
+openwrt_lab_dyndns_state_dir: /var/lib/yaidap-dyndns
+openwrt_lab_pebble_state_dir: /var/lib/yaidap-pebble
+openwrt_lab_backend_dir: /var/lib/yaidap-rp-backend

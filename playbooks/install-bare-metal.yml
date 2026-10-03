@@ -1,0 +1,149 @@
+---
+# Composite bare-metal OS install: arm TempXE → optional PXE reboot → wait → disarm.
+#
+# TempXE plays use connection: local on the limited target host (same pattern as
+# configure-tempxe.yml --connection local). Target SSH plays use the default connection.
+#
+# Example:
+#   ansible-playbook -i inventory/demo playbooks/install-bare-metal.yml \
+#     --tags install_bm --limit virt03 \
+#     -e tempxe_confirm=true -e install_os=true
+- name: Validate bare-metal install prerequisites
+  hosts: all
+  gather_facts: false
+  become: false
+  tags: [never, install_bm]
+  vars:
+    yaidap_emit_result: true
+    yaidap_integration_action: install_bm
+    yaidap_install_bm_ssh_user: "{{ ansible_user | default('linux') }}"
+  tasks:
+    - name: validate bare-metal install prerequisites
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: install_bm_validate.yml
+
+- name: Capture pre-install boot id on target
+  hosts: all
+  gather_facts: false
+  become: true
+  tags: [never, install_bm]
+  tasks:
+    - name: capture pre-install boot id
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: install_bm_capture_boot_id.yml
+
+- name: Arm and start TempXE on controller
+  hosts: all
+  gather_facts: false
+  become: true
+  connection: local
+  tags: [never, install_bm]
+  vars:
+    # Do not inherit the target host's discovered interpreter on connection: local.
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+    - name: arm and start tempxe for install
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: install_bm_arm_tempxe.yml
+
+- name: Reboot target into PXE install
+  hosts: all
+  gather_facts: false
+  become: true
+  tags: [never, install_bm]
+  tasks:
+    - name: reboot target into pxe install
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: install_bm_pxe_reboot.yml
+
+- name: Wait for kickstart install, handoff, and disarm TempXE
+  hosts: all
+  gather_facts: false
+  become: true
+  tags: [never, install_bm]
+  vars:
+    yaidap_install_bm_ssh_user: "{{ ansible_user | default('linux') }}"
+  tasks:
+    - name: wait for install completion and collect handoff
+      block:
+        - name: wait for kickstart install completion
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: install_bm_wait_complete.yml
+
+        - name: build install handoff payload
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: install_bm_handoff.yml
+      rescue:
+        - name: record bare-metal install failure for integration emit
+          ansible.builtin.set_fact:
+            yaidap_result_action: install_bm
+            yaidap_result_subject: "{{ inventory_hostname }}"
+            yaidap_result_phase: failed
+            yaidap_result_ok: false
+            yaidap_result_message: >-
+              {{ ansible_failed_result.msg | default('Bare-metal install failed') }}
+            yaidap_result_errors: >-
+              {{ [ansible_failed_result.msg | default('Bare-metal install failed') | string] }}
+          changed_when: false
+
+        - name: fail bare-metal install after recording integration result
+          ansible.builtin.fail:
+            msg: "{{ ansible_failed_result.msg | default('Bare-metal install failed') }}"
+      always:
+        - name: disarm tempxe after bare-metal install attempt
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: install_bm_disarm.yml
+          delegate_to: localhost
+          connection: local
+          become: true
+          vars:
+            ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+- name: Emit bare-metal install integration result
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [never, install_bm]
+  vars:
+    yaidap_emit_result: true
+    yaidap_integration_action: install_bm
+    yaidap_install_bm_target_host: >-
+      {{ (query('inventory_hostnames', ansible_limit) | list | first)
+         | default(ansible_play_hosts_all | default([]) | first | default('')) }}
+  tasks:
+    - name: set install_bm integration result facts from target host
+      ansible.builtin.set_fact:
+        yaidap_result_action: install_bm
+        yaidap_result_subject: "{{ yaidap_install_bm_target_host }}"
+        yaidap_result_phase: >-
+          {{
+            hostvars[yaidap_install_bm_target_host].yaidap_result_phase | default(
+              'ready' if (hostvars[yaidap_install_bm_target_host].yaidap_wait_for_ssh | default(false) | bool) else 'provisioned'
+            )
+          }}
+        yaidap_result_ok: "{{ hostvars[yaidap_install_bm_target_host].yaidap_result_ok | default(true) | bool }}"
+        yaidap_result_message: >-
+          {{
+            hostvars[yaidap_install_bm_target_host].yaidap_result_message | default(
+              'Bare-metal install completed and SSH reachable'
+              if (hostvars[yaidap_install_bm_target_host].yaidap_wait_for_ssh | default(false) | bool)
+              else 'Bare-metal install completed'
+            )
+          }}
+        yaidap_result_handoff: "{{ hostvars[yaidap_install_bm_target_host].yaidap_result_handoff | default(none) }}"
+        yaidap_result_errors: "{{ hostvars[yaidap_install_bm_target_host].yaidap_result_errors | default([]) }}"
+      when: (yaidap_install_bm_target_host | default('') | length) > 0
+
+    - name: emit bare-metal install integration result
+      ansible.builtin.import_role:
+        name: configure-common
+        tasks_from: integration_emit_result.yml
+      when: (yaidap_install_bm_target_host | default('') | length) > 0

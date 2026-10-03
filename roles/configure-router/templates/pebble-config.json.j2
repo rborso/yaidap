@@ -1,0 +1,12 @@
+{
+  "pebble": {
+    "listenAddress": "0.0.0.0:{{ openwrt_lab_pebble_dir_port | int }}",
+    "managementListenAddress": "0.0.0.0:{{ openwrt_lab_pebble_mgmt_port | int }}",
+    "certificate": "/test/certs/localhost/cert.pem",
+    "privateKey": "/test/certs/localhost/key.pem",
+    "httpPort": 80,
+    "tlsPort": 443,
+    "ocspResponderURL": "",
+    "externalAccountBindingRequired": false
+  }
+}

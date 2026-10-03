@@ -1,0 +1,14 @@
+---
+# OpenWrt is root over SSH; no sudo, no Python until prepare installs it.
+openwrt_managed: true
+ansible_user: root
+ansible_become: false
+ansible_python_interpreter: /usr/bin/python3
+ansible_remote_tmp: /tmp/.ansible/tmp
+ansible_shell_type: sh
+ansible_ssh_transfer_method: piped
+
+# Fictional lab-only PPPoE credentials for validate / demo. Replace with
+# ansible-vault encrypted values for production (see vault.yml.example).
+vault_openwrt_pppoe_username: "CHANGE_ME"
+vault_openwrt_pppoe_password: "CHANGE_ME"

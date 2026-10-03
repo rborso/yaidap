@@ -1,0 +1,27 @@
+# Local / generated
+.vault-pw
+**/group_vars/**/vault.yml
+!**/vault.yml.example
+*.qcow2
+*.iso
+tmp/
+plans/
+inventory/*/generated/
+inventory/demo/logs/*.log
+inventory/demo/logs/*.sh
+roles/configure-tempxe/container/
+# Accidental write target when tempxe uses CWD-relative ./roles/... from playbooks/
+playbooks/roles/
+# Accidental write target when discovery output_dir is CWD-relative from playbooks/
+playbooks/inventory/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

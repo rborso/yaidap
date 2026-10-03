@@ -1,0 +1,33 @@
+---
+# Resolve Podman argv prefix + container state for tempxe lifecycle tasks.
+
+- name: build tempxe podman command prefix
+  ansible.builtin.set_fact:
+    tempxe_podman_cmd: >-
+      podman{% if tempxe_podman_root | default('') | length > 0 %} --root {{ tempxe_podman_root }}{% endif %}{% if tempxe_podman_runroot | default('') | length > 0 %} --runroot {{ tempxe_podman_runroot }}{% endif %}
+    tempxe_container_name_effective: "{{ tempxe_container_name | default('pxe-server') }}"
+  run_once: true
+
+- name: inspect tempxe container state
+  ansible.builtin.command:
+    cmd: >-
+      {{ tempxe_podman_cmd }}
+      inspect
+      --format {% raw %}{{.State.Status}}{% endraw %}
+      {{ tempxe_container_name_effective }}
+  register: tempxe_container_inspect
+  changed_when: false
+  failed_when: false
+  become: true
+  connection: local
+  run_once: true
+
+- name: set tempxe container status fact
+  ansible.builtin.set_fact:
+    tempxe_container_status: >-
+      {{
+        (tempxe_container_inspect.stdout | trim)
+        if ((tempxe_container_inspect.rc | default(1)) == 0 and (tempxe_container_inspect.stdout | default('') | trim | length) > 0)
+        else 'absent'
+      }}
+  run_once: true

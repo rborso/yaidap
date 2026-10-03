@@ -1,0 +1,12 @@
+---
+- name: validate hypervisor role inputs
+  import_tasks: validate.yml
+  tags: [ never, validate ]
+
+- name: prepare hypervisor
+  import_tasks: prepare_hypervisor.yml
+  tags: [ never, prepare ]
+
+- name: prepare gpu passthrough on hypervisor
+  import_tasks: prepare_gpu_passthrough.yml
+  tags: [ never, prepare_gpu_passthrough ]

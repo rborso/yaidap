@@ -1,0 +1,10 @@
+---
+# Example vault variables for OpenWrt PPPoE WAN.
+#
+# Copy to vault.yml and encrypt for production:
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt inventory/demo/group_vars/routers/vault.yml
+#
+# Or set vault_openwrt_pppoe_* in group_vars/routers/main.yml for lab-only demos.
+vault_openwrt_pppoe_username: "CHANGE_ME"
+vault_openwrt_pppoe_password: "CHANGE_ME"

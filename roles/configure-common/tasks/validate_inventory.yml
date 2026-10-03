@@ -1,0 +1,196 @@
+---
+
+- name: validate network inventory definitions are unique
+  ansible.builtin.assert:
+    that:
+      - networks is sequence
+      - networks | map(attribute='network_name') | list | unique | length == networks | length
+    fail_msg: >-
+      The global networks list must be defined and every network_name must be
+      unique.
+  when: networks is defined
+  tags: [ always ]
+
+- name: validate network cidrs, gateways, and dhcp ranges
+  ansible.builtin.assert:
+    that:
+      - item.network_name | default('') | length > 0
+      - item.network_name | default('') | length <= 10
+      - item.physical_network | default('') | length > 0
+      - item.cidr | ansible.utils.ipaddr('net') | length > 0
+      - item.gw | default('') | length > 0
+      - item.cidr | ansible.utils.ipaddr('net') | length > 0 and (item.cidr | ansible.utils.network_in_usable(item.gw))
+      - >-
+        (
+          (item.dhcp_start | default('') | length == 0)
+          or
+          (
+            item.cidr | ansible.utils.ipaddr('net') | length > 0
+            and item.cidr | ansible.utils.network_in_usable(item.dhcp_start)
+          )
+        )
+      - >-
+        (
+          (item.dhcp_end | default('') | length == 0)
+          or
+          (
+            item.cidr | ansible.utils.ipaddr('net') | length > 0
+            and item.cidr | ansible.utils.network_in_usable(item.dhcp_end)
+          )
+        )
+      - >-
+        (
+          (item.dhcp_start | default('') | length == 0)
+          or
+          (item.dhcp_end | default('') | length == 0)
+          or
+          (
+            (item.dhcp_start | ansible.utils.ipaddr('int') | int)
+            <= (item.dhcp_end | ansible.utils.ipaddr('int') | int)
+          )
+        )
+    fail_msg: >-
+      Network {{ item.network_name | default('unknown') }} has invalid cidr,
+      gateway, or DHCP range values. The gateway and DHCP range must sit inside
+      the declared CIDR, and the start address must be less than or equal to
+      the end address.
+  loop: "{{ networks | default([]) }}"
+  when: networks is defined
+  tags: [ always ]
+
+- name: build list of known network names
+  ansible.builtin.set_fact:
+    configured_network_names: "{{ networks | default([]) | map(attribute='network_name') | list }}"
+  changed_when: false
+  when: networks is defined
+  tags: [ always ]
+
+- name: validate interface mappings
+  ansible.builtin.assert:
+    that:
+      - item.network_name | default('') | length > 0
+      - item.network_name in configured_network_names
+      - selected_network_cidr | length > 0
+      - >
+          (item.ip | default('', true) | string | length) == 0
+          or selected_network_cidr | ansible.utils.network_in_usable(item.ip)
+    fail_msg: >-
+      Interface {{ item.network_name | default('unknown') }} on
+      {{ inventory_hostname }} must point to a defined network; when an IP is
+      set it must be usable inside that network CIDR.
+  vars:
+    selected_network_cidr: >-
+      {{
+        networks
+        | selectattr('network_name', 'equalto', item.network_name | default(''))
+        | map(attribute='cidr')
+        | list
+        | first
+        | default('')
+      }}
+  loop: "{{ interfaces | default([]) }}"
+  when:
+    - interfaces is defined
+    - networks is defined
+  tags: [ always ]
+
+- name: validate uplink network attachments are unique per uplink
+  ansible.builtin.assert:
+    that:
+      - uplink_network_pairs | length == (uplink_network_pairs | unique | length)
+    fail_msg: >-
+      Host {{ inventory_hostname }} has duplicate (uplink, network_name) attachments:
+      {{ uplink_network_pairs }}. Each network_name may appear at most once per uplink;
+      the same L3 network on different L1 paths must use different uplink names.
+  vars:
+    uplink_network_pairs: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for nw in (uplink.networks | default([])) -%}
+          {%- set _ = out.append((uplink.name | default('')) ~ '|' ~ (nw.network_name | default(''))) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  when: (uplinks | default([]) | length) > 0
+  tags: [ always ]
+
+- name: require mac_address on physical hypervisor uplinks
+  ansible.builtin.assert:
+    that:
+      - (item.mac_address | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Uplink '{{ item.name | default('?') }}' on {{ inventory_hostname }} is
+      physical and must set mac_address. Kernel ifnames are resolved from that
+      MAC at prepare time; do not rely on interface: across OS reinstalls.
+  loop: "{{ uplinks | default([]) }}"
+  when:
+    - inventory_hostname in (groups['hypervisors'] | default([]))
+    - (item.type | default('physical') | string | lower) != 'bond'
+  tags: [ always ]
+
+- name: validate host IPs are unique per network_name
+  ansible.builtin.assert:
+    that:
+      - host_network_ips | length == (host_network_ips | unique | length)
+    fail_msg: >-
+      Host {{ inventory_hostname }} assigns the same IP more than once on a
+      network_name: {{ host_network_ips }}. Same L3 on multiple uplinks is
+      allowed, but each non-empty IP must be unique per network.
+  vars:
+    host_network_ips: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for nw in (uplink.networks | default([])) -%}
+          {%- set ip = (nw.ip | default('', true) | string | trim) -%}
+          {%- if ip | length > 0 and not (ip is regex('^\\s*\\{\\{')) -%}
+            {%- set _ = out.append((nw.network_name | default('')) ~ '|' ~ ip) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  when: (uplinks | default([]) | length) > 0
+  tags: [ always ]
+
+- name: validate storages catalog is a list of unique names
+  ansible.builtin.assert:
+    that:
+      - storages | default([]) is sequence
+      - storages | default([]) is not string
+      - (storages | default([]) | map(attribute='name') | list | unique | length) == (storages | default([]) | length)
+    fail_msg: >-
+      storages must be a list of objects with unique name fields.
+  when: storages is defined
+  tags: [ always ]
+
+- name: validate storages entry types
+  ansible.builtin.assert:
+    that:
+      - (item.name | default('') | string | length) > 0
+      - storage_type_canonical in (storage_types_all | default([]))
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} type={{ item.type | default('?') }}
+      is not supported on {{ inventory_hostname }}.
+      Allowed: {{ (storage_types_all | default([])) | join(', ') }} (alias local → dir).
+  vars:
+    storage_type_canonical: >-
+      {{
+        (storage_type_aliases | default({})).get(
+          (item.type | default('dir') | string | lower),
+          (item.type | default('dir') | string | lower)
+        )
+      }}
+  loop: "{{ storages | default([]) }}"
+  when: storages is defined
+  tags: [ always ]
+
+- name: validate storages os and hosts are lists
+  ansible.builtin.assert:
+    that:
+      - item.os is not defined or (item.os is sequence and item.os is not string)
+      - item.hosts is not defined or (item.hosts is sequence and item.hosts is not string)
+    fail_msg: >-
+      storages[].name={{ item.name | default('?') }} must use list values for
+      os: and hosts: (for example os: [rocky] or hosts: [virt03]).
+  loop: "{{ storages | default([]) }}"
+  when: storages is defined
+  tags: [ always ]

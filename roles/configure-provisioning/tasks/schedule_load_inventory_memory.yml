@@ -1,0 +1,64 @@
+---
+# Load hypervisor memory totals from inventory notes.json on the controller.
+
+- name: initialize hypervisor memory map from gathered facts
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memory_by_host: >-
+      {%- set mem = {} -%}
+      {%- for hv in (schedule_pool_hypervisors | default([])) -%}
+      {%- set gathered = hostvars[hv].schedule_hypervisor_memtotal_mib | default(0) | int -%}
+      {%- if gathered > 0 -%}
+      {%- set _ = mem.update({hv: gathered}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ mem }}
+  changed_when: false
+
+- name: slurp hypervisor notes.json from inventory trees
+  ansible.builtin.slurp:
+    src: "{{ item.0 }}/host_vars/{{ item.1 }}.notes.json"
+  delegate_to: localhost
+  connection: local
+  become: false
+  loop: "{{ ansible_inventory_sources | product(schedule_pool_hypervisors | default([])) | list }}"
+  loop_control:
+    label: "{{ item.1 }}"
+  register: schedule_hv_notes_inventory_slurp
+  failed_when: false
+  changed_when: false
+  when: (schedule_pool_hypervisors | default([]) | length) > 0
+
+- name: merge notes.json memory into hypervisor memory map
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memory_by_host: >-
+      {{
+        (schedule_hypervisor_memory_by_host | default({}))
+        | combine({
+            item.item.1: (
+              (item.content | b64decode | from_json).memory.total_kib | default(0) | int / 1024
+            ) | int
+          }, recursive=True)
+      }}
+  loop: "{{ schedule_hv_notes_inventory_slurp.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.1 | default('n/a') }}"
+  when:
+    - item.content is defined
+    - (item.content | length) > 0
+    - (schedule_hypervisor_memory_by_host.get(item.item.1, 0) | int) == 0
+
+- name: merge host_vars yaml notes memory into hypervisor memory map
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memory_by_host: >-
+      {{
+        (schedule_hypervisor_memory_by_host | default({}))
+        | combine({
+            item: (hostvars[item] | yaidap_schedule_hypervisor_memory_from_hostvars)
+          }, recursive=True)
+      }}
+  loop: "{{ schedule_pool_hypervisors | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+  when:
+    - (schedule_hypervisor_memory_by_host.get(item, 0) | int) == 0
+    - (hostvars[item] | yaidap_schedule_hypervisor_memory_from_hostvars) > 0

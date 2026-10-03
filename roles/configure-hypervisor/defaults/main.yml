@@ -1,0 +1,83 @@
+---
+allow_management_nic_rewire: false
+validate_hypervisor_vm_network_uplinks: true
+validate_hypervisor_vm_network_unique_ips: true
+
+# storages[].type aliases and per-OS allow lists (same contract as configure-common).
+# Disk-backed types default to unused in inventory so extra SSDs are not wiped.
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  fedora:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
+
+storage_types_require_disk:
+  - lvmthin
+  - lvm
+  - zfspool
+  - extend_local_lvm
+
+storage_types_all:
+  - dir
+  - nfs
+  - lvmthin
+  - lvm
+  - zfspool
+  - unused
+  - extend_local_lvm
+
+
+gpu_passthrough_host:
+  enabled: false
+  reboot_allowed: true
+  disable_nvidia_host_driver: true
+  auto_detect: true
+  auto_detect_vendor_regex: "(NVIDIA|AMD|ATI)"
+  include_audio_function: true
+  kernel_args:
+    - intel_iommu=on
+    - iommu=pt
+  pci_devices: []
+  vfio_device_ids: []
+
+hypervisor_libvirt_packages:
+  - qemu-kvm
+  - libvirt
+  - virt-install
+
+libvirt_machines_dir: /var/kvm/machines
+libvirt_images_dir: "/var/kvm/images"
+
+# Optional NFS server exports (libvirt hypervisors only).
+nfs_exports: []
+images:
+  - name: rocky-9
+    url: https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2
+  - name: rocky-10
+    url: https://download.rockylinux.org/pub/rocky/10/images/x86_64/Rocky-10-GenericCloud.latest.x86_64.qcow2
+#  - name: redhat-9
+#    url: url_here
+disks:
+  - name: bootdisk
+    disk: sda
+    bootdisk: True
+    device: 0
+    format: qcow2
+    size: 10
+    storage: local_ssd
+interfaces: []

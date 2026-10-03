@@ -1,0 +1,81 @@
+---
+provisioning_provider: libvirt
+
+# VM placement (Rocky libvirt). Use a concrete inventory hostname to pin.
+# vm_location: least-utilized
+vm_location_schedule: true
+vm_scheduling_pool: true
+hypervisor_memory_reserve_mib: 4096
+
+storage_type_aliases:
+  local: dir
+
+storage_types_by_os:
+  rocky:
+    - dir
+    - nfs
+    - unused
+  fedora:
+    - dir
+    - nfs
+    - unused
+  proxmox:
+    - dir
+    - nfs
+    - lvmthin
+    - lvm
+    - zfspool
+    - unused
+    - extend_local_lvm
+proxmox_disk_bus: virtio
+proxmox_vm_id: null
+proxmox_destroy_data: true
+proxmox_onboot: true
+proxmox_boot_order_network_first: true
+proxmox_cloud_image: true
+proxmox_cloudinit_storage: local-lvm
+raid: False
+cloudinit_user: linux
+# No default. Required for cloud-init guests and Rocky PXE kickstart.
+install_os: false
+networks:
+  default_network: 
+    cidr: 172.16.0.0/24
+    gw: 172.16.0.1/24
+    dns: 8.8.8.8
+    domain: example.lab
+    tag: ""
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: True
+    device: 0
+    format: qcow2
+    size: 15
+    storage: local_ssd
+    os: redhat-9
+interfaces:
+  - zone: external
+    interface: ens18
+    model: e1000
+    nic: 0
+    ip: "{{ ansible_host }}"
+    bridge: vmbr1
+    gw: "{{ default_network.gw }}"
+    tag: ""
+    tcp_open:
+      - 22
+    udp_open:
+      - 53
+
+gpu_passthrough:
+  enabled: false
+  auto_detect: true
+  auto_detect_vendor_regex: "(NVIDIA|AMD|ATI)"
+  include_audio_function: true
+  pci_devices: []
+
+# For virtualized OpenWrt ZTP installs, expand the ext4 root filesystem
+# inside the boot disk to match the full disk size.
+openwrt_virtualized_expand_rootfs: true
+openwrt_root_password: ""

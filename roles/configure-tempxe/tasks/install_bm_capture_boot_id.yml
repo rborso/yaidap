@@ -1,0 +1,15 @@
+---
+# Capture pre-install boot_id while the existing OS is still reachable.
+
+- name: capture pre-install boot id
+  ansible.builtin.command:
+    cmd: cat /proc/sys/kernel/random/boot_id
+  register: yaidap_install_bm_boot_id_old
+  changed_when: false
+  failed_when: false
+
+- name: record pre-install boot id fact
+  ansible.builtin.set_fact:
+    yaidap_install_bm_boot_id_before: "{{ yaidap_install_bm_boot_id_old.stdout | default('') | trim }}"
+  changed_when: false
+  when: yaidap_install_bm_boot_id_old.rc | default(1) == 0

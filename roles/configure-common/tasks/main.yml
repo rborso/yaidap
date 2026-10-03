@@ -1,0 +1,324 @@
+---
+# YAIDAP common host path: normalize inventory uplinks, validate, prepare host,
+# and optionally configure firewalld from the interface schema.
+
+- name: validate common role inputs
+  import_tasks: validate.yml
+  tags: [never, validate]
+
+- name: wait for target ssh connection
+  ansible.builtin.wait_for_connection:
+    delay: 0
+    sleep: 1
+    timeout: 60
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details, configure_hosts, configure_packages]
+  when: not (openwrt_managed | default(false) | bool)
+
+- name: wait for openwrt ssh connectivity
+  ansible.builtin.raw: "true"
+  register: openwrt_common_ssh_ready
+  until: openwrt_common_ssh_ready is succeeded
+  retries: 12
+  delay: 5
+  changed_when: false
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details, configure_hosts, configure_packages]
+  when: openwrt_managed | default(false) | bool
+
+- name: gather facts
+  ansible.builtin.setup:
+  tags: [never, destroy, configure, prepare, configure_firewalld, configure_lid_switch, check_host_details]
+  when: not (openwrt_managed | default(false) | bool)
+
+- name: normalize host interfaces from uplinks when provided
+  ansible.builtin.set_fact:
+    interfaces_effective: >-
+      {%- set normalized = [] -%}
+      {%- if (uplinks | default([]) | length) > 0 -%}
+      {%- for uplink in (uplinks | default([])) -%}
+      {%- for nw in (uplink.networks | default([])) -%}
+      {%- set _ = normalized.append({
+        'physical_network': (nw.physical_network | default(uplink.physical_network | default(''))),
+        'uplink_type': (uplink.type | default('physical')),
+        'uplink_members': (uplink.members | default([])),
+        'zone': (nw.zone | default(uplink.zone | default('external'))),
+        'model': (nw.model | default(uplink.model | default('virtio'))),
+        'cloudinit': (nw.cloudinit | default(false)),
+        'pxe': (nw.pxe | default(false)),
+        'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),
+        'network_name': (nw.network_name | default('')),
+        'uplink': (uplink.name | default('')),
+        'bridge_name': (nw.bridge_name | default(none)),
+        'vm_network': (nw.vm_network | default(false)),
+        'ip': (nw.ip | default(none)),
+        'tcp_open': (nw.tcp_open | default([])),
+        'udp_open': (nw.udp_open | default([])),
+        'services_open': (nw.services_open | default([])),
+        'infra_dhcp': (nw.infra_dhcp | default(false)),
+        'attach_mode': (nw.attach_mode | default('bridge')),
+        'tag_override': (nw.tag is defined),
+        'tag': (nw.tag if (nw.tag is defined) else ''),
+        'default_route': (nw.default_route if (nw.default_route is defined) else none),
+        'ifname': (nw.ifname | default(uplink.ifname | default(none))),
+        'interface': (nw.interface | default(uplink.interface | default((uplink.name if (uplink.type | default('physical')) == 'bond' else none))))
+      }) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ normalized }}
+      {%- else -%}
+      {{ interfaces | default([]) }}
+      {%- endif -%}
+  changed_when: false
+  tags: [never, destroy, configure, prepare, configure_firewalld, check_host_details]
+
+- name: reject nested network uplink override inside uplinks
+  ansible.builtin.assert:
+    that:
+      - item.1.uplink is not defined
+    fail_msg: >-
+      Host {{ inventory_hostname }} defines uplinks[].networks[].uplink, which is
+      not allowed. The uplink is inherited from uplinks[].name.
+  loop: "{{ (uplinks | default([])) | subelements('networks', skip_missing=True) }}"
+  when: (uplinks | default([]) | length) > 0
+  tags: [never, destroy, configure, prepare, configure_firewalld, check_host_details]
+
+- name: set interfaces to normalized effective list
+  ansible.builtin.set_fact:
+    interfaces: "{{ interfaces_effective }}"
+  changed_when: false
+  tags: [never, destroy, configure, prepare, configure_firewalld, check_host_details]
+
+- name: validate inventory network mappings
+  import_tasks: validate_inventory.yml
+  tags: [never, validate, prepare, configure, configure_firewalld, destroy, check_host_details]
+
+- name: remove cached ssh host key for target
+  ansible.builtin.known_hosts:
+    name: "{{ ansible_host }}"
+    state: absent
+    path: "{{ lookup('env', 'HOME') }}/.ssh/known_hosts"
+  # Intentional hygiene before reconnect; do not fail idempotency checks.
+  changed_when: false
+  tags: [never, destroy, configure, prepare, configure_firewalld]
+  delegate_to: 127.0.0.1
+  become: false
+  throttle: 1
+
+- name: list physical NICs with MAC addresses
+  ansible.builtin.script:
+    cmd: list_physical_nics.py
+  args:
+    executable: python3
+  register: phy_nic_map_raw
+  changed_when: false
+  tags: [never, configure, prepare, configure_firewalld]
+  when: not (openwrt_managed | default(false) | bool)
+
+- name: build mac to interface name map
+  ansible.builtin.set_fact:
+    if_list: "{{ phy_nic_map_raw.stdout | default('[]', true) | from_json }}"
+  changed_when: false
+  tags: [never, configure, prepare, configure_firewalld]
+  when:
+    - not (openwrt_managed | default(false) | bool)
+    - phy_nic_map_raw is defined
+    - phy_nic_map_raw.stdout is defined
+
+- name: make sure interfaces_dynamic is empty
+  ansible.builtin.set_fact:
+    interfaces_dynamic: []
+  changed_when: false
+  tags: [never, configure, prepare, configure_firewalld]
+
+- name: validate interface uplink override consistency
+  ansible.builtin.assert:
+    that:
+      - item.uplink is defined
+      - (item.uplink | string | length) > 0
+    fail_msg: >-
+      Interface '{{ item.network_name | default('undefined') }}' on host '{{ inventory_hostname }}'
+      has no resolved uplink. Ensure uplinks[].name is defined and each network
+      is nested under an uplink.
+  loop: "{{ interfaces | flatten(levels=1) }}"
+  when:
+    - interfaces is defined
+    - item.network_name is defined
+    - (item.network_name | string | length) > 0
+  tags: [never, configure, prepare, configure_firewalld]
+
+- name: create interfaces_dynamic for interfaces with mac_address defined
+  ansible.builtin.set_fact:
+    interfaces_dynamic: "{{ interfaces_dynamic | default([]) + [ {'ip': ip, 'ifname': ifname, 'network_name': network_name, 'infra_dhcp': infra_dhcp, 'mac_address': mac_address, 'vm_network': vm_network, 'uplink': uplink, 'physical_network': physical_network, 'bridge_name': bridge_name, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'masquerade': masquerade, 'vrrp': vrrp, 'tcp_open': tcp_open, 'udp_open': udp_open, 'services_open': services_open, 'cidr': cidr, 'gw': gw, 'dns': dns, 'domain': domain, 'tag': tag, 'default_route': default_route } ] }}"
+  loop: "{{ interfaces | flatten(levels=1) }}"
+  vars:
+    ifname: "{{ if_list | default([]) | yaidap_ifname_for_mac(item.mac_address) }}"
+    zone: "{{ item.zone }}"
+    model: "{{ item.model | default(omit) }}"
+    cloudinit: "{{ item.cloudinit | default(false) }}"
+    infra_dhcp: "{{ item.infra_dhcp | default(false) }}"
+    pxe: "{{ item.pxe | default(false) }}"
+    masquerade: "{{ item.masquerade | default(false) }}"
+    vrrp: "{{ item.vrrp | default(false) }}"
+    services_open: "{{ item.services_open }}"
+    mac_address: "{{ item.mac_address | default(omit) }}"
+    network_name: "{{ item.network_name | default(omit) }}"
+    uplink: "{{ item.uplink }}"
+    physical_network: "{{ item.physical_network | default(omit) }}"
+    vm_network: "{{ item.vm_network }}"
+    ip: "{{ item.ip }}"
+    cidr: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='cidr') | first }}"
+    gw: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='gw') | first }}"
+    dns: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='dns') | first }}"
+    domain: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='domain') | first }}"
+    tag: >-
+      {{
+        item.tag
+        if (item.tag_override | default(false) | bool)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='tag')
+          | first
+          | default('')
+        )
+      }}
+    default_route: >-
+      {{
+        item.default_route
+        if (item.default_route is defined and item.default_route is not none)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='default_route')
+          | first
+          | default(true)
+        )
+      }}
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+    tcp_open: "{{ item.tcp_open }}"
+    udp_open: "{{ item.udp_open }}"
+  tags: [never, configure, prepare, configure_firewalld]
+  changed_when: false
+  when:
+    - item.mac_address is defined
+    - item.mac_address is not none
+    - (item.mac_address | string | trim | length) > 0
+
+- name: create interfaces_dynamic for interfaces with mac_address undefined
+  ansible.builtin.set_fact:
+    interfaces_dynamic: "{{ interfaces_dynamic | default([]) + [ {'ip': ip, 'network_name': network_name, 'ifname': ifname, 'infra_dhcp': infra_dhcp, 'vm_network': vm_network, 'uplink': uplink, 'physical_network': physical_network, 'bridge_name': bridge_name, 'zone': zone, 'model': model, 'cloudinit': cloudinit, 'pxe': pxe, 'masquerade': masquerade, 'vrrp': vrrp, 'tcp_open': tcp_open, 'udp_open': udp_open, 'services_open': services_open, 'cidr': cidr, 'gw': gw, 'dns': dns, 'domain': domain, 'tag': tag, 'default_route': default_route } ] }}"
+  loop: "{{ interfaces | flatten(levels=1) }}"
+  vars:
+    ifname: >-
+      {{
+        item.interface
+        | default(
+            item.uplink
+            if ((item.uplink_type | default('physical')) | string | lower) == 'bond'
+            else omit,
+            true
+          )
+      }}
+    zone: "{{ item.zone }}"
+    model: "{{ item.model | default(omit) }}"
+    cloudinit: "{{ item.cloudinit | default(false) }}"
+    infra_dhcp: "{{ item.infra_dhcp | default(false) }}"
+    pxe: "{{ item.pxe | default(false) }}"
+    masquerade: "{{ item.masquerade | default(false) }}"
+    vrrp: "{{ item.vrrp | default(false) }}"
+    network_name: "{{ item.network_name | default(omit) }}"
+    uplink: "{{ item.uplink }}"
+    physical_network: "{{ item.physical_network | default(omit) }}"
+    vm_network: "{{ item.vm_network }}"
+    ip: "{{ item.ip }}"
+    cidr: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='cidr') | first }}"
+    gw: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='gw') | first }}"
+    dns: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='dns') | first }}"
+    domain: "{{ networks | selectattr('network_name', 'search', item.network_name | lower) | map(attribute='domain') | first }}"
+    tag: >-
+      {{
+        item.tag
+        if (item.tag_override | default(false) | bool)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='tag')
+          | first
+          | default('')
+        )
+      }}
+    default_route: >-
+      {{
+        item.default_route
+        if (item.default_route is defined and item.default_route is not none)
+        else (
+          networks
+          | selectattr('network_name', 'search', item.network_name | lower)
+          | map(attribute='default_route')
+          | first
+          | default(true)
+        )
+      }}
+    bridge_name: >-
+      {{
+        item.bridge_name
+        | default((item.uplink | string) ~ '_' ~ (item.network_name | string), true)
+      }}
+    tcp_open: "{{ item.tcp_open }}"
+    udp_open: "{{ item.udp_open }}"
+    services_open: "{{ item.services_open }}"
+  tags: [never, destroy, configure, prepare, configure_firewalld]
+  changed_when: false
+  when:
+    - item.mac_address is not defined or item.mac_address is none or (item.mac_address | string | trim | length) == 0
+
+- name: require a live NIC for every inventory MAC
+  ansible.builtin.assert:
+    that:
+      - (item.ifname | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Host {{ inventory_hostname }} has no live NIC for MAC
+      {{ item.mac_address | default('?') }}
+      (uplink={{ item.uplink | default('?') }}, network={{ item.network_name | default('?') }}).
+      Kernel ifnames are resolved from MAC at prepare time; inventory interface:
+      is ignored. Live NICs: {{ if_list | default([]) | map(attribute='ifname') | list }}.
+  loop: "{{ interfaces_dynamic | default([]) }}"
+  when:
+    - if_list is defined
+    - item.mac_address is defined
+    - item.mac_address is not none
+    - (item.mac_address | string | trim | length) > 0
+  tags: [never, configure, prepare, configure_firewalld]
+
+- name: configure hosts
+  import_tasks: configure_hosts.yml
+  tags: [never, prepare, configure_hosts]
+
+- name: configure lid switch handling
+  import_tasks: configure_lid_switch.yml
+  tags: [never, prepare, configure, configure_lid_switch]
+  when:
+    - configure_ignore_lid_switch | default(true) | bool
+    - (ansible_service_mgr | default('')) == 'systemd'
+
+- name: configure ntp
+  import_tasks: configure_ntp.yml
+  tags: [never, prepare, configure]
+  when: configure_ntp | default(false) | bool
+
+- name: configure firewalld
+  import_tasks: configure_firewalld.yml
+  tags: [never, prepare, configure, configure_firewalld]
+  when: configure_firewalld | default(false) | bool
+
+- name: install packages
+  import_tasks: configure_packages.yml
+  tags: [never, configure_packages, prepare, configure]
+  when: (ansible_facts['distribution'] | default('')) != "OpenWrt"
+
+- name: check host details
+  import_tasks: check_host_details.yml
+  tags: [never, check_host_details]

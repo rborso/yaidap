@@ -1,0 +1,18 @@
+{% set allowed_cidrs = (networks | default([]) | map(attribute='cidr') | list) %}
+Alias /answers /var/www/html/answers
+<Directory /var/www/html/answers>
+    Options Indexes FollowSymLinks
+    Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
+</Directory>
+{% for iso in tempxe_effective_isos | default(isos) %}
+Alias /{{ iso.name }} /var/pxe/{{ iso.name }}
+<Directory /var/pxe/{{ iso.name }}>
+    Options Indexes FollowSymLinks
+    Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
+</Directory>
+{% endfor %}
+Alias /proxmox /var/www/html/proxmox
+<Directory /var/www/html/proxmox>
+    Options Indexes FollowSymLinks
+    Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
+</Directory>

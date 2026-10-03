@@ -1,0 +1,30 @@
+---
+# Print arming report + generated boot-file state + container status.
+
+- name: load tempxe container facts
+  ansible.builtin.include_tasks: tempxe_container_facts.yml
+  run_once: true
+
+- name: print tempxe inventory arming report
+  ansible.builtin.include_tasks: tempxe_arming_report.yml
+  run_once: true
+
+- name: print tempxe generated boot-file summary
+  ansible.builtin.include_tasks: tempxe_mode_summary.yml
+  run_once: true
+
+- name: print tempxe container status
+  ansible.builtin.debug:
+    msg:
+      - "TempXE container '{{ tempxe_container_name_effective }}' status: {{ tempxe_container_status }}"
+      - >-
+        {{
+          'PXE is ARMED on the wire — stop with --tags tempxe_stop when finished.'
+          if (tempxe_container_status == 'running')
+          else (
+            'PXE container exists but is not running (status=' ~ tempxe_container_status ~ '); prefer --tags tempxe_stop.'
+            if (tempxe_container_status not in ['absent', ''])
+            else 'PXE container is not running (disarmed at runtime).'
+          )
+        }}
+  run_once: true

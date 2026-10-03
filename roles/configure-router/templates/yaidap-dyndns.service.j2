@@ -1,0 +1,13 @@
+[Unit]
+Description=YAIDAP lab DynDNS HTTP updater
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/yaidap/lab-dyndns.py --bind 0.0.0.0 --port {{ openwrt_lab_dyndns_port | int }} --dns-bind 127.0.0.1 --dns-port {{ openwrt_lab_dns_port | default(5353) | int }} --username {{ openwrt_ddns_username | default('yaidap', true) }} --password {{ openwrt_dyndns_password }} --state-dir {{ openwrt_lab_dyndns_state_dir }} --hosts-file /etc/hosts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

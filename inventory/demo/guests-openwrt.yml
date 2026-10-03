@@ -1,0 +1,19 @@
+---
+# Optional extra inventory file: treat openwrt01 as a libvirt guest of bck.
+# It is not in guests.yml (walkthrough guests only). Merge it when creating
+# or destroying the router VM:
+#
+#   ansible-playbook playbooks/provision-vms.yml --tags create \
+#     -i inventory/demo -i inventory/demo/guests-openwrt.yml --limit openwrt01
+#
+# Day-to-day router services use routers.yml (configure-routers.yml).
+guests:
+  hosts:
+    openwrt01:
+      ansible_host: 172.16.10.1
+      vm_location: bck
+
+external:
+  hosts:
+    bck:
+      ansible_host: 192.168.1.10

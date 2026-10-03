@@ -1,0 +1,61 @@
+---
+# Gather hypervisor memory and libvirt domain names for placement.
+
+- name: record hypervisor memory from gathered facts
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memtotal_mib: "{{ ansible_memtotal_mb | default(0) | int }}"
+  when: ansible_memtotal_mb is defined
+
+- name: load controller notes.json for hypervisor memory fallback
+  ansible.builtin.slurp:
+    src: "{{ item }}/host_vars/{{ inventory_hostname }}.notes.json"
+  delegate_to: localhost
+  connection: local
+  become: false
+  loop: "{{ ansible_inventory_sources | default([]) }}"
+  register: schedule_hv_notes_slurp
+  failed_when: false
+  changed_when: false
+  when: (schedule_hypervisor_memtotal_mib | default(0) | int) == 0
+
+- name: apply notes.json memory total when facts are unavailable
+  ansible.builtin.set_fact:
+    schedule_hypervisor_memtotal_mib: >-
+      {{
+        (
+          (
+            (schedule_hv_notes_slurp.results
+              | selectattr('content', 'defined')
+              | map(attribute='content')
+              | list
+              | first
+              | default('')
+              | b64decode
+            ) | from_json
+          ).memory.total_kib | default(0) | int / 1024
+        ) | int
+      }}
+  when:
+    - (schedule_hypervisor_memtotal_mib | default(0) | int) == 0
+    - schedule_hv_notes_slurp is defined
+    - schedule_hv_notes_slurp.results | selectattr('content', 'defined') | list | length > 0
+
+- name: list libvirt domains on hypervisor
+  ansible.builtin.command:
+    cmd: virsh list --all --name
+  register: schedule_virsh_domains
+  changed_when: false
+  failed_when: false
+  when: vm_scheduling_pool | default(true) | bool
+
+- name: store libvirt domain names on hypervisor
+  ansible.builtin.set_fact:
+    schedule_hypervisor_domains: >-
+      {{
+        schedule_virsh_domains.stdout_lines
+        | default([])
+        | map('trim')
+        | reject('equalto', '')
+        | list
+      }}
+  when: schedule_virsh_domains is defined

@@ -1,0 +1,135 @@
+{% set has_cloudinit = (interfaces | selectattr('cloudinit', 'defined') | selectattr('cloudinit') | list | length) > 0 %}
+{% set gpu_passthrough_enabled = (gpu_passthrough.enabled | default(false)) | bool %}
+{% set gpu_passthrough_devices = gpu_passthrough_devices_effective | default(gpu_passthrough.pci_devices | default([])) %}
+{% set openwrt_virtualized_mode = (openwrt_ztp_virtualized | default(false)) | bool %}
+<domain type='kvm'>
+  <name>{{ inventory_hostname }}</name>
+  <memory unit='MiB'>{{ memory }}</memory>
+  <vcpu placement='static'>{{ cores }}</vcpu>
+  <resource>
+    <partition>/machine</partition>
+  </resource>
+  <os>
+    <type>hvm</type>
+{% if (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0 and (not openwrt_virtualized_mode) %}
+    <boot dev='network'/>
+{% endif %}
+    <boot dev='hd'/>
+  </os>
+  <features>
+    <acpi/>
+    <apic/>
+  </features>
+  <cpu mode='host-passthrough' check='none' migratable='on'/>
+  <clock offset='utc'>
+    <timer name='rtc' tickpolicy='catchup'/>
+    <timer name='pit' tickpolicy='delay'/>
+    <timer name='hpet' present='no'/>
+  </clock>
+  <pm>
+    <suspend-to-mem enabled='no'/>
+    <suspend-to-disk enabled='no'/>
+  </pm>
+  <devices>
+    <emulator>{{ qemu_emulator_path | default('/usr/libexec/qemu-kvm') }}</emulator>
+{% for disk in disks %}
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='{{ disk.format }}'/>
+      <source file='{{ storage_by_name[disk.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ loop.index0 }}.{{ disk.format }}'/>
+      <target dev='vd{{ alphabet[loop.index0] }}' bus='virtio'/>
+    </disk>
+{% endfor %}
+{% if has_cloudinit %}
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img'/>
+      <backingStore/>
+      <target dev='hdb' bus='ide'/>
+      <readonly/>
+      <alias name='ide0-0-1'/>
+      <address type='drive' controller='0' bus='0' target='0' unit='1'/>
+    </disk>
+{% endif %}
+    <controller type='usb' index='0' model='ich9-ehci1'>
+      <alias name='usb'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x7'/>
+    </controller>
+    <controller type='usb' index='0' model='ich9-uhci1'>
+      <alias name='usb'/>
+      <master startport='0'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x0' multifunction='on'/>
+    </controller>
+    <controller type='usb' index='0' model='ich9-uhci2'>
+      <alias name='usb'/>
+      <master startport='2'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x1'/>
+    </controller>
+    <controller type='usb' index='0' model='ich9-uhci3'>
+      <alias name='usb'/>
+      <master startport='4'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x2'/>
+    </controller>
+    <controller type='pci' index='0' model='pci-root'>
+      <alias name='pci.0'/>
+    </controller>
+    <controller type='ide' index='0'>
+      <alias name='ide'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x01' function='0x1'/>
+    </controller>
+{% for interface in interfaces %}
+{% if (interface.attach_mode | default('bridge')) == 'direct' %}
+    <interface type='direct'>
+{% if interface.mac_address is defined and (interface.mac_address | string | trim | length) > 0 %}
+      <mac address='{{ interface.mac_address }}'/>
+{% endif %}
+      <source dev='{{ interface.ifname }}' mode='bridge'/>
+      <model type='{{ interface.model | default("virtio") }}'/>
+    </interface>
+{% else %}
+{% set bridge_name = interface.bridge_name | default(interface.network_name, true) %}
+    <interface type='bridge'>
+{% if interface.mac_address is defined and (interface.mac_address | string | trim | length) > 0 %}
+      <mac address='{{ interface.mac_address }}'/>
+{% endif %}
+      <source bridge='{{ bridge_name }}'/>
+      <model type='{{ interface.model | default("virtio") }}'/>
+{% if (interface.pxe | default(false) | bool) and ((interface.model | default('virtio')) | lower) == 'e1000' %}
+      <rom file='{{ pxe_rom_file | default("/usr/share/ipxe/qemu/pxe-e1000.rom") }}'/>
+{% endif %}
+    </interface>
+{% endif %}
+{% endfor %}
+{% if gpu_passthrough_enabled %}
+{% for pci_device in gpu_passthrough_devices %}
+{% set pci_parts = pci_device.split(':') %}
+{% set slot_function = pci_parts[2].split('.') %}
+    <hostdev mode='subsystem' type='pci' managed='yes'>
+      <source>
+        <address domain='0x{{ pci_parts[0] }}' bus='0x{{ pci_parts[1] }}' slot='0x{{ slot_function[0] }}' function='0x{{ slot_function[1] }}'/>
+      </source>
+    </hostdev>
+{% endfor %}
+{% endif %}
+    <serial type='pty'>
+      <source path='/dev/pts/1'/>
+      <target type='isa-serial' port='0'>
+        <model name='isa-serial'/>
+      </target>
+      <alias name='serial0'/>
+    </serial>
+    <console type='pty' tty='/dev/pts/1'>
+      <source path='/dev/pts/1'/>
+      <target type='serial' port='0'/>
+      <alias name='serial0'/>
+    </console>
+    <graphics type='vnc' autoport='yes' listen='0.0.0.0'>
+      <listen type='address' address='0.0.0.0'/>
+    </graphics>
+    <audio id='1' type='none'/>
+    <video>
+      <model type='vga' vram='16384' heads='1' primary='yes'/>
+      <alias name='video0'/>
+      <address type='pci' domain='0x0000' bus='0x00' slot='0x02' function='0x0'/>
+    </video>
+  </devices>
+</domain>

@@ -1,0 +1,36 @@
+---
+# Build integration handoff after bare-metal install.
+
+- name: build bare-metal install handoff from inventory
+  ansible.builtin.import_role:
+    name: configure-common
+    tasks_from: integration_handoff_from_inventory.yml
+  vars:
+    yaidap_handoff_host: "{{ inventory_hostname }}"
+
+- name: wait for ssh readiness when integration requested
+  ansible.builtin.import_role:
+    name: configure-common
+    tasks_from: integration_wait_for_ssh.yml
+  when: yaidap_wait_for_ssh | default(false) | bool
+
+- name: set bare-metal install integration result facts
+  ansible.builtin.set_fact:
+    yaidap_result_action: install_bm
+    yaidap_result_subject: "{{ inventory_hostname }}"
+    yaidap_result_phase: >-
+      {{
+        'ready'
+        if (yaidap_wait_for_ssh | default(false) | bool)
+        else (yaidap_result_phase | default('provisioned'))
+      }}
+    yaidap_result_ok: "{{ yaidap_result_ok | default(true) | bool }}"
+    yaidap_result_message: >-
+      {{
+        yaidap_result_message | default(
+          'Bare-metal install completed and SSH reachable'
+          if (yaidap_wait_for_ssh | default(false) | bool)
+          else 'Bare-metal install completed'
+        )
+      }}
+  changed_when: false

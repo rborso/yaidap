@@ -1,0 +1,144 @@
+---
+- name: require vm_location for openwrt rootfs grow
+  ansible.builtin.assert:
+    that:
+      - (vm_location | default('') | string | length) > 0
+      - (disks | default([]) | length) > 0
+      - (disks[0].storage | default('') | string | length) > 0
+    fail_msg: >-
+      openwrt_grow_rootfs needs vm_location and disks[0].storage so the
+      hypervisor can blockresize the qcow2.
+
+- name: resolve hypervisor connection for disk grow
+  ansible.builtin.set_fact:
+    openwrt_grow_hv_host: "{{ hostvars[vm_location].ansible_host | default(vm_location) }}"
+    openwrt_grow_disk_path: >-
+      {{
+        (
+          (
+            storages | default([])
+            | selectattr('name', 'equalto', disks[0].storage)
+            | map(attribute='path')
+            | list
+          ) + ['/opt/local']
+        ) | first
+        ~ '/' ~ inventory_hostname ~ '/' ~ inventory_hostname ~ '_disk0.'
+        ~ (disks[0].format | default('qcow2'))
+      }}
+    openwrt_grow_target_gb: "{{ disks[0].size | default(4) | int }}"
+  changed_when: false
+
+- name: enlarge openwrt disk to inventory size
+  ansible.builtin.shell: |
+    set -eu
+    DISK_PATH={{ openwrt_grow_disk_path | quote }}
+    DOMAIN={{ inventory_hostname | quote }}
+    TARGET_BYTES=$(( {{ openwrt_grow_target_gb | int }} * 1024 * 1024 * 1024 ))
+    CURRENT="$(qemu-img info --force-share --output=json "$DISK_PATH" | python3 -c 'import json,sys; print(json.load(sys.stdin)["virtual-size"])')"
+    if [ "$CURRENT" -ge "$TARGET_BYTES" ]; then
+      echo ALREADY
+      exit 0
+    fi
+    if virsh list --name | grep -qx "$DOMAIN"; then
+      virsh blockresize "$DOMAIN" "$DISK_PATH" {{ openwrt_grow_target_gb | int }}G
+    else
+      qemu-img resize "$DISK_PATH" {{ openwrt_grow_target_gb | int }}G
+    fi
+    echo CHANGED
+  args:
+    executable: /bin/sh
+  delegate_to: "{{ vm_location }}"
+  become: true
+  register: openwrt_grow_qemu_resize
+  changed_when: "'CHANGED' in (openwrt_grow_qemu_resize.stdout | default(''))"
+
+- name: install parted and e2fsprogs when missing
+  ansible.builtin.shell: |
+    set -eu
+    missing=""
+    for pkg in parted e2fsprogs resize2fs; do
+      if opkg list-installed 2>/dev/null | awk '{print $1}' | grep -qx "$pkg"; then
+        continue
+      fi
+      missing="$missing $pkg"
+    done
+    missing="$(printf '%s' "$missing" | sed 's/^ //')"
+    if [ -z "$missing" ]; then
+      exit 0
+    fi
+    opkg update >/dev/null 2>&1 || true
+    opkg install $missing
+    echo CHANGED
+  args:
+    executable: /bin/sh
+  register: openwrt_grow_tools
+  changed_when: "'CHANGED' in (openwrt_grow_tools.stdout | default(''))"
+
+- name: grow openwrt partition 2 and ext4 to the virtio disk
+  ansible.builtin.shell: |
+    set -eu
+    if [ ! -b /dev/vda2 ]; then
+      echo SKIP_NO_VDA2
+      exit 0
+    fi
+    if command -v partx >/dev/null 2>&1; then
+      partx -u /dev/vda >/dev/null 2>&1 || true
+    fi
+    parted -s /dev/vda resizepart 2 100% || true
+    RESIZE2FS="$(command -v resize2fs || true)"
+    [ -n "$RESIZE2FS" ] || RESIZE2FS=/usr/sbin/resize2fs
+    OUT="$("$RESIZE2FS" /dev/vda2 2>&1)" || {
+      echo "$OUT"
+      echo ONLINE_RESIZE_UNSUPPORTED
+      exit 42
+    }
+    echo "$OUT"
+    df -h / | tail -n1
+    case "$OUT" in
+      *"Nothing to do"*) echo ALREADY ;;
+      *) echo CHANGED ;;
+    esac
+  args:
+    executable: /bin/sh
+  register: openwrt_grow_online
+  changed_when: "'CHANGED' in (openwrt_grow_online.stdout | default(''))"
+  failed_when: false
+
+- name: expand openwrt rootfs offline when online resize is unsupported
+  ansible.builtin.shell: |
+    set -euo pipefail
+    DISK_PATH="{{ openwrt_grow_disk_path }}"
+    virsh destroy {{ inventory_hostname }} >/dev/null 2>&1 || true
+    sleep 2
+    QEMU_NBD_BIN="$(command -v qemu-nbd)"
+    RESIZE2FS_BIN="$(command -v resize2fs)"
+    cleanup() {
+      "${QEMU_NBD_BIN}" --disconnect /dev/nbd0 >/dev/null 2>&1 || true
+    }
+    trap cleanup EXIT
+    modprobe nbd max_part=8 >/dev/null 2>&1 || true
+    "${QEMU_NBD_BIN}" --disconnect /dev/nbd0 >/dev/null 2>&1 || true
+    "${QEMU_NBD_BIN}" --connect=/dev/nbd0 "${DISK_PATH}"
+    sleep 1
+    parted -s /dev/nbd0 resizepart 2 100% || true
+    e2fsck -fy /dev/nbd0p2 || true
+    "${RESIZE2FS_BIN}" /dev/nbd0p2
+    cleanup
+    trap - EXIT
+    virsh start {{ inventory_hostname }}
+    echo CHANGED
+  args:
+    executable: /bin/sh
+  delegate_to: "{{ vm_location }}"
+  become: true
+  register: openwrt_grow_offline
+  changed_when: "'CHANGED' in (openwrt_grow_offline.stdout | default(''))"
+  when: (openwrt_grow_online.rc | default(0) | int) == 42
+
+- name: wait for openwrt ssh after offline rootfs grow
+  ansible.builtin.wait_for_connection:
+    delay: 3
+    sleep: 3
+    timeout: 120
+  when: openwrt_grow_offline is changed
+

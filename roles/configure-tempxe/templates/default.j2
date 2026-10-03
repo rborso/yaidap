@@ -1,0 +1,128 @@
+{% set pve = proxmox_ai | default({}) %}
+{% set discovery = tempxe_discovery | default({}) %}
+{% set openwrt_ztp = tempxe_openwrt_ztp | default({}) %}
+{% set openwrt_mode = (openwrt_ztp.mode | default('baremetal') | lower) %}
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set install_enabled = install_os | default(false) | bool %}
+{% set is_discovery = discovery.enabled | default(false) %}
+{% set discovery_reboot = discovery.reboot_after_discovery | default(false) | bool %}
+{% set pxe_armed = install_enabled or is_discovery %}
+{% set is_openwrt_ztp = (openwrt_ztp.enabled | default(false)) and (openwrt_mode not in ['virtualized', 'virtualized_qcow', 'virtualized_qcow_cloudinit']) %}
+{% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
+{% set render_pxelinux = legacy or (tempxe_render_pxelinux | default(false)) %}
+{% set render_grub = (not legacy) and not (tempxe_render_pxelinux | default(false)) %}
+{% if render_pxelinux %}
+{% if is_openwrt_ztp %}
+{% if install_enabled %}
+default openwrt-ztp
+{% else %}
+default local
+{% endif %}
+prompt 0
+timeout 10
+{% elif is_discovery %}
+default discovery
+prompt 0
+timeout 10
+{% else %}
+{# Headless/fake-BM installs: skip vesamenu (needs VGA) and boot kickstart immediately. #}
+{% if install_enabled %}
+default linux
+prompt 0
+timeout 10
+{% else %}
+default local
+prompt 0
+timeout 10
+{% endif %}
+{% endif %}
+
+#INSTALL_START
+{% if is_discovery %}
+label discovery
+  menu label ^Discover Hardware (no install)
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }}{% if not discovery_reboot %} inst.sshd{% endif %} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+{% elif install_enabled %}
+{% if is_openwrt_ztp %}
+label openwrt-ztp
+  menu label ^Install OpenWrt (ZTP)
+  menu default
+  kernel openwrt/{{ inventory_hostname }}/vmlinuz
+  append initrd=openwrt/{{ inventory_hostname }}/initramfs.cpio.gz ip=dhcp console=tty0 console=ttyS0,115200n8
+{% elif is_proxmox_ai %}
+# Proxmox AI requires the host-specific iPXE script (HTTP embedded initrd).
+# Prefer dnsmasq dhcp-boot/pxe-service -> boot-{{ inventory_hostname }}.ipxe.
+# This pxelinux entry cannot load the multi-GB embedded initrd over TFTP.
+label proxmox-auto
+  menu label ^Install {{ os }} (auto) — use iPXE boot-{{ inventory_hostname }}.ipxe
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp ro ramdisk_size=16777216 rw quiet splash=silent proxmox-start-auto-installer
+{% else %}
+label linux
+  menu label ^Install {{ os }}
+  menu default
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0 console=ttyS0,115200n8
+{% endif %}
+{% endif %}
+#INSTALL_END
+label local
+  menu label Boot from ^local drive
+  localboot 0xffff
+{% if not is_proxmox_ai and not is_discovery and not is_openwrt_ztp %}
+label rescue
+  menu label ^Rescue installed system
+  kernel {{ os }}/vmlinuz
+  append initrd={{ os }}/initrd.img rescue
+{% endif %}
+{% elif render_grub %}
+{% if pxe_armed %}
+set default=0
+set timeout=60
+{% else %}
+set timeout=5
+{% endif %}
+#INSTALL_START
+{% if is_discovery %}
+menuentry 'discover hardware (no install)' {
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/discovery-ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }}{% if not discovery_reboot %} inst.sshd{% endif %} ramdisk_size=16777216 console=tty0 console=ttyS0,115200
+    initrdefi (http,{{ pxe_server_ip }})/{{ os }}/images/pxeboot/initrd.img
+}
+{% elif install_enabled %}
+{% if is_openwrt_ztp %}
+menuentry 'install openwrt (ztp)' {
+    linuxefi openwrt/{{ inventory_hostname }}/vmlinuz ip=dhcp console=tty0 console=ttyS0,115200n8
+    initrdefi openwrt/{{ inventory_hostname }}/initramfs.cpio.gz
+}
+{% elif is_proxmox_ai %}
+{% set embed_iso = pve.embed_iso_in_initrd | default(true) | bool %}
+{% set proxmox_iso_url = 'http://' ~ pxe_server_ip ~ '/' ~ os ~ '.iso' %}
+{% set ramdisk_kb = pve.ramdisk_size_kb | default(0) | int %}
+{% if ramdisk_kb == 0 %}
+{% set ramdisk_kb = 3145728 if embed_iso else 3670016 %}
+{% endif %}
+{% set pxe_bootif = (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='mac_address') | first | default('') | lower | replace(':', '-')) %}
+menuentry 'install {{ os }} (auto)' {
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp{% if pxe_bootif %} BOOTIF=01-{{ pxe_bootif }}{% endif %} ro ramdisk_size={{ ramdisk_kb }} rw quiet splash=silent proxmox-start-auto-installer{% if not embed_iso %} proxmox-iso-url={{ proxmox_iso_url }}{% endif %}
+
+    initrdefi (http,{{ pxe_server_ip }})/proxmox/{{ inventory_hostname }}/initrd.withiso.ai.img
+}
+{% else %}
+menuentry 'install {{ os }}' {
+    linuxefi (tftp,{{ pxe_server_ip }})/{{ os }}/vmlinuz ip=dhcp inst.ks=http://{{ pxe_server_ip }}/ks/{{ inventory_hostname }}.cfg inst.stage2=http://{{ pxe_server_ip }}/{{ os }} inst.sshd rd.lvm=0 rd.dm=0 rd.md=0 rd.multipath=0 rd.driver.blacklist=nouveau,nvidia,nvidiafb modprobe.blacklist=nouveau,nvidia,nvidiafb nouveau.modeset=0 plymouth.enable=0 systemd.mask=systemd-hwdb-update.service systemd.mask=NetworkManager-wait-online.service systemd.mask=systemd-networkd-wait-online.service systemd.debug-shell=1 udev.event_timeout=30 rd.udev.event_timeout=30 ramdisk_size=16777216 console=tty0 console=ttyS0,115200n8
+    initrdefi (http,{{ pxe_server_ip }})/{{ os }}/images/pxeboot/initrd.img
+}
+{% endif %}
+{% endif %}
+#INSTALL_END
+{% if not pxe_armed %}
+menuentry 'Local disk' {
+    insmod chain
+    search --set=root --file /EFI/{{ os.split('-') | first }}/grubx64.efi
+    chainloader /EFI/{{ os.split('-') | first }}/grubx64.efi
+}
+{% endif %}
+{% endif %}

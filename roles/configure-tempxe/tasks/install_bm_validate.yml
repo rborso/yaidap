@@ -1,0 +1,31 @@
+---
+# Validate prerequisites for composite bare-metal install.
+
+- name: apply yaidap_confirm alias for tempxe and install flags
+  ansible.builtin.set_fact:
+    tempxe_confirm: "{{ tempxe_confirm | default(false) | bool or yaidap_confirm | default(false) | bool }}"
+    install_os: "{{ install_os | default(false) | bool or yaidap_confirm | default(false) | bool }}"
+  changed_when: false
+
+- name: require explicit tempxe confirm for bare-metal install
+  ansible.builtin.assert:
+    that:
+      - tempxe_confirm | default(false) | bool
+    fail_msg: >-
+      Refusing bare-metal install for {{ inventory_hostname }} without
+      -e tempxe_confirm=true (or -e yaidap_confirm=true).
+
+- name: require install_os for bare-metal install
+  ansible.builtin.assert:
+    that:
+      - install_os | default(false) | bool
+    fail_msg: >-
+      Refusing bare-metal install for {{ inventory_hostname }} without
+      -e install_os=true (or -e yaidap_confirm=true).
+
+- name: require ansible_host for bare-metal install target
+  ansible.builtin.assert:
+    that:
+      - (ansible_host | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Host {{ inventory_hostname }} must define ansible_host before install_bm.

@@ -1,0 +1,98 @@
+---
+# Resolve vm_location for schedulable guests (serial loop on localhost).
+
+- name: determine guest batch for scheduling
+  ansible.builtin.set_fact:
+    schedule_target_guests: >-
+      {{
+        (
+          groups['guests']
+          | intersect(query('inventory_hostnames', ansible_limit))
+          | sort
+        )
+        if (ansible_limit | default('') | string | trim | length) > 0
+        else (groups['guests'] | default([]) | sort)
+      }}
+    schedule_pool_hypervisors: >-
+      {{ hostvars | yaidap_schedule_pool_hypervisors(groups) }}
+    schedule_placement_state: >-
+      {{
+        hostvars
+        | yaidap_schedule_baseline_state(
+            groups,
+            hypervisor_memory_reserve_mib | default(4096) | int,
+            memory | default(3072) | int
+          )
+      }}
+    schedule_assignments: []
+    schedule_unplaced_guests: []
+    schedule_persisted_guests: []
+  changed_when: false
+
+- name: load hypervisor memory from inventory notes when gather was skipped
+  ansible.builtin.include_tasks: schedule_load_inventory_memory.yml
+
+- name: skip scheduling when no libvirt pool hypervisors exist
+  ansible.builtin.debug:
+    msg: >-
+      No Rocky libvirt hypervisors in vm scheduling pool; skipping placement
+      (guests must set an explicit vm_location).
+  when: schedule_pool_hypervisors | length == 0
+
+- name: place each schedulable guest in batch order
+  ansible.builtin.include_tasks: schedule_place_one_guest.yml
+  loop: "{{ schedule_target_guests | default([]) }}"
+  loop_control:
+    loop_var: schedule_guest
+    label: "{{ schedule_guest }}"
+  when:
+    - schedule_pool_hypervisors | length > 0
+    - hostvars | yaidap_schedule_guest_is_schedulable(schedule_guest)
+
+- name: show vm placement report
+  ansible.builtin.include_tasks: schedule_report.yml
+
+- name: fail when schedulable guests could not be placed
+  ansible.builtin.assert:
+    that:
+      - schedule_unplaced_guests | default([]) | length == 0
+    fail_msg: >-
+      VM placement failed for:
+      {{ schedule_unplaced_guests | join('\n') }}
+  when: schedule_pool_hypervisors | length > 0
+
+- name: apply resolved vm_location to in-memory inventory for create
+  ansible.builtin.set_fact:
+    vm_location: "{{ item.hypervisor }}"
+  delegate_to: "{{ item.guest }}"
+  delegate_facts: true
+  loop: "{{ schedule_assignments | default([]) }}"
+  loop_control:
+    label: "{{ item.guest | default('n/a') }}"
+  when:
+    - schedule_persist | default(false) | bool
+    - not (schedule_dry_run | default(false) | bool)
+    - (item.source | default('')) == 'least-utilized'
+
+- name: capture placement table for integration result emission
+  ansible.builtin.set_fact:
+    yaidap_result_placement:
+      assignments: "{{ schedule_assignments | default([]) }}"
+      unplaced: "{{ schedule_unplaced_guests | default([]) }}"
+  changed_when: false
+
+- name: capture primary vm_location for integration result emission
+  ansible.builtin.set_fact:
+    yaidap_result_vm_location: >-
+      {{
+        (
+          schedule_assignments | default([])
+          | selectattr('guest', 'equalto', (schedule_target_guests | default([]) | first))
+          | map(attribute='hypervisor')
+          | list
+          | first
+          | default(hostvars[(schedule_target_guests | default([]) | first)].vm_location | default(''))
+        )
+      }}
+  changed_when: false
+  when: (schedule_target_guests | default([]) | length) > 0

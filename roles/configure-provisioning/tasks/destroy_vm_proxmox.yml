@@ -1,0 +1,85 @@
+---
+
+- name: validate proxmox destroy input
+  ansible.builtin.assert:
+    that:
+      - vm_location is defined
+    fail_msg: "Proxmox destroy requires vm_location."
+
+- name: lookup proxmox vmid by vm name
+  ansible.builtin.shell:
+    cmd: "qm list | awk '$2==\"{{ inventory_hostname }}\" {print $1; exit}'"
+  register: proxmox_destroy_existing_vmid
+  changed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+
+- name: set effective proxmox vmid for destroy
+  ansible.builtin.set_fact:
+    proxmox_destroy_vmid_effective: >-
+      {{
+        (proxmox_vm_id | string | trim)
+        if (proxmox_vm_id is defined and proxmox_vm_id is not none and (proxmox_vm_id | string | trim | length) > 0)
+        else (proxmox_destroy_existing_vmid.stdout | default('') | trim)
+      }}
+    proxmox_destroy_data_effective: "{{ (destroy_data if destroy_data is defined else (proxmox_destroy_data | default(true))) | bool }}"
+  changed_when: false
+
+- name: check proxmox vm state before destroy
+  ansible.builtin.command:
+    cmd: "qm status {{ proxmox_destroy_vmid_effective }}"
+  register: proxmox_destroy_state
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when: proxmox_destroy_vmid_effective | string | length > 0
+
+- name: stop proxmox vm when running
+  ansible.builtin.command:
+    cmd: "qm stop {{ proxmox_destroy_vmid_effective }}"
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_destroy_vmid_effective | string | length > 0
+    - proxmox_destroy_state.rc == 0
+    - "'running' in (proxmox_destroy_state.stdout | lower)"
+
+- name: destroy proxmox vm and disks
+  ansible.builtin.command:
+    argv:
+      - qm
+      - destroy
+      - "{{ proxmox_destroy_vmid_effective }}"
+      - --destroy-unreferenced-disks
+      - "1"
+      - --purge
+      - "1"
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_destroy_vmid_effective | string | length > 0
+    - proxmox_destroy_state.rc == 0
+    - proxmox_destroy_data_effective
+
+- name: destroy proxmox vm keeping disks
+  ansible.builtin.command:
+    argv:
+      - qm
+      - destroy
+      - "{{ proxmox_destroy_vmid_effective }}"
+      - --purge
+      - "1"
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true
+  when:
+    - proxmox_destroy_vmid_effective | string | length > 0
+    - proxmox_destroy_state.rc == 0
+    - not proxmox_destroy_data_effective
+
+- name: remove proxmox cicustom network snippet
+  ansible.builtin.file:
+    path: "/var/lib/vz/snippets/yaidap-{{ inventory_hostname }}-network.yaml"
+    state: absent
+  delegate_to: "{{ vm_location }}"
+  delegate_facts: true

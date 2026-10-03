@@ -1,0 +1,904 @@
+---
+- name: resolve pppoe vault credentials into ztp wan
+  ansible.builtin.set_fact:
+    tempxe_openwrt_ztp: >-
+      {{
+        tempxe_openwrt_ztp | combine({
+          'wan': {
+            'pppoe_username': vault_openwrt_pppoe_username | default(tempxe_openwrt_ztp.wan.pppoe_username | default('')),
+            'pppoe_password': vault_openwrt_pppoe_password | default(tempxe_openwrt_ztp.wan.pppoe_password | default(''))
+          }
+        }, recursive=True)
+      }}
+  no_log: true
+  when:
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (vault_openwrt_pppoe_username | default('') | string | length) > 0
+
+- name: validate manual openwrt reverse proxy route list type
+  ansible.builtin.assert:
+    that:
+      - openwrt_reverse_proxy_routes is sequence
+      - openwrt_reverse_proxy_routes is not string
+    fail_msg: openwrt_reverse_proxy_routes must be a list of route objects.
+
+- name: validate openwrt reverse proxy engine
+  ansible.builtin.assert:
+    that:
+      - (openwrt_reverse_proxy_engine | default('nginx')) == 'nginx'
+    fail_msg: openwrt_reverse_proxy_engine must be nginx.
+
+- name: validate manual openwrt reverse proxy routes
+  ansible.builtin.assert:
+    that:
+      - item.host | default('') | length > 0
+      - item.backend_host | default('') | length > 0
+      - (item.backend_port | int) >= 1
+      - (item.backend_port | int) <= 65535
+      - (item.backend_scheme | default('http')) in ['http', 'https']
+    fail_msg: >-
+      Invalid openwrt_reverse_proxy_routes entry {{ item | to_nice_json }}.
+      Required keys: host, backend_host, backend_port.
+  loop: "{{ openwrt_reverse_proxy_routes }}"
+
+- name: initialize reverse proxy route list
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_routes_effective: []
+  changed_when: false
+
+- name: force typed reverse proxy route fields
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_routes_effective: >-
+      {{
+        (openwrt_reverse_proxy_routes_effective | default([]))
+        + [{
+          'host': item.host,
+          'backend_host': item.backend_host,
+          'backend_port': (item.backend_port | int),
+          'backend_scheme': item.backend_scheme | default('http'),
+          'acme': (item.acme | default(true)) | bool
+        }]
+      }}
+  loop: "{{ openwrt_reverse_proxy_routes | default([]) }}"
+  changed_when: false
+
+- name: validate reverse proxy route host uniqueness
+  ansible.builtin.assert:
+    that:
+      - (openwrt_reverse_proxy_routes_effective | map(attribute='host') | list | unique | length) == (openwrt_reverse_proxy_routes_effective | length)
+    fail_msg: openwrt_reverse_proxy_routes contains duplicate host values.
+
+- name: reject wildcard reverse proxy hosts
+  ansible.builtin.assert:
+    that:
+      - (openwrt_reverse_proxy_routes_effective | map(attribute='host') | select('search', '\\*') | list | length) == 0
+    fail_msg: Wildcard reverse proxy hosts are not supported by the ACME webroot flow.
+
+- name: set reverse proxy host lists
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_hosts: "{{ openwrt_reverse_proxy_routes_effective | map(attribute='host') | list }}"
+    openwrt_reverse_proxy_acme_hosts: >-
+      {{
+        openwrt_reverse_proxy_routes_effective
+        | selectattr('acme')
+        | map(attribute='host')
+        | list
+      }}
+    openwrt_ddns_username_effective: >-
+      {{
+        (openwrt_ddns_username | default('') | string | trim)
+        if ((openwrt_ddns_username | default('') | string | trim | length) > 0)
+        else (openwrt_contact_email | default('yaidap'))
+      }}
+    openwrt_ddns_bind_network_effective: >-
+      {{
+        (openwrt_ddns_bind_network | default('') | string | trim)
+        if ((openwrt_ddns_bind_network | default('') | string | trim | length) > 0)
+        else ('lan' if (openwrt_lab_acme | default(false) | bool) else '')
+      }}
+    openwrt_ddns_update_url_effective: >-
+      {%- set u = (openwrt_ddns_update_url | default('') | string) -%}
+      {%- if (u | trim | length) == 0 or ('[USERNAME]' in u) -%}
+      {{ u }}
+      {%- elif '?' in u -%}
+      {{ u }}&username=[USERNAME]&password=[PASSWORD]
+      {%- else -%}
+      {{ u }}?username=[USERNAME]&password=[PASSWORD]
+      {%- endif -%}
+    openwrt_acme_server_effective: >-
+      {{
+        (openwrt_acme_server | default('') | string | trim)
+        if ((openwrt_acme_server | default('') | string | trim | length) > 0)
+        else (
+          openwrt_acme_default_ca_staging
+          if (openwrt_acme_staging | bool)
+          else openwrt_acme_default_ca_production
+        )
+      }}
+    openwrt_acme_domain_dir_suffix: "{{ '_ecc' if (openwrt_acme_key_type | string | regex_search('^ec')) else '' }}"
+  changed_when: false
+
+- name: derive dyndns hostname redirect target
+  ansible.builtin.set_fact:
+    openwrt_ddns_redirect_host_effective: >-
+      {{
+        (openwrt_dyndns_domain | default('') | string | lower | trim)
+        if (
+          (openwrt_ddns_enabled | default(false) | bool)
+          and (openwrt_ddns_redirect_enabled | default(true) | bool)
+          and ((openwrt_dyndns_domain | default('') | string | trim | length) > 0)
+        )
+        else ''
+      }}
+    openwrt_ddns_redirect_target_effective: >-
+      {{
+        (openwrt_ddns_redirect_target | default('') | string | trim)
+        if ((openwrt_ddns_redirect_target | default('') | string | trim | length) > 0)
+        else ((openwrt_reverse_proxy_hosts | default([]))[0] | default(''))
+      }}
+    openwrt_public_dns_domain_effective: >-
+      {{
+        (openwrt_public_dns_domain | default('') | string | lower | trim)
+        if (
+          (openwrt_public_dns_domain_enabled | default(false) | bool)
+          and ((openwrt_public_dns_domain | default('') | string | trim | length) > 0)
+        )
+        else ''
+      }}
+  changed_when: false
+
+- name: derive http redirect host list
+  ansible.builtin.set_fact:
+    openwrt_http_redirect_hosts_effective: >-
+      {%- set hosts = [] -%}
+      {%- set target = (openwrt_ddns_redirect_target_effective | default('') | lower) -%}
+      {%- set routes = (openwrt_reverse_proxy_hosts | default([])) | map('lower') | list -%}
+      {%- if (openwrt_ddns_redirect_host_effective | default('') | length) > 0
+            and (target | length) > 0
+            and (openwrt_ddns_redirect_host_effective | lower) != target -%}
+      {%- set _ = hosts.append(openwrt_ddns_redirect_host_effective | lower) -%}
+      {%- endif -%}
+      {%- if (openwrt_public_dns_domain_effective | default('') | length) > 0
+            and (target | length) > 0
+            and (openwrt_public_dns_domain_effective | lower) != target
+            and (openwrt_public_dns_domain_effective | lower) not in routes
+            and (openwrt_public_dns_domain_effective | lower) not in hosts -%}
+      {%- set _ = hosts.append(openwrt_public_dns_domain_effective | lower) -%}
+      {%- endif -%}
+      {{ hosts }}
+  changed_when: false
+
+- name: include redirect hostnames in acme issuance list
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_acme_hosts: "{{ (openwrt_reverse_proxy_acme_hosts + openwrt_http_redirect_hosts_effective) | unique | list }}"
+  changed_when: false
+
+- name: require dyndns settings when ddns is enabled
+  ansible.builtin.assert:
+    that:
+      - openwrt_contact_email | default('') | length > 0
+      - openwrt_dyndns_password | default('') | length > 0
+      - openwrt_dyndns_domain | default('') | length > 0
+    fail_msg: >-
+      openwrt_ddns_enabled=true requires openwrt_contact_email,
+      openwrt_dyndns_password, and openwrt_dyndns_domain.
+  when: openwrt_ddns_enabled | default(false) | bool
+
+- name: require ACME contact email when certificates are requested
+  ansible.builtin.assert:
+    that:
+      - openwrt_contact_email | default('') | length > 0
+    fail_msg: openwrt_contact_email is required when reverse proxy ACME hosts are set.
+  when: openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: derive effective openwrt package list
+  ansible.builtin.set_fact:
+    openwrt_router_packages_effective: >-
+      {{
+        (
+          (openwrt_router_packages_custom | default([]))
+          if ((openwrt_router_packages_custom | default([]) | length) > 0)
+          else (openwrt_router_packages | default([]))
+        ) | unique
+      }}
+  changed_when: false
+
+- name: detect missing openwrt packages from installed set
+  ansible.builtin.shell: |
+    set -eu
+    missing=""
+    for pkg in {{ openwrt_router_packages_effective | join(' ') }}; do
+      if opkg list-installed 2>/dev/null | awk '{print $1}' | grep -qx "$pkg"; then
+        continue
+      fi
+      missing="$missing $pkg"
+    done
+    printf '%s' "$missing" | sed 's/^ //'
+  args:
+    executable: /bin/sh
+  register: openwrt_missing_packages
+  changed_when: false
+
+- name: apply inventory wan proto before opkg when pppoe packages are present
+  ansible.builtin.include_tasks: apply_wan.yml
+  when:
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) == 'pppoe'
+    - (openwrt_wan_ipv4 | default('') | length) == 0
+    - "'ppp-mod-pppoe' not in (openwrt_missing_packages.stdout | default('') | split)"
+
+- name: refresh opkg package lists
+  ansible.builtin.command:
+    cmd: opkg update
+  register: openwrt_opkg_update_full
+  changed_when: >-
+    (openwrt_opkg_update_full.stdout | default('') is search('Updated'))
+    or (openwrt_opkg_update_full.stdout | default('') is search('Downloaded'))
+  when: openwrt_missing_packages.stdout | trim | length > 0
+
+- name: install missing openwrt packages
+  ansible.builtin.command:
+    cmd: "opkg install {{ openwrt_missing_packages.stdout | trim }}"
+  register: openwrt_package_install
+  changed_when: >-
+    'Installing' in (openwrt_package_install.stdout | default(''))
+    or 'installed' in (openwrt_package_install.stdout | default('') | lower)
+  when: openwrt_missing_packages.stdout | trim | length > 0
+
+- name: apply inventory wan proto (pppoe/dhcp/static)
+  ansible.builtin.include_tasks: apply_wan.yml
+  when:
+    - (tempxe_openwrt_ztp.wan.proto | default('dhcp') | string | lower) != 'pppoe'
+      or (openwrt_wan_ipv4 | default('') | length) == 0
+
+- name: check existing openwrt acme certificates
+  ansible.builtin.stat:
+    path: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/fullchain.cer"
+  loop: "{{ openwrt_reverse_proxy_acme_hosts }}"
+  register: openwrt_acme_certificate_stats
+  changed_when: false
+
+- name: derive openwrt hosts with ready https certificates
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_ready_https_hosts: >-
+      {{
+        openwrt_acme_certificate_stats.results
+        | selectattr('stat.exists')
+        | map(attribute='item')
+        | list
+      }}
+    openwrt_reverse_proxy_missing_acme_hosts: >-
+      {{
+        openwrt_reverse_proxy_acme_hosts
+        | difference(
+            openwrt_acme_certificate_stats.results
+            | selectattr('stat.exists')
+            | map(attribute='item')
+            | list
+          )
+      }}
+  changed_when: false
+
+- name: ensure openwrt nginx certificate directory exists
+  ansible.builtin.file:
+    path: /etc/ssl/acme
+    state: directory
+    mode: "0755"
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: ensure acme webroot exists
+  ansible.builtin.file:
+    path: /var/run/acme/challenge
+    state: directory
+    mode: "0755"
+  when: openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: link openwrt nginx fullchain certificates
+  ansible.builtin.file:
+    src: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/fullchain.cer"
+    dest: "/etc/ssl/acme/{{ item }}.fullchain.crt"
+    state: link
+  loop: "{{ openwrt_reverse_proxy_ready_https_hosts }}"
+
+- name: link openwrt nginx private keys
+  ansible.builtin.file:
+    src: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/{{ item }}.key"
+    dest: "/etc/ssl/acme/{{ item }}.key"
+    state: link
+  loop: "{{ openwrt_reverse_proxy_ready_https_hosts }}"
+
+- name: build effective openwrt internal dns records
+  ansible.builtin.set_fact:
+    openwrt_internal_dns_records_effective: >-
+      {%- set records = [] -%}
+      {%- for item in (openwrt_internal_dns_records | default([])) -%}
+      {%- if (item.name | default('') | length > 0) and (item.ip | default('') | length > 0) -%}
+      {%- set _ = records.append({'name': item.name | lower, 'ip': item.ip}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- if openwrt_internal_dns_include_inventory_hosts | bool -%}
+      {%- for host_name in (groups.get('all', [])) -%}
+      {%- if (hostvars[host_name].ansible_host | default('') | length > 0) -%}
+      {%- set _ = records.append({'name': (host_name ~ '.' ~ openwrt_internal_dns_domain) | lower, 'ip': hostvars[host_name].ansible_host}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {%- if openwrt_internal_dns_include_reverse_proxy_hosts | bool -%}
+      {%- for rp_host in (openwrt_reverse_proxy_hosts | default([])) -%}
+      {%- if (rp_host | default('') | length > 0) and (ansible_host | default('') | length > 0) -%}
+      {%- set _ = records.append({'name': rp_host | lower, 'ip': ansible_host}) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {%- if (openwrt_ddns_enabled | default(false) | bool) and (openwrt_dyndns_domain | default('') | length > 0) and (ansible_host | default('') | length > 0) -%}
+      {%- set _ = records.append({'name': (openwrt_dyndns_domain | lower), 'ip': ansible_host}) -%}
+      {%- endif -%}
+      {%- if (openwrt_public_dns_domain_effective | default('') | length > 0) and (ansible_host | default('') | length > 0) -%}
+      {%- set _ = records.append({'name': openwrt_public_dns_domain_effective, 'ip': ansible_host}) -%}
+      {%- endif -%}
+      {{ records }}
+  changed_when: false
+  when: openwrt_internal_dns_enabled | bool
+
+- name: derive openwrt internal dns rebind domains
+  ansible.builtin.set_fact:
+    openwrt_internal_dns_rebind_domains_effective: >-
+      {%- set domains = (openwrt_internal_dns_rebind_domains | default([])) | list -%}
+      {%- if openwrt_internal_dns_auto_rebind_for_effective_records | bool -%}
+      {%- for rec in (openwrt_internal_dns_records_effective | default([])) -%}
+      {%- set host = rec.name | default('') | lower -%}
+      {%- if (host | length) > 0 and ('.' in host) -%}
+      {%- set suffix = host.split('.', 1)[1] -%}
+      {%- if (suffix | length) > 0 -%}
+      {%- set _ = domains.append(suffix) -%}
+      {%- endif -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {%- endif -%}
+      {{ domains | map('string') | map('trim') | reject('equalto', '') | list | unique | sort }}
+  changed_when: false
+  when: openwrt_internal_dns_enabled | bool
+
+- name: derive dnsmasq wildcard address overrides
+  ansible.builtin.set_fact:
+    openwrt_dnsmasq_wildcard_addresses: >-
+      {%- set addrs = [] -%}
+      {%- set ip = ansible_host | default('') -%}
+      {%- if ip | length > 0 -%}
+      {%- if (openwrt_dyndns_domain | default('') | string | trim | length) > 0 -%}
+      {%- set _ = addrs.append('/' ~ (openwrt_dyndns_domain | lower | trim) ~ '/' ~ ip) -%}
+      {%- endif -%}
+      {%- if (openwrt_public_dns_domain_effective | default('') | length) > 0 -%}
+      {%- set _ = addrs.append('/' ~ openwrt_public_dns_domain_effective ~ '/' ~ ip) -%}
+      {%- endif -%}
+      {%- endif -%}
+      {{ addrs | unique | list }}
+  changed_when: false
+  when: openwrt_internal_dns_enabled | bool
+
+- name: render openwrt internal dns hosts file
+  ansible.builtin.template:
+    src: openwrt-internal-dns.hosts.j2
+    dest: "{{ openwrt_internal_dns_hosts_file }}"
+    mode: "0644"
+  register: openwrt_internal_dns_hosts_template
+  when: openwrt_internal_dns_enabled | bool
+
+- name: configure openwrt dnsmasq internal domain and upstream resolvers
+  ansible.builtin.shell: |
+    set -eu
+    section="$(uci show dhcp | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p" | head -n1)"
+    if [ -z "$section" ]; then
+      echo "dnsmasq section not found in /etc/config/dhcp" >&2
+      exit 1
+    fi
+    domain="{{ openwrt_internal_dns_domain }}"
+    local_domain="/${domain}/"
+    upstream="{{ (openwrt_internal_dns_upstream_servers | default([])) | join(' ') }}"
+    hosts_file="{{ openwrt_internal_dns_hosts_file }}"
+    rebind_domains="{{ (openwrt_internal_dns_rebind_domains_effective | default([])) | join(' ') }}"
+    wildcard_addresses="{{ (openwrt_dnsmasq_wildcard_addresses | default([])) | join(' ') }}"
+    set_option() {
+      local key="$1"
+      local value="$2"
+      local current
+      current="$(uci -q get "dhcp.${section}.${key}" 2>/dev/null || true)"
+      if [ "$current" != "$value" ]; then
+        uci set "dhcp.${section}.${key}=${value}"
+      fi
+    }
+    set_list() {
+      local key="$1"
+      shift
+      local desired="$*"
+      local current sorted_current sorted_desired
+      current="$(uci -q get "dhcp.${section}.${key}" 2>/dev/null || true)"
+      sorted_current="$(printf '%s\n' $current | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')"
+      sorted_desired="$(printf '%s\n' $desired | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ $//')"
+      if [ "$sorted_current" != "$sorted_desired" ]; then
+        uci -q delete "dhcp.${section}.${key}" || true
+        for value in $desired; do
+          [ -n "$value" ] || continue
+          uci add_list "dhcp.${section}.${key}=${value}"
+        done
+      fi
+    }
+    set_option domain "$domain"
+    set_option local "$local_domain"
+    set_option expandhosts 1
+    if [ -n "$hosts_file" ]; then
+      set_list addnhosts "$hosts_file"
+    else
+      uci -q delete "dhcp.${section}.addnhosts" || true
+    fi
+    if [ -n "$upstream" ]; then
+      set_option noresolv 1
+      set_list server $upstream
+    else
+      uci -q delete "dhcp.${section}.noresolv" || true
+      uci -q delete "dhcp.${section}.server" || true
+    fi
+    if [ -n "$rebind_domains" ]; then
+      set_list rebind_domain $rebind_domains
+    else
+      uci -q delete "dhcp.${section}.rebind_domain" || true
+    fi
+    if [ -n "$wildcard_addresses" ]; then
+      set_list address $wildcard_addresses
+    else
+      uci -q delete "dhcp.${section}.address" || true
+    fi
+    if [ -n "$(uci changes dhcp || true)" ]; then
+      uci commit dhcp
+      echo CHANGED
+    fi
+  args:
+    executable: /bin/sh
+  register: openwrt_internal_dns_uci
+  changed_when: "'CHANGED' in openwrt_internal_dns_uci.stdout"
+  when: openwrt_internal_dns_enabled | bool
+
+- name: ensure nginx uses the UCI configuration path
+  ansible.builtin.shell: |
+    set -eu
+    if ! uci -q get nginx.global >/dev/null 2>&1; then
+      uci set nginx.global=global
+    fi
+    current="$(uci -q get nginx.global.uci_enable 2>/dev/null || echo '')"
+    if [ "$current" != "1" ] && [ "$current" != "true" ] && [ "$current" != "yes" ] && [ "$current" != "on" ]; then
+      uci set nginx.global.uci_enable='true'
+      uci commit nginx
+      echo CHANGED
+    fi
+  args:
+    executable: /bin/sh
+  register: openwrt_nginx_uci_enable
+  changed_when: "'CHANGED' in openwrt_nginx_uci_enable.stdout"
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: move uhttpd away from reverse proxy ports
+  ansible.builtin.shell: |
+    set -eu
+    if ! uci -q show uhttpd >/dev/null 2>&1; then
+      exit 0
+    fi
+    section="$(uci show uhttpd | sed -n "s/^uhttpd\.\([^.=]*\)=uhttpd$/\1/p" | head -n1)"
+    if [ -z "$section" ]; then
+      exit 0
+    fi
+    want_http_v4="0.0.0.0:{{ openwrt_uhttpd_http_port }}"
+    want_http_v6="[::]:{{ openwrt_uhttpd_http_port }}"
+    want_https_v4="0.0.0.0:{{ openwrt_uhttpd_https_port }}"
+    want_https_v6="[::]:{{ openwrt_uhttpd_https_port }}"
+    current_http="$(uci -q get uhttpd.${section}.listen_http 2>/dev/null || true)"
+    current_https="$(uci -q get uhttpd.${section}.listen_https 2>/dev/null || true)"
+    changed=0
+    if [ "$current_http" != "$want_http_v4 $want_http_v6" ]; then
+      uci -q delete "uhttpd.${section}.listen_http" || true
+      uci add_list "uhttpd.${section}.listen_http=${want_http_v4}"
+      uci add_list "uhttpd.${section}.listen_http=${want_http_v6}"
+      changed=1
+    fi
+    if [ "$current_https" != "$want_https_v4 $want_https_v6" ]; then
+      uci -q delete "uhttpd.${section}.listen_https" || true
+      uci add_list "uhttpd.${section}.listen_https=${want_https_v4}"
+      uci add_list "uhttpd.${section}.listen_https=${want_https_v6}"
+      changed=1
+    fi
+    if [ "$changed" -eq 1 ]; then
+      uci commit uhttpd
+      echo CHANGED
+    fi
+  args:
+    executable: /bin/sh
+  register: openwrt_uhttpd_ports
+  changed_when: "'CHANGED' in openwrt_uhttpd_ports.stdout"
+  when:
+    - openwrt_uhttpd_relocate | bool
+    - openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: render openwrt nginx reverse proxy configuration before acme issuance
+  ansible.builtin.template:
+    src: openwrt-reverse-proxy.conf.j2
+    dest: "{{ openwrt_reverse_proxy_conf_file }}"
+    mode: "0644"
+  register: openwrt_reverse_proxy_config_pre_acme
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: render openwrt acme configuration
+  ansible.builtin.template:
+    src: openwrt-acme.conf.j2
+    dest: "{{ openwrt_acme_config_file }}"
+    mode: "0644"
+  register: openwrt_acme_config
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: render openwrt ddns configuration
+  ansible.builtin.template:
+    src: openwrt-ddns.conf.j2
+    dest: "{{ openwrt_ddns_config_file }}"
+    mode: "0644"
+  no_log: true
+  register: openwrt_ddns_config
+  when: openwrt_ddns_enabled | default(false) | bool
+
+- name: enforce acme.sh default ca on openwrt
+  ansible.builtin.lineinfile:
+    path: /etc/acme/account.conf
+    regexp: "^DEFAULT_CA="
+    line: "DEFAULT_CA='{{ openwrt_acme_server_effective }}'"
+    create: true
+    mode: "0644"
+  when: openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: install lab Pebble root CA on openwrt
+  ansible.builtin.shell: |
+    set -eu
+    mkdir -p /etc/ssl
+    tmp="$(mktemp)"
+    curl -fsSk "https://{{ openwrt_lab_acme_listen_ip }}:{{ openwrt_lab_pebble_mgmt_port | int }}/roots/0" > "$tmp"
+    test -s "$tmp"
+    if [ -f /etc/ssl/pebble-root.pem ] && cmp -s "$tmp" /etc/ssl/pebble-root.pem; then
+      rm -f "$tmp"
+      echo UNCHANGED
+      exit 0
+    fi
+    mv "$tmp" /etc/ssl/pebble-root.pem
+    echo CHANGED
+  args:
+    executable: /bin/sh
+  register: openwrt_pebble_root_install
+  changed_when: "'CHANGED' in (openwrt_pebble_root_install.stdout | default(''))"
+  when:
+    - openwrt_lab_acme | default(false) | bool
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: restart uhttpd after port changes
+  ansible.builtin.command:
+    cmd: /etc/init.d/uhttpd restart
+  changed_when: false
+  failed_when: false
+  when: openwrt_uhttpd_ports is changed
+
+- name: validate openwrt nginx configuration before acme issuance
+  ansible.builtin.command:
+    cmd: nginx -t -c /etc/nginx/uci.conf
+  changed_when: false
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: restart openwrt nginx before acme issuance
+  ansible.builtin.command:
+    cmd: /etc/init.d/nginx restart
+  changed_when: false
+  when: >-
+    (openwrt_reverse_proxy_routes_effective | length > 0)
+    and (
+      openwrt_nginx_uci_enable.changed
+      or (openwrt_uhttpd_ports is changed)
+      or openwrt_reverse_proxy_config_pre_acme.changed
+      or openwrt_reverse_proxy_missing_acme_hosts | length > 0
+    )
+
+- name: enable and start ddns when configured
+  ansible.builtin.shell: |
+    set -eu
+    /etc/init.d/ddns enable >/dev/null 2>&1 || true
+    /etc/init.d/ddns restart
+  args:
+    executable: /bin/sh
+  changed_when: false
+  when: openwrt_ddns_enabled | default(false) | bool
+
+- name: wait for native openwrt ddns-scripts to reach the updater
+  ansible.builtin.shell: |
+    set -eu
+    dat=/var/run/ddns/openwrt_public.dat
+    err=/var/run/ddns/openwrt_public.err
+    log=/var/log/ddns/openwrt_public.log
+    if [ -f "$dat" ] && grep -E '(^|[[:space:]])(good|nochg)[[:space:]]' "$dat" >/dev/null 2>&1; then
+      cat "$dat"
+      exit 0
+    fi
+    if [ -f "$log" ] && grep -q "Update successful" "$log"; then
+      grep "Update successful" "$log" | tail -n 1
+      exit 0
+    fi
+    echo "ddns not successful yet" >&2
+    [ -f "$err" ] && tail -n 8 "$err" >&2 || true
+    [ -f "$log" ] && tail -n 12 "$log" >&2 || true
+    exit 1
+  args:
+    executable: /bin/sh
+  register: openwrt_ddns_native_status
+  retries: 18
+  delay: 5
+  until: openwrt_ddns_native_status.rc == 0
+  changed_when: false
+  when: openwrt_ddns_enabled | default(false) | bool
+
+- name: force one lab DynDNS update now
+  ansible.builtin.shell: |
+    set -eu
+    WAN_IP="$(ifstatus wan 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' || true)"
+    if [ -z "$WAN_IP" ]; then
+      WAN_IP="$(ip -4 addr show dev eth1 | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)"
+    fi
+    if [ -z "$WAN_IP" ]; then
+      echo "WAN IPv4 not found" >&2
+      exit 1
+    fi
+    curl -fsS -u "{{ openwrt_ddns_username_effective }}:{{ openwrt_dyndns_password }}" \
+      "http://{{ openwrt_lab_acme_listen_ip }}:{{ openwrt_lab_dyndns_port | int }}/nic/update?hostname={{ openwrt_dyndns_domain }}&myip=${WAN_IP}"
+    echo
+    echo "WAN_IP=${WAN_IP}"
+  args:
+    executable: /bin/sh
+  no_log: true
+  register: openwrt_lab_ddns_force
+  changed_when: "'good ' in (openwrt_lab_ddns_force.stdout | default(''))"
+  when:
+    - openwrt_lab_acme | default(false) | bool
+    - openwrt_ddns_enabled | default(false) | bool
+
+- name: resolve reference ipv4 for ACME DNS checks
+  ansible.builtin.shell: |
+    set -eu
+    {% if (openwrt_acme_dns_validation_method | default('public')) == 'hosts' %}
+    getent ahostsv4 {{ openwrt_dyndns_domain | quote }} | awk '{print $1}' | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u
+    {% else %}
+    nslookup {{ openwrt_dyndns_domain | quote }} {{ openwrt_acme_dns_validation_resolver | quote }} \
+      | awk '/^Address: / {print $2}' \
+      | grep -E '^[0-9]+(\.[0-9]+){3}$' \
+      | sort -u || true
+    {% endif %}
+  args:
+    executable: /bin/sh
+  register: openwrt_acme_reference_ip_lookup
+  changed_when: false
+  delegate_to: "{{ openwrt_lab_acme_controller if (openwrt_acme_dns_validation_method | default('public')) == 'hosts' else inventory_hostname }}"
+  become: "{{ (openwrt_acme_dns_validation_method | default('public')) == 'hosts' }}"
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_acme_validate_dns_targets | bool
+    - (openwrt_dyndns_domain | default('') | length) > 0
+
+- name: validate dyndns domain resolves to at least one ipv4
+  ansible.builtin.assert:
+    that:
+      - (openwrt_acme_reference_ip_lookup.stdout_lines | default([]) | length) > 0
+    fail_msg: >-
+      DNS validation for ACME cannot continue because {{ openwrt_dyndns_domain }}
+      does not resolve to any A record.
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_acme_validate_dns_targets | bool
+    - (openwrt_dyndns_domain | default('') | length) > 0
+
+- name: resolve acme host ipv4 records before certificate issuance
+  ansible.builtin.shell: |
+    set -eu
+    {% if (openwrt_acme_dns_validation_method | default('public')) == 'hosts' %}
+    getent ahostsv4 {{ item | quote }} | awk '{print $1}' | grep -E '^[0-9]+(\.[0-9]+){3}$' | sort -u
+    {% else %}
+    nslookup {{ item | quote }} {{ openwrt_acme_dns_validation_resolver | quote }} \
+      | awk '/^Address: / {print $2}' \
+      | grep -E '^[0-9]+(\.[0-9]+){3}$' \
+      | sort -u || true
+    {% endif %}
+  args:
+    executable: /bin/sh
+  loop: "{{ openwrt_reverse_proxy_acme_hosts }}"
+  register: openwrt_acme_host_ip_lookups
+  changed_when: false
+  delegate_to: "{{ openwrt_lab_acme_controller if (openwrt_acme_dns_validation_method | default('public')) == 'hosts' else inventory_hostname }}"
+  become: "{{ (openwrt_acme_dns_validation_method | default('public')) == 'hosts' }}"
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_acme_validate_dns_targets | bool
+
+- name: derive acme dns mismatch hosts
+  ansible.builtin.set_fact:
+    openwrt_acme_dns_mismatch_hosts: >-
+      {%- set mismatches = [] -%}
+      {%- set expected_ips = openwrt_acme_reference_ip_lookup.stdout_lines | default([]) -%}
+      {%- for item in (openwrt_acme_host_ip_lookups.results | default([])) -%}
+      {%- set host_ips = item.stdout_lines | default([]) -%}
+      {%- if (host_ips | intersect(expected_ips) | length) == 0 -%}
+      {%- set _ = mismatches.append(item.item) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ mismatches }}
+  changed_when: false
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_acme_validate_dns_targets | bool
+
+- name: fail when acme host dns does not match dyndns ipv4
+  ansible.builtin.fail:
+    msg: >-
+      ACME DNS validation failed. The following hosts do not resolve to the same
+      A records as {{ openwrt_dyndns_domain }}: {{ openwrt_acme_dns_mismatch_hosts | join(', ') }}.
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_acme_validate_dns_targets | bool
+    - openwrt_acme_fail_on_dns_mismatch | bool
+    - (openwrt_acme_dns_mismatch_hosts | default([]) | length) > 0
+
+- name: issue or renew openwrt certificates when needed
+  ansible.builtin.shell: |
+    set -eu
+    ACME_BIN=""
+    for cand in /usr/lib/acme/client/acme.sh /usr/lib/acme/acme.sh /usr/bin/acme.sh; do
+      if [ -x "$cand" ]; then
+        ACME_BIN="$cand"
+        break
+      fi
+    done
+    if [ -z "$ACME_BIN" ]; then
+      echo "acme.sh not found" >&2
+      exit 1
+    fi
+    mkdir -p /var/run/acme/challenge/.well-known/acme-challenge /etc/acme
+    EXTRA=""
+    {% if openwrt_acme_insecure_api | bool %}
+    EXTRA="$EXTRA --insecure"
+    {% endif %}
+    {% if (openwrt_acme_ca_bundle | default('') | string | trim | length) > 0 %}
+    EXTRA="$EXTRA --ca-bundle {{ openwrt_acme_ca_bundle }}"
+    {% elif openwrt_lab_acme | default(false) | bool %}
+    EXTRA="$EXTRA --ca-bundle /etc/ssl/pebble-root.pem --insecure"
+    {% endif %}
+    {% if (openwrt_acme_debug | default(0) | int) > 0 %}
+    EXTRA="$EXTRA --debug"
+    {% endif %}
+    {% if openwrt_reverse_proxy_missing_acme_hosts | length > 0 %}
+    {% for host in openwrt_reverse_proxy_missing_acme_hosts %}
+    DOMAIN_DIR="/etc/acme/{{ host }}{{ openwrt_acme_domain_dir_suffix }}"
+    if [ ! -f "$DOMAIN_DIR/fullchain.cer" ]; then
+      rm -rf "$DOMAIN_DIR"
+      $ACME_BIN --home /etc/acme --server {{ openwrt_acme_server_effective | quote }} \
+        --ecc --issue -d {{ host | quote }} -w /var/run/acme/challenge $EXTRA \
+        --force --accountemail {{ openwrt_contact_email | quote }}
+    fi
+    {% endfor %}
+    {% else %}
+    $ACME_BIN --home /etc/acme --server {{ openwrt_acme_server_effective | quote }} \
+      --ecc --renew-all $EXTRA
+    {% endif %}
+  args:
+    executable: /bin/sh
+  register: openwrt_acme_renew
+  changed_when: >-
+    (openwrt_acme_renew.stdout | default('') is search('Issuing'))
+    or (openwrt_acme_renew.stdout | default('') is search('Renew'))
+    or (openwrt_acme_renew.stdout | default('') is search('Cert success'))
+    or (openwrt_acme_renew.stdout | default('') is search('Your cert is in'))
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_reverse_proxy_missing_acme_hosts | length > 0 or openwrt_acme_config.changed
+
+- name: confirm openwrt certificates after issuance
+  ansible.builtin.stat:
+    path: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/fullchain.cer"
+  loop: "{{ openwrt_reverse_proxy_acme_hosts }}"
+  register: openwrt_acme_wait_results
+  changed_when: false
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_reverse_proxy_missing_acme_hosts | length > 0 or openwrt_acme_config.changed
+
+- name: derive openwrt acme hosts still missing after issuance
+  ansible.builtin.set_fact:
+    openwrt_acme_still_missing_hosts: >-
+      {{
+        (openwrt_acme_wait_results.results | default([]))
+        | rejectattr('stat.exists')
+        | map(attribute='item')
+        | list
+      }}
+  changed_when: false
+  when:
+    - openwrt_reverse_proxy_acme_hosts | length > 0
+    - openwrt_reverse_proxy_missing_acme_hosts | length > 0 or openwrt_acme_config.changed
+
+- name: fail when strict acme certificate completion is required
+  ansible.builtin.fail:
+    msg: >-
+      Missing ACME certificates after issuance:
+      {{ openwrt_acme_still_missing_hosts | join(', ') }}.
+  when:
+    - openwrt_acme_fail_on_missing_certs | bool
+    - (openwrt_acme_still_missing_hosts | default([]) | length) > 0
+
+- name: refresh openwrt acme certificate status after issuance
+  ansible.builtin.stat:
+    path: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/fullchain.cer"
+  loop: "{{ openwrt_reverse_proxy_acme_hosts }}"
+  register: openwrt_acme_certificate_stats_final
+  changed_when: false
+  when: openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: refresh openwrt https-ready host facts after issuance
+  ansible.builtin.set_fact:
+    openwrt_reverse_proxy_ready_https_hosts: >-
+      {{
+        openwrt_acme_certificate_stats_final.results
+        | selectattr('stat.exists')
+        | map(attribute='item')
+        | list
+      }}
+  changed_when: false
+  when: openwrt_reverse_proxy_acme_hosts | length > 0
+
+- name: refresh openwrt nginx fullchain certificate symlinks
+  ansible.builtin.file:
+    src: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/fullchain.cer"
+    dest: "/etc/ssl/acme/{{ item }}.fullchain.crt"
+    state: link
+  loop: "{{ openwrt_reverse_proxy_ready_https_hosts }}"
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: refresh openwrt nginx private key symlinks
+  ansible.builtin.file:
+    src: "/etc/acme/{{ item }}{{ openwrt_acme_domain_dir_suffix }}/{{ item }}.key"
+    dest: "/etc/ssl/acme/{{ item }}.key"
+    state: link
+  loop: "{{ openwrt_reverse_proxy_ready_https_hosts }}"
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: render final openwrt nginx reverse proxy configuration
+  ansible.builtin.template:
+    src: openwrt-reverse-proxy.conf.j2
+    dest: "{{ openwrt_reverse_proxy_conf_file }}"
+    mode: "0644"
+  register: openwrt_reverse_proxy_config_final
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: validate final openwrt nginx configuration
+  ansible.builtin.command:
+    cmd: nginx -t -c /etc/nginx/uci.conf
+  changed_when: false
+  when: openwrt_reverse_proxy_routes_effective | length > 0
+
+- name: reload openwrt nginx after config or certificate updates
+  ansible.builtin.command:
+    cmd: /etc/init.d/nginx restart
+  changed_when: false
+  when: >-
+    openwrt_reverse_proxy_routes_effective | length > 0
+    and (
+      openwrt_nginx_uci_enable.changed
+      or (openwrt_uhttpd_ports is changed)
+      or openwrt_reverse_proxy_config_final.changed
+      or (openwrt_reverse_proxy_acme_hosts | length > 0 and (openwrt_reverse_proxy_missing_acme_hosts | length > 0 or openwrt_acme_config.changed))
+    )
+
+- name: restart openwrt dnsmasq after internal dns config changes
+  ansible.builtin.command:
+    cmd: /etc/init.d/dnsmasq restart
+  changed_when: false
+  when: >-
+    (openwrt_internal_dns_enabled | bool)
+    and (
+      (openwrt_internal_dns_hosts_template is defined and openwrt_internal_dns_hosts_template.changed)
+      or (openwrt_internal_dns_uci is defined and openwrt_internal_dns_uci.changed)
+    )

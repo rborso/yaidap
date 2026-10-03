@@ -1,0 +1,205 @@
+#!/bin/bash
+# Managed by YAIDAP prepare. Apply one storages[] backend on Proxmox.
+set -euo pipefail
+
+TYPE="{{ item.type }}"
+DEV="{{ item.disk_dev }}"
+ST="{{ item.name }}"
+CONTENT="{{ item.content }}"
+MP="{{ item.path }}"
+VG="{{ item.vg_name }}"
+TP="{{ item.thinpool }}"
+EXT_VG="{{ item.extend_vg }}"
+EXT_TP="{{ item.extend_thinpool }}"
+SERVER="{{ item.server }}"
+EXPORT="{{ item.export }}"
+OPTIONS="{{ item.options }}"
+
+pvesm_has() {
+  pvesm status | awk 'NR>1 {print $1}' | grep -Fxq "$1"
+}
+
+pv_in_vg() {
+  pvs --noheadings -o vg_name,pv_name 2>/dev/null \
+    | awk '{gsub(/^ +| +$/,""); print $1,$2}' \
+    | grep -Eq "^${1} (${DEV}|${REAL})$"
+}
+
+fstype_of() {
+  lsblk -n -d -o FSTYPE "$1" 2>/dev/null | awk '{print $1}' | head -n1
+}
+
+refuse_unexpected_fs() {
+  local expected="$1"
+  local fs
+  fs="$(fstype_of "$DEV")"
+  if [ -n "$fs" ] && [ "$fs" != "$expected" ]; then
+    echo "REFUSING $DEV has FSTYPE=$fs (expected empty or $expected)" >&2
+    exit 1
+  fi
+  if lsblk -n -o TYPE,FSTYPE "$DEV" | awk '$1=="part" && $2!=""{found=1} END{exit found?0:1}'; then
+    echo "REFUSING $DEV has partitions; set storage by hand or wipe first" >&2
+    exit 1
+  fi
+}
+
+require_blockdev() {
+  if [ ! -b "$DEV" ]; then
+    echo "MISSING $DEV" >&2
+    exit 1
+  fi
+  REAL="$(readlink -f "$DEV" || echo "$DEV")"
+  if findmnt -n -o SOURCE / | grep -Fq "$REAL"; then
+    echo "REFUSING $DEV is mounted at /" >&2
+    exit 1
+  fi
+}
+
+REAL=""
+case "$TYPE" in
+  nfs)
+    ;;
+  dir)
+    if [ -n "$DEV" ]; then
+      require_blockdev
+    fi
+    ;;
+  *)
+    if [ -n "$DEV" ]; then
+      require_blockdev
+    fi
+    ;;
+esac
+
+case "$TYPE" in
+  nfs)
+    if pvesm_has "$ST"; then
+      echo "STATUS=ok $ST already registered"
+      exit 0
+    fi
+    if [ -z "$SERVER" ] || [ -z "$EXPORT" ]; then
+      echo "REFUSING nfs storage $ST missing server/export" >&2
+      exit 1
+    fi
+    NFS_ARGS=(add nfs "$ST" --server "$SERVER" --export "$EXPORT" --content "$CONTENT")
+    if [ -n "$OPTIONS" ]; then
+      NFS_ARGS+=(--options "$OPTIONS")
+    fi
+    pvesm "${NFS_ARGS[@]}"
+    echo "STATUS=changed $ST"
+    ;;
+
+  lvmthin)
+    if pvesm_has "$ST"; then
+      echo "STATUS=ok $ST already registered"
+      exit 0
+    fi
+    require_blockdev
+    refuse_unexpected_fs "LVM2_member"
+    if ! pvs --noheadings -o pv_name 2>/dev/null | grep -Eq "(${DEV}|${REAL})"; then
+      pvcreate -ff -y "$DEV"
+    fi
+    if ! vgs --noheadings -o vg_name 2>/dev/null | awk '{$1=$1}1' | grep -Fxq "$VG"; then
+      vgcreate "$VG" "$DEV"
+    fi
+    if ! lvs --noheadings -o lv_name,vg_name 2>/dev/null | awk '{print $1,$2}' | grep -Fq "$TP $VG"; then
+      lvcreate -l 100%FREE -T "${VG}/${TP}"
+    fi
+    pvesm add lvmthin "$ST" --thinpool "$TP" --vgname "$VG" --content "$CONTENT"
+    echo "STATUS=changed $ST"
+    ;;
+
+  lvm)
+    if pvesm_has "$ST"; then
+      echo "STATUS=ok $ST already registered"
+      exit 0
+    fi
+    require_blockdev
+    refuse_unexpected_fs "LVM2_member"
+    if ! pvs --noheadings -o pv_name 2>/dev/null | grep -Eq "(${DEV}|${REAL})"; then
+      pvcreate -ff -y "$DEV"
+    fi
+    if ! vgs --noheadings -o vg_name 2>/dev/null | awk '{$1=$1}1' | grep -Fxq "$VG"; then
+      vgcreate "$VG" "$DEV"
+    fi
+    pvesm add lvm "$ST" --vgname "$VG" --content "$CONTENT"
+    echo "STATUS=changed $ST"
+    ;;
+
+  dir)
+    if pvesm_has "$ST"; then
+      echo "STATUS=ok $ST already registered"
+      exit 0
+    fi
+    if [ -n "$DEV" ]; then
+      require_blockdev
+      refuse_unexpected_fs "ext4"
+      if [ "$(fstype_of "$DEV")" != "ext4" ]; then
+        mkfs.ext4 -F -L "$ST" "$DEV"
+      fi
+      mkdir -p "$MP"
+      UUID="$(blkid -s UUID -o value "$DEV")"
+      if [ -z "$UUID" ]; then
+        echo "REFUSING no UUID after mkfs on $DEV" >&2
+        exit 1
+      fi
+      if ! grep -q "UUID=${UUID}" /etc/fstab; then
+        echo "UUID=${UUID} ${MP} ext4 defaults,nofail 0 2" >> /etc/fstab
+      fi
+      if ! findmnt -n "$MP" >/dev/null 2>&1; then
+        mount "$MP"
+      fi
+    else
+      mkdir -p "$MP"
+    fi
+    pvesm add dir "$ST" --path "$MP" --content "$CONTENT"
+    echo "STATUS=changed $ST"
+    ;;
+
+  zfspool)
+    if pvesm_has "$ST"; then
+      echo "STATUS=ok $ST already registered"
+      exit 0
+    fi
+    require_blockdev
+    refuse_unexpected_fs "zfs_member"
+    if ! zpool list -H -o name 2>/dev/null | grep -Fxq "$ST"; then
+      zpool create -f "$ST" "$DEV"
+    fi
+    pvesm add zfspool "$ST" --pool "$ST" --content "$CONTENT"
+    echo "STATUS=changed $ST"
+    ;;
+
+  extend_local_lvm)
+    require_blockdev
+    refuse_unexpected_fs "LVM2_member"
+    CHANGED=0
+    if ! pv_in_vg "$EXT_VG"; then
+      OTHER_VG="$(pvs --noheadings -o vg_name,pv_name 2>/dev/null | awk -v d="$DEV" -v r="$REAL" '($2==d || $2==r) {print $1; exit}')"
+      if [ -n "$OTHER_VG" ] && [ "$OTHER_VG" != "$EXT_VG" ]; then
+        echo "REFUSING $DEV is already in VG $OTHER_VG" >&2
+        exit 1
+      fi
+      if ! pvs --noheadings -o pv_name 2>/dev/null | grep -Eq "(${DEV}|${REAL})"; then
+        pvcreate -ff -y "$DEV"
+      fi
+      vgextend "$EXT_VG" "$DEV"
+      CHANGED=1
+    fi
+    FREE="$(vgs --noheadings -o vg_free_count "$EXT_VG" 2>/dev/null | awk '{$1=$1}1')"
+    if lvs "${EXT_VG}/${EXT_TP}" >/dev/null 2>&1 && [ "${FREE:-0}" -gt 0 ]; then
+      lvextend -l +100%FREE "${EXT_VG}/${EXT_TP}"
+      CHANGED=1
+    fi
+    if [ "$CHANGED" -eq 1 ]; then
+      echo "STATUS=changed ${EXT_VG}/${EXT_TP} grew using $DEV"
+    else
+      echo "STATUS=ok $DEV already in ${EXT_VG}"
+    fi
+    ;;
+
+  *)
+    echo "REFUSING unknown storages[].type=$TYPE" >&2
+    exit 1
+    ;;
+esac

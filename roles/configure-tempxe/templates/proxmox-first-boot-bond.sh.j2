@@ -1,0 +1,101 @@
+#!/bin/bash
+# YAIDAP Proxmox first-boot: rebuild mgmt as active-backup bond + vmbr0.
+# Matches bond members by MAC (interface names may change across installs).
+set -euo pipefail
+
+MAC_PRIMARY="{{ bond_primary_mac | lower }}"
+MAC_SECONDARY="{{ bond_secondary_mac | lower }}"
+BOND_MODE="{{ bond_mode }}"
+BOND_MIIMON="{{ bond_miimon }}"
+MGMT_CIDR="{{ mgmt_cidr }}"
+MGMT_GW="{{ mgmt_gw }}"
+MGMT_DNS="{{ mgmt_dns }}"
+BRIDGE_NAME="{{ bridge_name }}"
+
+log() { echo "yaidap-first-boot: $*"; }
+
+ignore_lid() {
+  install -d -m 0755 /etc/systemd/logind.conf.d
+  cat > /etc/systemd/logind.conf.d/99-yaidap-lid.conf <<'EOF'
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+  systemctl daemon-reload || true
+  systemctl restart systemd-logind || true
+  log "lid close set to ignore"
+}
+
+ignore_lid
+
+if_by_mac() {
+  local want="$1" iface mac
+  want="$(echo "$want" | tr 'A-F' 'a-f')"
+  for iface in /sys/class/net/*; do
+    [ -e "${iface}/address" ] || continue
+    mac="$(tr 'A-F' 'a-f' < "${iface}/address")"
+    if [ "$mac" = "$want" ]; then
+      basename "$iface"
+      return 0
+    fi
+  done
+  return 1
+}
+
+PRIMARY_IF="$(if_by_mac "${MAC_PRIMARY}" || true)"
+SECONDARY_IF="$(if_by_mac "${MAC_SECONDARY}" || true)"
+
+if [ -z "${PRIMARY_IF}" ]; then
+  log "primary MAC ${MAC_PRIMARY} not found; leaving installer networking unchanged"
+  exit 0
+fi
+
+if [ -z "${SECONDARY_IF}" ]; then
+  log "secondary MAC ${MAC_SECONDARY} not found; leaving single-NIC bridge"
+  exit 0
+fi
+
+log "configuring bond0 (${BOND_MODE}) members ${PRIMARY_IF}+${SECONDARY_IF} under ${BRIDGE_NAME}"
+
+cat > /etc/network/interfaces <<EOF
+auto lo
+iface lo inet loopback
+
+auto ${PRIMARY_IF}
+iface ${PRIMARY_IF} inet manual
+	bond-master bond0
+
+auto ${SECONDARY_IF}
+iface ${SECONDARY_IF} inet manual
+	bond-master bond0
+
+auto bond0
+iface bond0 inet manual
+	bond-slaves ${PRIMARY_IF} ${SECONDARY_IF}
+	bond-miimon ${BOND_MIIMON}
+	bond-mode ${BOND_MODE}
+	bond-primary ${PRIMARY_IF}
+
+auto ${BRIDGE_NAME}
+iface ${BRIDGE_NAME} inet static
+	address ${MGMT_CIDR}
+	gateway ${MGMT_GW}
+	bridge-ports bond0
+	bridge-stp off
+	bridge-fd 0
+EOF
+
+if [ -n "${MGMT_DNS}" ]; then
+  echo "nameserver ${MGMT_DNS}" > /etc/resolv.conf
+fi
+
+if command -v ifreload >/dev/null 2>&1; then
+  ifreload -a || true
+else
+  ifdown -a || true
+  ifup -a || true
+fi
+
+log "bond networking applied"
+exit 0

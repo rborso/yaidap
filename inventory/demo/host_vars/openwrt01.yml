@@ -1,0 +1,123 @@
+---
+# OpenWrt lab router VM on bck (Fedora libvirt). Do not prepare bck.
+# LAN (first NIC) = USB-A untagged lab_nw (n0p1_lab_nw).
+# WAN (second NIC) = onboard provider mgmt_nw PPPoE + VLAN 10 onto br-lan.
+# LAN DHCP stays off while TempXE is the lab DHCP server.
+os: openwrt-23
+legacy: false
+configure_firewalld: false
+openwrt_managed: true
+openwrt_root_password: "CHANGE_ME"
+ansible_user: root
+ansible_remote_tmp: /tmp/.ansible/tmp
+vm_location: bck
+provisioning_provider: libvirt
+memory: 1024
+cores: 2
+
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    device: 0
+    format: qcow2
+    size: 4
+    storage: local
+
+uplinks:
+  - name: n1p0
+    physical_network: lab_access_l1
+    mac_address: "52:54:00:10:00:02"
+    networks:
+      - zone: lan
+        model: virtio
+        cloudinit: false
+        pxe: false
+        network_name: lab_nw
+        vm_network: false
+        bridge_name: n0p1_lab_nw
+        hypervisor_uplink: n0p1
+        ip: "172.16.10.1"
+        tcp_open:
+          - 22
+          - 80
+          - 443
+        udp_open:
+          - 53
+          - 67
+          - 68
+        services_open: []
+  - name: n0p0
+    physical_network: mgmt_access_l1
+    mac_address: "52:54:00:10:00:01"
+    networks:
+      - zone: wan
+        model: virtio
+        cloudinit: false
+        pxe: false
+        masquerade: true
+        network_name: mgmt_nw
+        vm_network: false
+        bridge_name: n0p0_mgmt_nw
+        hypervisor_uplink: n0p0
+        tcp_open:
+          - 22
+          - 80
+          - 443
+        udp_open:
+          - 53
+        services_open: []
+
+tempxe_openwrt_ztp:
+  enabled: true
+  mode: virtualized_qcow_cloudinit
+  install_disk: vda
+  image_url: https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/openwrt-23.05.5-x86-64-generic-ext4-combined.img.gz
+  reboot_delay_seconds: 2
+  lan:
+    proto: static
+    ipaddr: "172.16.10.1"
+    netmask: "255.255.255.0"
+    gateway: ""
+    dns: "172.16.10.1"
+    dhcp: false
+  wan:
+    proto: pppoe
+    pppoe_username: "{{ vault_openwrt_pppoe_username }}"
+    pppoe_password: "{{ vault_openwrt_pppoe_password }}"
+    lab_vlan: 10
+
+# Router services (DynDNS + nginx reverse proxy + ACME).
+# Lab uses Pebble on virt01 (Let's Encrypt ACME protocol) until WAN PPPoE
+# has a public IPv4. Names match the fictional public zone.
+openwrt_lab_acme: true
+openwrt_lab_acme_controller: virt01
+openwrt_lab_acme_listen_ip: "172.16.10.2"
+openwrt_lab_backend_host: demo-vm-rocky10
+openwrt_ddns_enabled: true
+openwrt_ddns_username: yaidap
+openwrt_contact_email: yaidap-lab@example.test
+openwrt_dyndns_domain: demo-ddns.example.test
+openwrt_public_dns_domain: homelab.example.test
+openwrt_public_dns_domain_enabled: true
+openwrt_dyndns_password: "CHANGE_ME"
+openwrt_ddns_update_url: "http://172.16.10.2:8053/nic/update?hostname=[DOMAIN]&myip=[IP]&username=[USERNAME]&password=[PASSWORD]"
+openwrt_ddns_ip_source: network
+openwrt_ddns_ip_network: wan
+openwrt_acme_server: "https://172.16.10.2:14000/dir"
+openwrt_acme_dns_validation_method: hosts
+openwrt_acme_fail_on_missing_certs: true
+openwrt_acme_fail_on_dns_mismatch: true
+openwrt_internal_dns_enabled: true
+openwrt_internal_dns_domain: yaidap.test
+openwrt_internal_dns_upstream_servers:
+  - 1.1.1.1
+  - 9.9.9.9
+openwrt_internal_dns_include_reverse_proxy_hosts: true
+openwrt_reverse_proxy_engine: nginx
+openwrt_reverse_proxy_routes:
+  - host: app.homelab.example.test
+    backend_host: "172.16.10.175"
+    backend_port: 8080
+    backend_scheme: http
+    acme: true

@@ -1,0 +1,113 @@
+{% set pxe_server_ip = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set pxe_network_name = tempxe_network_name | default((interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='network_name') | first | default(interfaces[0].network_name)), true) %}
+{% set pxe_network = networks | selectattr('network_name', 'equalto', pxe_network_name) | first %}
+{% set bind_iface = tempxe_bind_interface | default('') %}
+
+# dnsmasq ProxyDHCP mode for PXE injection only.
+# Router/main DHCP server still assigns addresses.
+port=0
+log-dhcp
+log-facility=/var/log/dnsmasq-dhcp.log
+{% if (tempxe_dhcp_mode | default('server')) != 'proxy' %}
+dhcp-authoritative
+{% endif %}
+dhcp-no-override
+{% if bind_iface | length > 0 %}
+# Bind only to the PXE/lab uplink. Required on multi-homed hosts (and
+# Calico/k8s nodes) so ProxyDHCP answers on the correct L2 segment.
+interface={{ bind_iface }}
+bind-interfaces
+{% endif %}
+dhcp-range={{ pxe_network.cidr | ansible.utils.ipaddr('network') }},proxy,{{ pxe_network.cidr | ansible.utils.ipaddr('netmask') }}
+
+# PXE client architecture detection (UEFI x86_64)
+dhcp-match=set:efi-x86_64,option:client-arch,7
+# iPXE sets option 175; used to hand the real #!ipxe script on the second DHCP.
+dhcp-match=set:ipxe,175
+
+# ProxyDHCP must advertise a PXE service; dhcp-boot alone is not enough for
+# many BIOS/iPXE clients (libvirt undionly / SeaBIOS).
+# Proxmox AI hosts use tag:proxmoxai and boot a host-specific iPXE script
+# (embedded ISO initrd is too large for TFTP/pxelinux).
+# Discovery hosts use tag:discovery with per-host pxe-service + option 209.
+pxe-service=tag:pxehost,tag:!proxmoxai,tag:!discovery,x86PC,YAIDAP Netboot,pxelinux.0,{{ pxe_server_ip }}
+pxe-service=tag:pxehost,tag:!proxmoxai,tag:!discovery,tag:efi-x86_64,X86-64_EFI,YAIDAP Netboot UEFI,BOOTX64.EFI,{{ pxe_server_ip }}
+
+# Only clients tagged with pxehost receive PXE boot payload
+dhcp-boot=tag:pxehost,tag:!proxmoxai,tag:!discovery,tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
+dhcp-boot=tag:pxehost,tag:!proxmoxai,tag:!discovery,pxelinux.0,{{ pxe_server_ip }}
+
+{% for host in ansible_play_hosts_all | sort %}
+{% set hv = hostvars[host] %}
+{% set host_ifaces = (
+  hv.interfaces
+  if (hv.interfaces is defined and (hv.interfaces | length) > 0)
+  else (
+    hv.uplinks | default([])
+    | map(attribute='networks')
+    | flatten
+  )
+) %}
+{% set pxe_ifaces = host_ifaces | selectattr('pxe', 'defined') | selectattr('pxe') | list %}
+{% set primary_iface = (pxe_ifaces | first | default(host_ifaces | first | default({}))) %}
+{% set mac = primary_iface.mac_address | default('') | lower %}
+{% if mac | length > 0 and ((tempxe_proxy_enable_all_hosts | bool) or (primary_iface.pxe | default(false))) %}
+{% set host_tag = ('host_' ~ host) | regex_replace('[^a-zA-Z0-9_]', '_') %}
+{% set pve = hv.proxmox_ai | default({}) %}
+{% set discovery = hv.tempxe_discovery | default({}) %}
+{% set openwrt_ztp = hv.tempxe_openwrt_ztp | default({}) %}
+{% set is_discovery = discovery.enabled | default(false) %}
+{% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
+{% set is_proxmox_ai = ((pve.enabled | default(false)) or ((hv.os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
+{% if is_proxmox_ai %}
+dhcp-host={{ mac }},set:pxehost,set:proxmoxai,set:{{ host_tag }}
+{# Also arm bond member MACs so either NIC can PXE the same install. #}
+{% set bond_uplink = (hv.uplinks | default([]) | selectattr('type', 'defined') | selectattr('type', 'equalto', 'bond') | list | first | default({})) %}
+{% for member_name in (bond_uplink.members | default([])) %}
+{% set member = (hv.uplinks | default([]) | selectattr('name', 'equalto', member_name) | list | first | default({})) %}
+{% set member_mac = (member.mac_address | default('') | lower) %}
+{% if member_mac | length > 0 and member_mac != mac %}
+dhcp-host={{ member_mac }},set:pxehost,set:proxmoxai,set:{{ host_tag }}
+{% endif %}
+{% endfor %}
+# Bare-metal PXE ROM -> iPXE NBP -> host #!ipxe script (user-class=iPXE).
+pxe-service=tag:{{ host_tag }},tag:!ipxe,x86PC,YAIDAP iPXE,undionly.kpxe,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:!ipxe,tag:efi-x86_64,X86-64_EFI,YAIDAP iPXE UEFI,ipxe.efi,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:ipxe,x86PC,YAIDAP Proxmox,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+pxe-service=tag:{{ host_tag }},tag:ipxe,tag:efi-x86_64,X86-64_EFI,YAIDAP Proxmox UEFI,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:ipxe,boot-{{ host }}.ipxe,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,tag:efi-x86_64,ipxe.efi,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,undionly.kpxe,{{ pxe_server_ip }}
+dhcp-option=tag:{{ host_tag }},250,{{ pve.answer_url | default('http://' ~ pxe_server_ip ~ ':' ~ (tempxe_api_port | string) ~ '/answer', true) }}
+{% if pve.cert_fingerprint is defined and pve.cert_fingerprint %}
+dhcp-option=tag:{{ host_tag }},251,{{ pve.cert_fingerprint }}
+{% endif %}
+{% else %}
+{% set host_ip_hex = ((primary_iface.ip | default('')) if (primary_iface.ip | default('') | string | length > 0) else (hv.tempxe_boot_ip | default(hv.ansible_host | default(''), true))) | ansible.utils.ip4_hex | upper %}
+{% set host_legacy = hv.legacy | default(false) | bool %}
+{% set install_enabled = hv.install_os | default(false) | bool %}
+dhcp-host={{ mac }},set:pxehost{% if is_discovery %},set:discovery{% endif %},set:{{ host_tag }}
+{% if is_discovery %}
+{% if not host_legacy and (host_ip_hex | length) > 0 %}
+# Discovery UEFI: ProxyDHCP pxe-service + GRUB cfg via option 209 (Secure Boot).
+pxe-service=tag:{{ host_tag }},tag:efi-x86_64,X86-64_EFI,YAIDAP Discovery,BOOTX64.EFI,{{ pxe_server_ip }}
+dhcp-option=tag:{{ host_tag }},tag:efi-x86_64,209,/grub.cfg-{{ host_ip_hex }}
+dhcp-boot=tag:{{ host_tag }},tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
+# Discovery BIOS/Legacy: pxelinux uses MAC- and IP-hex configs under pxelinux.cfg/.
+pxe-service=tag:{{ host_tag }},x86PC,YAIDAP Discovery BIOS,pxelinux.0,{{ pxe_server_ip }}
+dhcp-boot=tag:{{ host_tag }},pxelinux.0,{{ pxe_server_ip }}
+{% endif %}
+{% if host_legacy %}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,pxelinux.0,{{ pxe_server_ip }}
+{% endif %}
+{% elif not host_legacy and (host_ip_hex | length) > 0 %}
+# UEFI GRUB loads BOOTX64.EFI; option 209 selects per-host grub.cfg-<iphex>.
+dhcp-option=tag:{{ host_tag }},tag:efi-x86_64,209,/grub.cfg-{{ host_ip_hex }}
+dhcp-boot=tag:{{ host_tag }},tag:efi-x86_64,BOOTX64.EFI,{{ pxe_server_ip }}
+{% endif %}
+{% if host_legacy %}
+dhcp-boot=tag:{{ host_tag }},tag:!ipxe,pxelinux.0,{{ pxe_server_ip }}
+{% endif %}
+{% endif %}
+{% endif %}
+{% endfor %}

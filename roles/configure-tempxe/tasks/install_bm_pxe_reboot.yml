@@ -1,0 +1,26 @@
+---
+# Select a UEFI IPv4 network boot entry and reboot the target host.
+
+- name: skip automated pxe reboot when disabled
+  ansible.builtin.debug:
+    msg: >-
+      yaidap_pxe_reboot=false: skipping efibootmgr reboot for {{ inventory_hostname }}.
+      Reboot manually to the onboard IPv4/PXE entry when ready.
+  when: not (yaidap_pxe_reboot | default(true) | bool)
+
+- name: select uefi ipv4 network boot entry and reboot
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      boot_entry="$(efibootmgr | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
+      if [ -z "${boot_entry}" ]; then
+        efibootmgr -v
+        exit 1
+      fi
+      efibootmgr -n "${boot_entry}"
+      systemctl reboot
+    executable: /bin/bash
+  become: true
+  async: 1
+  poll: 0
+  when: yaidap_pxe_reboot | default(true) | bool

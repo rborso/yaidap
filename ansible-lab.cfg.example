@@ -1,0 +1,11 @@
+# Optional lab overrides — copy or merge into ansible.cfg for local homelab use.
+#
+#   export ANSIBLE_CONFIG=$PWD/ansible-lab.cfg
+#   # or: ansible-playbook ... -e @ansible-lab.cfg  (not supported — use env or copy)
+#
+# Disable only on isolated lab networks where you accept MITM risk on first connect.
+[defaults]
+host_key_checking = False
+
+# When using encrypted inventory (e.g. OpenWrt PPPoE vault):
+# vault_password_file = .vault-pw

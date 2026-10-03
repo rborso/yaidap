@@ -1,0 +1,131 @@
+{% set owrt = tempxe_openwrt_ztp | default({}) %}
+{% set owrt_lan = owrt.lan | default({}) %}
+{% set owrt_wan = owrt.wan | default({}) %}
+{% set fallback_keys = [ssh_pubkey] if ssh_pubkey is defined else [] %}
+{% set openwrt_keys = owrt.root_authorized_keys | default(fallback_keys, true) %}
+{% set install_disk = owrt.install_disk | default(disks[0].disk | default(''), true) %}
+text
+skipx
+reboot
+lang en_US.UTF-8
+keyboard us
+timezone UTC --utc
+network --bootproto=dhcp
+rootpw --iscrypted $2b$10$X5G2Y7HvYDkq0iPabY0NkucW1MbrQfHoIlF5aS0ZjRVP2LnYdqa1e
+
+%packages
+@^minimal-environment
+%end
+
+%pre --interpreter=/bin/bash
+set -u
+
+IMAGE_URL="{{ owrt.image_url }}"
+TARGET_DISK="{{ install_disk }}"
+IMAGE_FILE="/tmp/openwrt.img.gz"
+
+if [ -z "${TARGET_DISK}" ]; then
+  TARGET_DISK="$(lsblk -dn -o NAME,TYPE,RM | awk '$2 == "disk" && $3 == 0 { print $1; exit }')"
+fi
+
+TARGET_DISK="${TARGET_DISK#/dev/}"
+TARGET_PATH="/dev/${TARGET_DISK}"
+
+if [ ! -b "${TARGET_PATH}" ]; then
+  echo "OpenWrt ZTP: target disk not found: ${TARGET_PATH}" >&2
+  reboot -f
+fi
+
+if command -v curl >/dev/null 2>&1; then
+  curl -fsSL "${IMAGE_URL}" -o "${IMAGE_FILE}"
+elif command -v wget >/dev/null 2>&1; then
+  wget -q "${IMAGE_URL}" -O "${IMAGE_FILE}"
+else
+  echo "OpenWrt ZTP: no downloader available (curl/wget)." >&2
+  reboot -f
+fi
+
+if [ ! -s "${IMAGE_FILE}" ]; then
+  echo "OpenWrt ZTP: downloaded image is empty." >&2
+  reboot -f
+fi
+
+gzip -dc "${IMAGE_FILE}" | dd of="${TARGET_PATH}" bs=4M conv=fsync status=none
+sync
+partprobe "${TARGET_PATH}" >/dev/null 2>&1 || true
+udevadm settle >/dev/null 2>&1 || true
+sleep 2
+
+ROOT_PART=""
+if [ -b "${TARGET_PATH}p2" ]; then
+  ROOT_PART="${TARGET_PATH}p2"
+elif [ -b "${TARGET_PATH}2" ]; then
+  ROOT_PART="${TARGET_PATH}2"
+fi
+
+MNT="/mnt/openwrt-root"
+mkdir -p "${MNT}"
+if [ -n "${ROOT_PART}" ] && mount "${ROOT_PART}" "${MNT}"; then
+  mkdir -p "${MNT}/etc/uci-defaults"
+  cat > "${MNT}/etc/config/network" <<'EOF_OPENWRT_NETWORK'
+{% include 'openwrt-network.config.j2' %}
+EOF_OPENWRT_NETWORK
+{% if not ((owrt_lan.dhcp | default(true)) | bool) %}
+  if [ -f "${MNT}/etc/config/dhcp" ]; then
+    tmp_dhcp="$(mktemp)"
+    awk '
+      BEGIN { skip=0 }
+      /^config dhcp '\''lan'\''/ {
+        print "config dhcp '\''lan'\''"
+        print "\toption interface '\''lan'\''"
+        print "\toption start '\''100'\''"
+        print "\toption limit '\''150'\''"
+        print "\toption leasetime '\''12h'\''"
+        print "\toption dhcpv4 '\''disabled'\''"
+        print "\toption dhcpv6 '\''disabled'\''"
+        print "\toption ra '\''disabled'\''"
+        print "\toption ignore '\''1'\''"
+        skip=1
+        next
+      }
+      skip && /^config / { skip=0 }
+      skip { next }
+      { print }
+    ' "${MNT}/etc/config/dhcp" > "${tmp_dhcp}"
+    cat "${tmp_dhcp}" > "${MNT}/etc/config/dhcp"
+    rm -f "${tmp_dhcp}"
+  fi
+{% endif %}
+  if [ -f "${MNT}/etc/config/system" ]; then
+    sed -i "s/option hostname .*/option hostname '{{ inventory_hostname }}'/" "${MNT}/etc/config/system"
+  fi
+  printf '%s\n' '{{ inventory_hostname }}' > "${MNT}/etc/hostname"
+  cat > "${MNT}/etc/uci-defaults/99-ztp-network" <<'EOF_ZTP'
+{% include 'openwrt-apply-network.sh.j2' %}
+EOF_ZTP
+  chmod +x "${MNT}/etc/uci-defaults/99-ztp-network"
+
+{% if openwrt_keys | length > 0 %}
+  mkdir -p "${MNT}/etc/dropbear"
+  cat > "${MNT}/etc/dropbear/authorized_keys" <<'EOF_KEYS'
+{% for key in openwrt_keys %}
+{{ key }}
+{% endfor %}
+EOF_KEYS
+  chmod 600 "${MNT}/etc/dropbear/authorized_keys"
+{% endif %}
+
+{% if owrt.root_password_hash is defined and owrt.root_password_hash %}
+  if [ -f "${MNT}/etc/shadow" ]; then
+    ROOT_HASH='{{ owrt.root_password_hash | replace("'", "'\"'\"'") }}'
+    sed -i "s#^root:[^:]*:#root:${ROOT_HASH}:#" "${MNT}/etc/shadow"
+  fi
+{% endif %}
+
+  sync
+  umount "${MNT}" || true
+fi
+
+sleep {{ owrt.reboot_delay_seconds | default(2) }}
+reboot -f
+%end
