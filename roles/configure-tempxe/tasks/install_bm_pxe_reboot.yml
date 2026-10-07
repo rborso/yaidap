@@ -23,7 +23,15 @@
         exit 0
       fi
       echo "SELECTED_PXE_BOOT_ENTRY=${boot_entry}"
-      efibootmgr -n "${boot_entry}"
+      # Some firmware ignores BootNext; move the network entry to the front of the
+      # boot order too so the next boot PXE-boots (falls through to local disk when
+      # no PXE server is present).
+      order="$(efibootmgr 2>/dev/null | awk -F': ' '/^BootOrder/{print $2; exit}')"
+      rest="$(printf '%s' "${order}" | tr ',' '\n' | grep -v "^${boot_entry}$" | paste -sd, -)"
+      efibootmgr -n "${boot_entry}" || true
+      if [ -n "${rest}" ]; then
+        efibootmgr -o "${boot_entry},${rest}" || true
+      fi
     executable: /bin/bash
   become: true
   register: yaidap_pxe_boot_entry
