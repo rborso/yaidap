@@ -34,7 +34,7 @@ tempxe_dhcp_deny_unknown_clients: false
 # Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
 tempxe_bind_interface: ""
 # Where PXE discovery tarballs are bind-mounted and collected into drafts.
-check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
+check_host_details_output_dir: "{{ (inventory_dir | default(playbook_dir ~ '/../inventory/example')) }}/generated"
 tempxe_discovery_data_dir: "{{ check_host_details_output_dir }}/pxe-discovery"
 # Kickstart user/password come from these. cloudinit_password has no default.
 cloudinit_user: linux"

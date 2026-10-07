@@ -3,10 +3,9 @@
 #
 # The discovery play runs with `--connection local` (TempXE lives on the
 # controller), so this task explicitly uses `connection: ssh` to reach the
-# target host. Guarded by allow_reboot (default false). There is no out-of-band
-# power control in the current setup, so it relies on the host boot order
-# preferring the onboard IPv4/PXE entry; otherwise the operator must reboot
-# manually while TempXE discovery is armed.
+# target host. Guarded by allow_reboot (default false). The efibootmgr table is
+# surfaced and the task FAILS clearly when no network boot entry exists, instead
+# of silently rebooting to local disk (no out-of-band management here).
 
 - name: skip discovery pxe reboot when not allowed
   ansible.builtin.debug:
@@ -16,22 +15,44 @@
   when: not (allow_reboot | default(false) | bool)
   changed_when: false
 
-- name: select uefi ipv4 network boot entry and reboot target for discovery
+- name: select uefi ipv4 network boot entry for discovery
   ansible.builtin.shell:
     cmd: |
       set -uo pipefail
+      efibootmgr -v 2>/dev/null || true
       boot_entry="$(efibootmgr 2>/dev/null | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
-      if [ -n "${boot_entry}" ]; then
-        efibootmgr -n "${boot_entry}" || true
-      else
-        efibootmgr -v 2>/dev/null || true
+      if [ -z "${boot_entry}" ]; then
+        echo "NO_PXE_BOOT_ENTRY"
+        exit 0
       fi
-      systemctl reboot
+      echo "SELECTED_PXE_BOOT_ENTRY=${boot_entry}"
+      efibootmgr -n "${boot_entry}"
     executable: /bin/bash
+  become: true
+  connection: ssh
+  register: yaidap_discovery_pxe_boot_entry
+  failed_when: false
+  changed_when: "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
+  when: allow_reboot | default(false) | bool
+
+- name: fail when no uefi network boot entry was found for discovery
+  ansible.builtin.fail:
+    msg: >-
+      No UEFI IPv4/Network/PXE boot entry found on {{ inventory_hostname }}; the
+      host would boot local disk instead of PXE discovery. Reboot into the
+      onboard PXE entry manually (no out-of-band management). efibootmgr output:
+      {{ yaidap_discovery_pxe_boot_entry.stdout | default('(efibootmgr unavailable)') }}
+  when:
+    - allow_reboot | default(false) | bool
+    - "'SELECTED_PXE_BOOT_ENTRY' not in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
+
+- name: reboot target into pxe discovery
+  ansible.builtin.command: systemctl reboot
   become: true
   connection: ssh
   async: 1
   poll: 0
   failed_when: false
-  changed_when: true
-  when: allow_reboot | default(false) | bool
+  when:
+    - allow_reboot | default(false) | bool
+    - "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
