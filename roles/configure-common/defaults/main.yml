@@ -59,7 +59,7 @@ storage_types_all:
 # UMKIM / hub integration (opt-in; standalone YAIDAP defaults unchanged)
 yaidap_emit_result: false
 yaidap_wait_for_ssh: false
-yaidap_wait_timeout: 900
+yaidap_wait_timeout: 2700
 yaidap_recreate: false
 yaidap_integration_action: ""
 yaidap_pxe_reboot: true
