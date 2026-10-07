@@ -38,7 +38,7 @@
     - yaidap_install_bm_wait_probe.rc == 0
     - (yaidap_install_bm_boot_id_before | default('') | length) == 0
       or ((yaidap_install_bm_wait_probe.stdout_lines | last | default('')) != (yaidap_install_bm_boot_id_before | default('')))
-  retries: "{{ ((yaidap_wait_timeout | default(900) | int) / 20) | int }}"
+  retries: "{{ ((yaidap_wait_timeout | default(2700) | int) / 20) | int }}"
   delay: 20
   changed_when: false
 
