@@ -193,7 +193,6 @@
   ansible.builtin.set_fact:
     generated_interfaces: "{{ generated_interfaces | default([]) + [ {
       'zone': 'external',
-      'model': 'virtio',
       'cloudinit': false,
       'pxe': false,
       'vm_network': false,
