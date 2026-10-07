@@ -75,7 +75,7 @@ firstboot --disable
 sshpw --username=root --iscrypted {{ ks_password_hash }}
 
 # initialize all partition tables
-{% if raid %}
+{% if raid | default(false) %}
 ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }}
 zerombr
 clearpart --drives={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }} --all --initlabel
@@ -88,7 +88,7 @@ clearpart --drives={{ disks[0].disk | disk_kickstart_ref }} --all --initlabel
 # Partitioning
 # reqpart creates biosboot (BIOS/GPT) or EFI as required by firmware.
 # UEFI still needs an explicit /boot/efi when not using autopart.
-{% if raid %}
+{% if raid | default(false) %}
 part raid.01 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
 part raid.02 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
 part raid.11 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=1024

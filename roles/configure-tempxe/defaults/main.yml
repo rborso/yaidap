@@ -1,6 +1,8 @@
 ---
 tempxe_server_ip: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
 tempxe_api_port: 18080
+# Kickstart partitioning: single disk by default; set true in inventory for RAID1.
+raid: false
 # Empty = Podman system storage (/var/lib/containers). Do not use a path under
 # $HOME: layers stay user_home_t and break under SELinux enforcing.
 tempxe_podman_root: ""

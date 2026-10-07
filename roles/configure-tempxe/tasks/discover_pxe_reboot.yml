@@ -1,0 +1,37 @@
+---
+# Reboot the target host into PXE so TempXE can serve the discovery image.
+#
+# The discovery play runs with `--connection local` (TempXE lives on the
+# controller), so this task explicitly uses `connection: ssh` to reach the
+# target host. Guarded by allow_reboot (default false). There is no out-of-band
+# power control in the current setup, so it relies on the host boot order
+# preferring the onboard IPv4/PXE entry; otherwise the operator must reboot
+# manually while TempXE discovery is armed.
+
+- name: skip discovery pxe reboot when not allowed
+  ansible.builtin.debug:
+    msg: >-
+      allow_reboot=false: not rebooting {{ inventory_hostname }}. Reboot it into
+      the onboard IPv4/PXE entry manually while TempXE discovery is armed.
+  when: not (allow_reboot | default(false) | bool)
+  changed_when: false
+
+- name: select uefi ipv4 network boot entry and reboot target for discovery
+  ansible.builtin.shell:
+    cmd: |
+      set -uo pipefail
+      boot_entry="$(efibootmgr 2>/dev/null | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
+      if [ -n "${boot_entry}" ]; then
+        efibootmgr -n "${boot_entry}" || true
+      else
+        efibootmgr -v 2>/dev/null || true
+      fi
+      systemctl reboot
+    executable: /bin/bash
+  become: true
+  connection: ssh
+  async: 1
+  poll: 0
+  failed_when: false
+  changed_when: true
+  when: allow_reboot | default(false) | bool

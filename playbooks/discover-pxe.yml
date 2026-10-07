@@ -25,6 +25,11 @@
             name: configure-tempxe
             tasks_from: discover_pxe_arm.yml
 
+        - name: reboot target into pxe discovery (allow_reboot)
+          ansible.builtin.import_role:
+            name: configure-tempxe
+            tasks_from: discover_pxe_reboot.yml
+
         - name: wait for pxe discovery archive
           ansible.builtin.import_role:
             name: configure-tempxe
