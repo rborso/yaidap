@@ -1,0 +1,10 @@
+---
+# A "dumb switch with per-port tagging" is an L2 device: it must never receive
+# configure-common / configure-hypervisor / configure-tempxe tasks. Inventory it
+# under the `switches` group only, never `hypervisors` / `guests` / `controllers`.
+#
+# Playbooks that target `hosts: all` exclude this group (see the harbor note in
+# docs/switch-sg300.md). If you name a switch explicitly, prepare/configure will
+# refuse instead of trying to treat it as a Linux host.
+switches:
+  hosts: {}

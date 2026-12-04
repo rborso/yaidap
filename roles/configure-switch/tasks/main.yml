@@ -1,0 +1,132 @@
+---
+# Never runs against anything but `switches`; the host roles refuse those hosts
+# (docs/switch-integration.md).
+#
+#   --tags declare,read_config   read-only: current vlan/switchport/running-config
+#   --tags apply                 paste docs/switch-sg300.cfg, verify, save
+#
+# The switch firmware accepts one SSH session and needs a real PTY, so the CLI is
+# driven by files/switch_cli.py instead of ansible.netcommon.network_cli (which
+# is not in requirements and cannot handle this unit's single-session CLI).
+
+- name: require switch credentials from the vault
+  ansible.builtin.assert:
+    that:
+      - vault_switch_username | default('') | length > 0
+      - vault_switch_password | default('') | length > 0
+    fail_msg: >-
+      Missing switch credentials for {{ inventory_hostname }}. Put
+      vault_switch_username / vault_switch_password in group_vars/all/vault.yml
+      (see vault.yml.example) and set ANSIBLE_VAULT_PASSWORD_FILE.
+    quiet: true
+  tags: [never, declare, read_config, apply, verify]
+
+- name: read the switch configuration (read-only)
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/switch_cli.py"
+    stdin: >-
+      {{
+        {
+          'host': ansible_host | default(inventory_hostname),
+          'user': vault_switch_username,
+          'password': vault_switch_password,
+          'paging': switch_cli_paging,
+          'exec_lines': switch_read_commands
+        } | to_json
+      }}
+  register: switch_read
+  changed_when: false
+  tags: [never, declare, read_config, verify, apply]
+  vars:
+    switch_read_commands:
+      - "show version"
+      - "show system"
+      - "show ip interface"
+      - "show vlan"
+      - "show running-config"
+
+- name: ensure switch backup directory exists
+  ansible.builtin.file:
+    path: "{{ switch_backup_dir }}"
+    state: directory
+    mode: "0755"
+  tags: [never, apply, read_config, declare, verify]
+
+- name: persist the pre-change running-config
+  ansible.builtin.copy:
+    dest: "{{ switch_backup_dir }}/{{ inventory_hostname }}-{{ now(fmt='%Y%m%dT%H%M%SZ', utc=true) }}-before.txt"
+    content: "{{ (switch_read.stdout | from_json).exec['show running-config'] | default('') }}\n"
+    mode: "0600"
+  when: (switch_read.stdout | from_json).exec['show running-config'] | default('') | length > 0
+  tags: [never, apply]
+
+- name: show parsed switch state
+  ansible.builtin.debug:
+    msg: "{{ (switch_read.stdout | from_json).exec | default({}) }}"
+  tags: [never, declare, read_config, verify]
+
+- name: apply switch configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/switch_cli.py"
+    stdin: >-
+      {{
+        {
+          'host': ansible_host | default(inventory_hostname),
+          'user': vault_switch_username,
+          'password': vault_switch_password,
+          'paging': switch_cli_paging,
+          'enter_config': switch_cli_enter_config,
+          'exit_config': switch_cli_exit_config,
+          'save_cmd': switch_cli_save,
+          'save': switch_save | bool,
+          'config_lines': switch_config_lines,
+          'exec_lines': switch_verify_commands
+        } | to_json
+      }}
+  register: switch_apply
+  changed_when: switch_apply.rc == 0
+  failed_when: false
+  tags: [never, apply]
+  vars:
+    switch_config_lines: >-
+      {{
+        lookup('file', switch_config_file).splitlines()
+        | reject('match', '^\s*!') | reject('match', '^\s*$') | list
+      }}
+
+- name: stop on a rejected configuration line
+  ansible.builtin.fail:
+    msg: >-
+      The switch rejected `{{ applied.rejected.line | default('?') }}` and the run
+      stopped there, so nothing after it was applied.
+      Output: {{ applied.rejected.output | default('') }}
+      Transcript: {{ applied.transcript_tail | default('') }}
+  vars:
+    applied: "{{ switch_apply.stdout | default('{}') | from_json }}"
+  when: (switch_apply.stdout | default('{}') | from_json).rejected | default(none) is not none
+  tags: [never, apply]
+
+- name: fail when the switch session itself failed
+  ansible.builtin.fail:
+    msg: >-
+      Switch CLI session failed: {{ applied.error | default('unknown') }}
+      Transcript: {{ applied.transcript_tail | default('') }}
+  vars:
+    applied: "{{ switch_apply.stdout | default('{}') | from_json }}"
+  when:
+    - switch_apply.rc | default(1) | int != 0
+    - (switch_apply.stdout | default('{}') | from_json).rejected | default(none) is none
+  tags: [never, apply]
+
+- name: report applied configuration
+  ansible.builtin.debug:
+    msg: >-
+      {{ applied.applied | default(0) }} lines applied ·
+      saved={{ applied.saved | default(false) }}
+  vars:
+    applied: "{{ switch_apply.stdout | default('{}') | from_json }}"
+  tags: [never, apply]

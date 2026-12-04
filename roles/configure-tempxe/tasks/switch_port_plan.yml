@@ -1,0 +1,80 @@
+---
+# PXE firmware only sends untagged frames, so an install/discovery boot needs the
+# host's switch port to be an ACCESS port in the lab VLAN (or the cable in the
+# staging port). A trunk port puts untagged boot frames on the provider segment,
+# where TempXE does not answer.
+#
+# YAIDAP does not drive switch firmware (docs/switch-integration.md). This task
+# reports the requirement per PXE host so it is visible before arming, and fails
+# only when explicitly asked to via tempxe_require_lab_access_port.
+
+- name: collect PXE-capable attachments and their expected switchport
+  ansible.builtin.set_fact:
+    switch_port_plan: >-
+      {%- set out = [] -%}
+      {%- for uplink in (uplinks | default([])) -%}
+        {%- for iface in (uplink.networks | default([])) -%}
+          {%- if item.pxe | default(false) | bool -%}
+            {%- set net = (
+                  networks | default([])
+                  | selectattr('network_name', 'equalto', iface.network_name | default(''))
+                  | list | first | default({})
+                ) -%}
+            {%- set eff_tag = (iface.tag if (iface.tag is defined) else (net.tag | default(''))) | string | trim -%}
+            {%- set _ = out.append({
+                  'host': inventory_hostname,
+                  'uplink': uplink.name | default(''),
+                  'switch': uplink.switch | default(''),
+                  'switch_port': uplink.switch_port | default(''),
+                  'mac': (iface.mac_address | default(uplink.mac_address | default(''))),
+                  'network': iface.network_name | default(''),
+                  'effective_tag': eff_tag,
+                  'expected_switchport': ('trunk' if (eff_tag | length) > 0 else 'access'),
+                  'lab_vid': (net.tag | default('10')) | string,
+                  'lab_cidr': net.cidr | default('')
+                }) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  changed_when: false
+
+- name: report PXE switch port requirement
+  ansible.builtin.debug:
+    msg:
+      - >-
+        {{ item.host }} ({{ item.mac | default('?') }}) uplink {{ item.uplink }}
+        boots PXE on {{ item.network }} {{ item.lab_cidr }} — expected switch port:
+        {{ item.expected_switchport }}.
+      - >-
+        {{ ('Switch port: ' ~ item.switch ~ ' ' ~ item.switch_port)
+           if (item.switch_port | default('') | length > 0)
+           else 'No switch_port recorded on this uplink — record it (uplink switch_port:) so the port to flip is unambiguous.' }}
+      - >-
+        {% if item.expected_switchport == 'trunk' %}
+        This uplink carries an 802.1Q tag, so {{ item.switch_port | default('the port') }} must be
+        flipped to an access port in VLAN {{ item.lab_vid }} (or its cable moved to the
+        staging port) before booting. Untagged boot frames land in the provider VLAN.
+        {% else %}
+        Untagged lab VLAN {{ item.lab_vid }}: the port can stay as it is.
+        {% endif %}
+  loop: "{{ switch_port_plan | default([]) }}"
+  changed_when: false
+
+- name: refuse to arm PXE through a tagged uplink when required
+  ansible.builtin.assert:
+    that:
+      - item.expected_switchport == 'access'
+    fail_msg: >-
+      {{ item.host }} would PXE over a trunk port
+      ({{ item.network }} tag={{ item.effective_tag }},
+      port {{ item.switch | default('?') }} {{ item.switch_port | default('unrecorded') }}).
+      Untagged boot frames would land in the provider VLAN. Set that switch port to
+      access VLAN {{ item.lab_vid }}, or move the cable to the staging port, then
+      re-run tempxe_start. See docs/switch-integration.md.
+    quiet: true
+  loop: "{{ switch_port_plan | default([]) }}"
+  when:
+    - tempxe_require_lab_access_port | default(false) | bool
+    - item.expected_switchport == 'trunk'
+  changed_when: false

@@ -1,0 +1,31 @@
+---
+# Drive a Cisco SG300-style CLI over SSH. Host-role guarantee: never used by
+# prepare/configure (the host roles refuse `switches` members).
+
+# Cisco CLI needs legacy key-exchange/host-key algorithms. Some SG300 firmware
+# only implements the global-config subset, so `terminal datadump` (EXEC-only on
+# 1.4.x) is optional and its failure is tolerated.
+switch_legacy_ssh_options: >-
+  -oKexAlgorithms=+diffie-hellman-group-exchange-sha1,diffie-hellman-group1-sha1
+  -oHostKeyAlgorithms=+ssh-rsa
+  -oPubkeyAcceptedAlgorithms=+ssh-rsa
+  -oCiphers=+aes128-cbc,3des-cbc
+  -oStrictHostKeyChecking=accept-new
+  -oConnectTimeout=10
+
+switch_cli_enter_config: "configure terminal"
+switch_cli_exit_config: "end"
+switch_cli_save: "copy running-config startup-config"
+switch_cli_paging: "terminal datadump"
+
+# Command modes: "config" = inside configure terminal (pasted from
+# switch_config_file), "exec" = after `end` (read-only show commands).
+switch_config_file: "{{ playbook_dir }}/../docs/switch-sg300.cfg"
+switch_verify_commands:
+  - "show vlan"
+  - "show interfaces switchport gi1"
+  - "show interfaces switchport gi6"
+  - "show interfaces switchport gi13"
+switch_save: true
+# Timestamped pre-change running-config, next to the inventory's generated tree.
+switch_backup_dir: "{{ (inventory_dir | default('.')) }}/generated/switch-backups"

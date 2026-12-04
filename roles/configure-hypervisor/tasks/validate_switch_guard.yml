@@ -1,0 +1,18 @@
+---
+# L2 switches (docs/switch-integration.md) are inventoried so playbooks can
+# exclude them, never so Ansible can provision them. `hosts: all` playbooks pass
+# `!switches`, but an explicit `--limit sg300` or a switch placed in
+# `hypervisors` would reach the role tasks. Refuse instead of treating the
+# vendor CLI as a Linux host.
+
+- name: refuse to run Linux host tasks against a network switch
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname not in (groups['switches'] | default([]))
+    fail_msg: >-
+      Refusing to treat {{ inventory_hostname }} ({{ ansible_host | default('unknown') }})
+      as a Linux host: it is a member of group 'switches'.
+      L2 switches are not provisioned by YAIDAP; manage them per
+      docs/switch-sg300.md, and keep them out of hypervisors/guests/controllers.
+    quiet: true
+  tags: [always]

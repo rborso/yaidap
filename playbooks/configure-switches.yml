@@ -1,0 +1,11 @@
+---
+- name: Check the switch contract (read-only)
+  hosts: switches
+  gather_facts: false
+  connection: local
+  become: false
+  roles:
+    - configure-switch
+
+#   ansible-playbook playbooks/configure-switches.yml --tags read_config -i inventory/homelab
+#   ansible-playbook playbooks/configure-switches.yml --tags apply       -i inventory/homelab
