@@ -5,7 +5,7 @@
 {% set is_discovery = discovery.enabled | default(false) %}
 {% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
-{% set is_iscsi_root = (boot_mode | default('local-disk')) == 'iscsi' %}
+{% set is_iscsi_root = (boot_mode | default('local-disk')) == 'iscsi' and not is_discovery %}
 {% set pxe_iface = interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | first | default(interfaces[0]) %}
 {% set pxe_boot_ip = tempxe_boot_ip | default(pxe_iface.ip | default(ansible_host, true), true) %}
 {% set primary_mac = pxe_iface.mac_address | default(interfaces[0]['mac_address']) %}

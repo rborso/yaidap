@@ -19,6 +19,13 @@ and all three use the same `host_vars` contract below.
 | **B. Bake on the NAS** | installed in a throwaway VM on the NAS, node never runs the installer | `install_os: false` |
 | **C. Reinstall an existing node** | same as A, but the node already boots so it is armed remotely | `install_os: false` after |
 
+A node can be **discovered over PXE first** and installed diskless afterwards.
+While `tempxe_discovery.enabled: true` the discovery branch wins over the iSCSI
+branch, so one host_vars can run both phases: arm discovery, boot the node,
+collect the archive, then set `tempxe_discovery.enabled: false` (and
+`install_os: true`) and follow path A. "How it boots" / "Preconditions" apply
+unchanged to the install phase.
+
 Everything below assumes the repo defaults:
 
 ```bash
