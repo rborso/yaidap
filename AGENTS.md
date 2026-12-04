@@ -28,6 +28,7 @@ Out of scope for this repo: Kubernetes, addons, Authelia, WireGuard, live person
 - `docs/discovery-to-create.md` — discover → prepare → create workflow
 - `docs/prepare-safety.md` — when `prepare` / firewalld can strand SSH
 - `docs/inventory-model.md` — `networks` / `uplinks` / `storages` / `disks`
+- `docs/iscsi-root.md` — diskless nodes: OS on an iSCSI LUN (PXE install or bake on the NAS), BIOS + UEFI, coexisting local (OSD) disk
 - `KNOWN_LIMITATIONS.md`
 - `docs/ansible-task-flow.md` — role task order and tags
 - `docs/integrations/umkim.md` — optional UMKIM hub contract (`YAIDAP_RESULT`; must stay opt-in)

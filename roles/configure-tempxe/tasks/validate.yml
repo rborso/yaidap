@@ -1,5 +1,15 @@
 ---
 
+- name: refuse to run Linux host tasks against a network switch
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname not in (groups['switches'] | default([]))
+    fail_msg: >-
+      Refusing to treat {{ inventory_hostname }} as a Linux host: it is in group
+      'switches'. See docs/switch-integration.md.
+    quiet: true
+  tags: [always]
+
 - name: validate tempxe mode
   ansible.builtin.assert:
     that:
@@ -48,3 +58,54 @@
   when: (groups['hypervisors'] | default([]) | length) > 0
       or (groups['guests'] | default([]) | length) > 0
       or (groups['controllers'] | default([]) | length) > 0
+
+- name: validate iSCSI-root boot inventory
+  ansible.builtin.assert:
+    that:
+      - iscsi_errors | length == 0
+    fail_msg: "{{ iscsi_errors | join('\n') }}"
+  vars:
+    iscsi_errors: >-
+      {%- set err = [] -%}
+      {%- set hosts = (groups['hypervisors'] | default([]))
+                    + (groups['guests'] | default([]))
+                    + (groups['bare_metals'] | default([])) -%}
+      {%- for h in hosts | unique -%}
+        {%- if h in hostvars -%}
+          {%- set hv = hostvars[h] -%}
+          {%- if (hv.boot_mode | default('local-disk')) == 'iscsi' -%}
+            {%- set ib = hv.iscsi_boot | default({}) -%}
+            {%- if (ib.enabled | default(false)) | bool is sameas false -%}
+              {%- set _ = err.append(h ~ ': boot_mode=iscsi requires iscsi_boot.enabled=true') -%}
+            {%- endif -%}
+            {%- if (ib.portal | default('') | string | trim | length) == 0 -%}
+              {%- set _ = err.append(h ~ ': boot_mode=iscsi requires iscsi_boot.portal') -%}
+            {%- endif -%}
+            {%- if (ib.target | default('') | string | trim | length) == 0 -%}
+              {%- set _ = err.append(h ~ ': boot_mode=iscsi requires iscsi_boot.target (IQN)') -%}
+            {%- endif -%}
+            {%- if (ib.initiator | default('') | string | trim | length) == 0 -%}
+              {%- set _ = err.append(h ~ ': boot_mode=iscsi requires iscsi_boot.initiator (IQN)') -%}
+            {%- endif -%}
+            {%- if (hv.disks | default([]) | length) > 0 -%}
+              {%- set boot = hv.disks | selectattr('bootdisk', 'defined') | selectattr('bootdisk') | list -%}
+              {%- if (boot | length) > 0 -%}
+                {%- set _ = err.append(
+                  h ~ ': boot_mode=iscsi must not declare a disks[] entry with bootdisk=true') -%}
+              {%- endif -%}
+            {%- endif -%}
+            {# The LUN must be pinned by-path so a co-existing local disk (e.g. a
+               Ceph OSD disk) cannot be picked by Anaconda or wiped by %pre. #}
+            {%- set ref = ib.disk_ref | default('') | string -%}
+            {%- if ref | trim | length > 0 and 'iscsi-' not in ref -%}
+              {%- set _ = err.append(
+                h ~ ': iscsi_boot.disk_ref must be a by-path iSCSI link '
+                  ~ '(ip-<portal>:<port>-iscsi-<target>-lun-<n>), got: ' ~ ref) -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ err }}
+  when: (groups['hypervisors'] | default([]) | length) > 0
+      or (groups['guests'] | default([]) | length) > 0
+      or (groups['bare_metals'] | default([]) | length) > 0

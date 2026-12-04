@@ -9,7 +9,13 @@
 {% set iso_repo = (isos | selectattr('name', 'equalto', os) | map(attribute='repo') | first | default('Minimal')) %}
 # Fully non-interactive: do not pause on errors (text mode waits for input).
 cmdline
+{% if bake_mode | default(false) | bool %}
+{# Baking: Anaconda must exit so virt-install returns. Power off rather than
+   reboot - a reboot would loop back into the installer. #}
+poweroff
+{% else %}
 reboot
+{% endif %}
 
 # installation source (AppStream/Minimal)
 repo --name="minimal" --baseurl=http://{{ pxe_server_ip }}/{{ os }}/{{ iso_repo }}
@@ -19,6 +25,12 @@ url --url="http://{{ pxe_server_ip }}/{{ os }}"
 # installation packages
 %packages
 @^minimal-environment
+{% if boot_mode | default('local-disk') == 'iscsi' and not (legacy | default(false) | bool) %}
+grub2-efi-x64
+grub2-efi-x64-modules
+shim-x64
+efibootmgr
+{% endif %}
 %end
 
 skipx
@@ -44,6 +56,24 @@ network --hostname={{ inventory_hostname }}.{{ domain }} --bootproto=static --ip
 # Destroy leftover hypervisor LVM (e.g. Proxmox pve) before partitioning.
 # Soft wipefs alone fails while VGs are busy and leaves Anaconda unable
 # to allocate the kickstart scheme ("Installation Destination insufficient").
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+# The iscsi directive needs an initiator IQN; Anaconda reads it from this file.
+%pre --interpreter=/bin/bash --log=/tmp/ks-iqn.log
+mkdir -p /etc/iscsi
+echo "InitiatorName={{ yaidap_iscsi_initiator }}" > /etc/iscsi/initiatorname.iscsi
+%end
+# The LUN is attached before Anaconda starts: the iPXE boot script passes
+# `rd.iscsi.initiator` + `netroot=iscsi:...` on the kernel cmdline, so dracut
+# logs in during the initramfs phase and `sd 6:0:0:0 [sda]` appears.
+# Do NOT add an `iscsi` directive here. It is parsed before any %pre can write
+# /etc/iscsi/initiatorname.iscsi, so it aborts with "No initiator name set".
+# Known gap: in cmdline mode Anaconda still reports "Installation Destination"
+# as incomplete for a netroot-attached LUN. See docs/iscsi-root.md.
+{% endif %}
+
+# Destroy leftover hypervisor LVM (e.g. Proxmox pve) before partitioning.
+# Soft wipefs alone fails while VGs are busy and leaves Anaconda unable
+# to allocate the kickstart scheme ("Installation Destination insufficient").
 %pre --interpreter=/bin/bash --log=/tmp/ks-pre.log
 set -x
 vgchange -an || true
@@ -53,6 +83,27 @@ for vg in $(vgs --noheadings -o vg_name 2>/dev/null); do
 done
 pvremove -ff --select all || true
 dmsetup remove_all || true
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+# Wipe ONLY the iSCSI LUN. A node may still have a local disk (e.g. a Ceph OSD
+# disk); that disk must survive the OS install untouched. Resolve the LUN by
+# its stable by-path link, never by sdX, so a local disk cannot be the target.
+LUNDEV=""
+for i in $(seq 1 30); do
+  LUNDEV=$(readlink -f "{{ yaidap_iscsi_effective_disk_ref }}" 2>/dev/null)
+  [ -b "$LUNDEV" ] && break
+  LUNDEV=""
+  sleep 2
+done
+[ -b "$LUNDEV" ] || LUNDEV=$(lsblk -dnro NAME,TRAN 2>/dev/null | awk '$2=="iscsi"{print "/dev/"$1; exit}')
+[ -b "$LUNDEV" ] || { echo "YAIDAP: no iSCSI LUN to wipe at %pre" >&2; exit 1; }
+for p in ${LUNDEV}*[0-9]; do
+  [ -b "$p" ] || continue
+  wipefs -af "$p" || true
+done
+sgdisk --zap-all "$LUNDEV" || true
+dd if=/dev/zero of="$LUNDEV" bs=1M count=16 status=none || true
+wipefs -af "$LUNDEV" || true
+{% else %}
 for d in {% for disk in disks | default([]) %}{{ disk.disk | disk_dev_path }}{% if not loop.last %} {% endif %}{% endfor %}{% if (disks | default([]) | length) == 0 %}/dev/sda /dev/nvme0n1 /dev/vda{% endif %}; do
   [ -b "$d" ] || continue
   for p in ${d}[0-9]* ${d}p[0-9]*; do
@@ -63,6 +114,7 @@ for d in {% for disk in disks | default([]) %}{{ disk.disk | disk_dev_path }}{% 
   dd if=/dev/zero of="$d" bs=1M count=16 status=none || true
   wipefs -af "$d" || true
 done
+{% endif %}
 partprobe || true
 udevadm settle || true
 %end
@@ -75,7 +127,16 @@ firstboot --disable
 sshpw --username=root --iscrypted {{ ks_password_hash }}
 
 # initialize all partition tables
-{% if raid %}
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+{# Anaconda re-enumerates disks after %pre, so a kernel sdX name is NOT
+   reliable: with a local disk present (an OSD disk, a leftover SSD) the LUN
+   can come up as sdb, and a hardcoded sda would then wipe and install onto
+   the local disk. Pin the LUN by-path and tell Anaconda to ignore every other
+   disk (ignoredisk --only-use), so it can never pick the local one either. #}
+ignoredisk --only-use={{ yaidap_iscsi_effective_disk_ref }}
+zerombr
+clearpart --all --initlabel --drives={{ yaidap_iscsi_effective_disk_ref }}
+{% elif raid | default(false) %}
 ignoredisk --only-use={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }}
 zerombr
 clearpart --drives={{ disks[0].disk | disk_kickstart_ref }},{{ disks[1].disk | disk_kickstart_ref }} --all --initlabel
@@ -88,7 +149,23 @@ clearpart --drives={{ disks[0].disk | disk_kickstart_ref }} --all --initlabel
 # Partitioning
 # reqpart creates biosboot (BIOS/GPT) or EFI as required by firmware.
 # UEFI still needs an explicit /boot/efi when not using autopart.
-{% if raid %}
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+{% set _lun = yaidap_iscsi_effective_disk_ref %}
+{% if legacy | default(false) | bool %}
+# Explicit layout on the LUN. The BIOS Boot Partition is mandatory: without it
+# grub2-install refuses ("contains no BIOS Boot Partition; embedding won't be
+# possible ... will not proceed with blocklists"). reqpart alone does not
+# create one on this layout.
+part biosboot --fstype="biosboot" --ondisk={{ _lun }} --size=1
+{% else %}
+# UEFI: the ESP is mandatory and GRUB is installed into it with --removable
+# (see iscsi_root_post.ks.j2). There is no firmware NVRAM entry to write, because
+# iPXE boots \EFI\BOOT\BOOTX64.EFI directly from the LUN.
+part /boot/efi --fstype="efi" --ondisk={{ _lun }} --size=512 --fsoptions="umask=0077,shortname=winnt"
+{% endif %}
+part /boot --fstype="xfs" --ondisk={{ _lun }} --size=1024
+part / --fstype="xfs" --ondisk={{ _lun }} --size=4096 --grow
+{% elif raid | default(false) %}
 part raid.01 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=1024
 part raid.02 --ondisk={{ disks[0].disk | disk_kickstart_ref }} --size=4096 --grow
 part raid.11 --ondisk={{ disks[1].disk | disk_kickstart_ref }} --size=1024
@@ -115,7 +192,14 @@ part / --fstype="xfs" --ondisk={{ boot_disk.disk | disk_kickstart_ref }} --size=
 {% endif %}
 {% endif %}
 
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+{# Anaconda's bootloader step on a software-iSCSI disk fails silently and takes
+   the rest of the install with it (no users, no hostname, no %post). So GRUB is
+   installed explicitly in %post instead, where a failure stops the install. #}
+bootloader --location=none
+{% else %}
 bootloader --location=mbr --boot-drive={{ disks[0].disk | disk_kickstart_ref }}
+{% endif %}
 timezone {{ ks_timezone }} --utc
 
 rootpw --iscrypted {{ ks_password_hash }}{{ ' --allow-ssh' if is_el10_plus else '' }}
@@ -125,10 +209,15 @@ sshkey --username={{ ks_user }} "{{ ssh_pubkey }}"
 {% endif %}
 
 
-%post --interpreter=/bin/bash --log=/root/ks-post.log
+%post --erroronfail --interpreter=/bin/bash --log=/root/ks-post.log
 set -x
 ip a || true
-{% if legacy %}
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+{# iSCSI-root always boots through the per-host iPXE script, so that is the
+   file the webhook must strip the #INSTALL_START..#INSTALL_END block from.
+   Without this, iPXE re-runs the installer forever after a successful install. #}
+curl -X POST -d "path=boot-{{ inventory_hostname }}.ipxe" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
+{% elif legacy %}
 {# PXELinux prefers 01-<mac> over the IP-hex file; disarm both or reinstall loops. #}
 {% set pxe_mac = (install_interfaces[0].mac_address | default(interfaces[0].mac_address | default('')) | lower | regex_replace(':', '-')) %}
 curl -X POST -d "path=pxelinux.cfg/{{ pxe_boot_ip | ansible.utils.ip4_hex | upper }}" http://{{ pxe_server_ip }}:{{ tempxe_api_port }}/webhook || true
@@ -165,3 +254,10 @@ EOF
 
 %addon com_redhat_kdump --disable
 %end
+
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+# iSCSI-root (diskless) post-install: dracut module, BLS cmdline, fstab, zram.
+%post --erroronfail --interpreter=/bin/bash --log=/root/ks-iscsi-post.log
+{% include 'iscsi_root_post.ks.j2' %}
+%end
+{% endif %}

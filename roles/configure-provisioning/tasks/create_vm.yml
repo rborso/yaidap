@@ -305,28 +305,64 @@
     qemu_emulator_path: "{{ qemu_emulator_probe.stdout | trim }}"
   changed_when: false
 
-- name: detect e1000 pxe rom on hypervisor
+- name: resolve pxe nic rom for guest firmware
+  ansible.builtin.set_fact:
+    pxe_rom_file_effective: >-
+      {{
+        (pxe_rom_file_efi | default('/usr/share/ipxe/qemu/efi-' ~ ((interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='model') | first | default('e1000')) | lower) ~ '.rom'))
+        if (not (legacy | default(true) | bool))
+        else (pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-' ~ ((interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | map(attribute='model') | first | default('e1000')) | lower) ~ '.rom'))
+      }}
+  changed_when: false
+  when:
+    - vm_location is defined
+    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0
+
+- name: detect pxe rom on hypervisor
   ansible.builtin.stat:
-    path: "{{ pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-e1000.rom') }}"
+    path: "{{ pxe_rom_file_effective }}"
   register: pxe_e1000_rom
   changed_when: false
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when:
     - vm_location is defined
-    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | selectattr('model', 'equalto', 'e1000') | list | length) > 0
+    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0
 
-- name: require e1000 pxe rom when a pxe nic uses e1000
+- name: require pxe rom when a pxe nic is configured
   ansible.builtin.assert:
     that:
       - pxe_e1000_rom.stat.exists | default(false)
     fail_msg: >-
-      VM {{ inventory_hostname }} has an e1000 PXE NIC but
-      {{ pxe_rom_file | default('/usr/share/ipxe/qemu/pxe-e1000.rom') }}
-      is missing on {{ vm_location }}. SeaBIOS will not PXE without that ROM.
+      VM {{ inventory_hostname }} has a PXE NIC but
+      {{ pxe_rom_file_effective }} is missing on {{ vm_location }}. The guest
+      firmware will not PXE without that ROM. Install ipxe-roms-qemu (BIOS) or
+      ipxe-roms-qemu + edk2 (UEFI).
   when:
     - vm_location is defined
-    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | selectattr('model', 'equalto', 'e1000') | list | length) > 0
+    - (interfaces | default([]) | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0
+
+- name: resolve vm storage directory for guest workspace and domain xml
+  ansible.builtin.set_fact:
+    vm_storage_dir: >-
+      {{
+        (storage_by_name[disks[0].storage | lower].path
+         if (disks | default([]) | length) > 0
+         else (storage_by_name[default_vm_storage | lower].path
+               if ((default_vm_storage | default('') | string | lower) in storage_by_name)
+               else libvirt_dir))
+      }}
+  changed_when: false
+
+- name: require a resolvable vm storage directory
+  ansible.builtin.assert:
+    that:
+      - (vm_storage_dir | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Guest {{ inventory_hostname }} has no disks[] and no default_vm_storage
+      resolves to a storages[] path. Set disks[].storage, or set
+      default_vm_storage to a storages[].name (or libvirt_dir), so a diskless
+      guest still has a workspace for its domain XML.
 
 - name: validate openwrt virtualized ztp image url
   ansible.builtin.assert:
@@ -566,14 +602,14 @@
 - name: generate vm xml file
   ansible.builtin.template:
     src: vm-template.xml.j2
-    dest: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    dest: "{{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   register: vm_xml
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: True
 
 - name: remove empty mac address tags from vm xml
   ansible.builtin.replace:
-    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    path: "{{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
     regexp: "\\s*<mac address=['\\\"]\\s*['\\\"]\\s*/>\\n?"
     replace: ""
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
@@ -581,7 +617,7 @@
 
 - name: verify vm xml has no empty mac address tags
   ansible.builtin.command:
-    cmd: "grep -n \"<mac address=['\\\"'][[:space:]]*['\\\"']\" {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    cmd: "grep -n \"<mac address=['\\\"'][[:space:]]*['\\\"']\" {{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   register: vm_xml_empty_mac_check
   changed_when: false
   failed_when: vm_xml_empty_mac_check.rc == 0
@@ -599,7 +635,7 @@
 
 - name: define vm from xml
   ansible.builtin.command:
-    cmd: "virsh define {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
+    cmd: "virsh define {{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when: vm_dominfo.rc != 0
@@ -660,7 +696,7 @@
 - name: wait for openwrt ztp to write installed disk content
   ansible.builtin.shell:
     cmd: >
-      test $(stat -c %s {{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk0.{{ disks[0].format }}) -gt 50000000
+      test $(stat -c %s {{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk0.{{ disks[0].format }}) -gt 50000000
   register: openwrt_disk_written
   retries: 30
   delay: 5
@@ -734,7 +770,7 @@
   ansible.builtin.shell:
     cmd: >
       set -e;
-      VM_XML_PATH="{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml";
+      VM_XML_PATH="{{ vm_storage_dir }}/{{ inventory_hostname }}/{{ inventory_hostname }}.xml";
       TMP_XML="$(mktemp)";
       virsh dumpxml {{ inventory_hostname }} > "${TMP_XML}";
       sed "/<boot dev='network'\\/>/d" "${TMP_XML}" > "${VM_XML_PATH}";

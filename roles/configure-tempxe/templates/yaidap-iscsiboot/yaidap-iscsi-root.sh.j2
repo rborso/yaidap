@@ -1,0 +1,137 @@
+#!/usr/bin/bash
+# YAIDAP iSCSI-root initqueue hook.
+#
+# Runs on every initqueue pass, so it must be idempotent: guard on /tmp flags.
+# It does the whole job because nothing else in the initramfs reliably does:
+#   1. bring the NIC up with a static address (no DHCP dependency)
+#   2. load the iSCSI netlink transport (otherwise iscsid cannot start)
+#   3. start iscsid directly (systemctl is unreliable this early)
+#   4. log in with iscsistart (no node database needed)
+#   5. wait for the LUN SCSI device
+#   6. mount root on /sysroot so the UUID hook can finish
+{{ ansible_managed | comment }}
+exec 2>/dev/kmsg
+{% set _ib = iscsi_boot | default({}) %}
+{% set _portal   = _ib.portal   | default(yaidap_iscsi_portal) %}
+{% set _port     = _ib.port     | default(yaidap_iscsi_port | default(3260)) %}
+{% set _target   = _ib.target   | default(yaidap_iscsi_target) %}
+{% set _tpgt     = _ib.tpgt     | default(yaidap_iscsi_tpgt | default(1)) %}
+{% set _init     = _ib.initiator | default(yaidap_iscsi_initiator) %}
+{% set _node_ip  = _ib.node_ip  | default(yaidap_iscsi_node_ip) %}
+{% set _gateway  = _ib.gateway  | default(yaidap_iscsi_gateway) %}
+{% set _prefix   = _ib.prefix   | default(yaidap_iscsi_prefix | default(24)) %}
+{% set _ifname   = _ib.ifname   | default(yaidap_iscsi_ifname | default('eth0')) %}
+{% set _rootpart = _ib.root_part| default(yaidap_iscsi_root_part | default(3)) %}
+
+[ -f /tmp/yaidap-done ] && exit 0
+
+# ---- 1. network -------------------------------------------------------------
+DEV=""
+for c in {{ _ifname }} eth0 ens1 ens3; do
+    ip link show "$c" >/dev/null 2>&1 && { DEV="$c"; break; }
+done
+[ -z "$DEV" ] && for p in /sys/class/net/*; do
+    n=$(basename "$p")
+    [ "$n" = lo ] && continue
+    [ -e "$p/device" ] && { DEV="$n"; break; }
+done
+[ -z "$DEV" ] && exit 0
+
+ip link set "$DEV" up 2>/dev/null
+ip addr add {{ _node_ip }}/{{ _prefix }} dev "$DEV" 2>/dev/null
+ip route replace default via {{ _gateway }} dev "$DEV" 2>/dev/null
+
+# ---- 2. iSCSI kernel modules ------------------------------------------------
+# insmod by path: modprobe cannot resolve the module tree in the initramfs.
+KD=$(ls -d /lib/modules/* 2>/dev/null | head -1)
+for m in \
+    kernel/drivers/scsi/scsi_transport_iscsi.ko.xz \
+    kernel/drivers/scsi/libiscsi.ko.xz \
+    kernel/drivers/scsi/libiscsi_tcp.ko.xz \
+    kernel/drivers/scsi/iscsi_tcp.ko.xz \
+    kernel/drivers/firmware/iscsi_ibft.ko.xz
+do
+    for f in "${KD}/${m}" "${KD}/${m%.xz}"; do
+        [ -f "$f" ] || continue
+        case "$f" in
+            *.xz) xz -dc "$f" > /tmp/yaidap-mod.ko 2>/dev/null; insmod /tmp/yaidap-mod.ko 2>>/dev/kmsg ;;
+            *)    insmod "$f" 2>>/dev/kmsg ;;
+        esac
+        break
+    done
+done
+echo "YAIDAP: iscsi modules loaded: $(lsmod 2>/dev/null | grep -c iscsi)" > /dev/kmsg
+
+# ---- 3. iscsid ---------------------------------------------------------------
+mkdir -p /run /var/lib/iscsi/nodes /var/lib/iscsi/send_targets /etc/iscsi
+if [ ! -S /run/iscsid.socket ]; then
+    /usr/sbin/iscsid -f >/dev/kmsg 2>&1 &
+    for _ in $(seq 1 30); do
+        [ -S /run/iscsid.socket ] && break
+        sleep 0.5
+    done
+fi
+echo "YAIDAP: iscsid socket=$( [ -S /run/iscsid.socket ] && echo yes || echo no )" >> /dev/kmsg
+
+# ---- 4. login ----------------------------------------------------------------
+INIT="{{ _init }}"
+echo "InitiatorName=$INIT" > /etc/iscsi/initiatorname.iscsi
+if [ ! -f /tmp/yaidap-login ]; then
+    iscsistart -i "$INIT" \
+        -t {{ _target }} \
+        -g {{ _tpgt }} \
+        -a {{ _portal }} \
+        -p {{ _port }} >/dev/kmsg 2>&1
+    echo "YAIDAP: iscsistart rc=$? on $DEV" >> /dev/kmsg
+    : > /tmp/yaidap-login
+fi
+
+# ---- 5. wait for the LUN ------------------------------------------------------
+D=$(lsblk -dnro NAME,TRAN 2>/dev/null | awk '$2=="iscsi"{print $1; exit}')
+if [ -z "$D" ]; then
+    for h in /sys/class/scsi_host/host*/scan; do
+        echo "- - -" > "$h" 2>/dev/null
+    done
+    D=$(lsblk -dnro NAME,TRAN 2>/dev/null | awk '$2=="iscsi"{print $1; exit}')
+fi
+[ -z "$D" ] && exit 0
+
+echo "YAIDAP: iscsi disk=$D" >> /dev/kmsg
+: > /tmp/yaidap-done
+
+# ---- 6. mount root ------------------------------------------------------------
+# Root is identified by the root=UUID=... the bootloader passed, not by a
+# fixed partition index: BIOS (biosboot,/boot,/) and UEFI (ESP,/boot,/) have
+# different layouts, and a hardcoded index silently misses.
+#
+# The mount alone is NOT enough: dracut's systemd sysroot.mount/sysroot-
+# device-setup still waits on the /dev/disk/by-uuid symlink for root. On the
+# iSCSI LUN that symlink is not reliably created before that job starts, so
+# systemd blocks on dev-disk-by-uuid-<root>.device forever. Creating the
+# symlink ourselves (and a matching .device unit) makes that job satisfied.
+ROOTUUID=$(awk -F'root=UUID=' '/root=UUID=/{split($2,a," "); print a[1]; exit}' /proc/cmdline 2>/dev/null)
+if [ -n "$ROOTUUID" ]; then
+    # Force udev to (re)process the freshly attached LUN. iscsistart creates the
+    # SCSI device after uevents for it have likely already been handled, so a
+    # plain settle is not enough: systemd's dev-disk-by-uuid-<root>.device unit
+    # (which sysroot.mount Requires) never becomes active and the boot blocks
+    # forever. trigger --settle makes udev emit/process the add events and
+    # populate /dev/disk/by-uuid + the device unit.
+    udevadm trigger --action=add --settle 2>/dev/console || udevadm settle 2>/dev/null
+    R=$(blkid -l -t "UUID=$ROOTUUID" -o device 2>/dev/null)
+    R=${R%% *}
+fi
+if [ -z "$R" ]; then
+    # Fallback: last numbered partition on the LUN.
+    R="/dev/${D}{{ _rootpart }}"
+    [ -b "$R" ] || R="/dev/${D}p{{ _rootpart }}"
+fi
+if [ -b "$R" ]; then
+    mkdir -p /dev/disk/by-uuid
+    [ -n "$ROOTUUID" ] && ln -sf "$R" "/dev/disk/by-uuid/$ROOTUUID"
+    mount -o ro "$R" /sysroot 2>/dev/kmsg &&
+        echo "YAIDAP: mounted $R (UUID=$ROOTUUID)" >> /dev/kmsg
+else
+    echo "YAIDAP: no root device (UUID=$ROOTUUID, fallback=$R)" >> /dev/kmsg
+fi
+exit 0

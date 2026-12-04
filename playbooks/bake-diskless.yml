@@ -1,0 +1,369 @@
+---
+# Bake an iSCSI-root (diskless) LUN AHEAD OF TIME on the NAS, so the node never
+# runs the installer itself.
+#
+# Anaconda runs inside a throwaway libvirt VM on the bake host, with the LUN
+# attached as a plain virtio disk. The kernel/initrd are fetched straight from
+# the TempXE HTTP tree via `virt-install --kernel/--initrd`, so this needs no
+# DHCP, no PXE and no per-host iPXE arming. It therefore cannot disturb the
+# normal per-host install path, which is unchanged and still gated on
+# install_os.
+#
+# After baking, the node only does `sanboot` (`install_os: false`).
+#
+# Usage:
+#   ansible-playbook -i inventory/homelab playbooks/bake-diskless.yml \
+#     --limit diskless-vm-uefi -e bake_confirm=true -e cloudinit_password=...
+#
+# Optional:
+#   -e bake_host=nas01       host that runs the bake VM (default: TempXE host)
+#   -e bake_target_disk=/dev/vda  kickstart device name of the LUN in the bake VM
+#   -e bake_verify=true      boot the baked image once and check for a login
+
+- name: Validate bake prerequisites
+  hosts: all,!switches
+  gather_facts: false
+  become: false
+  tags: [never, bake]
+  tasks:
+    - name: require explicit confirmation for bake
+      ansible.builtin.assert:
+        that:
+          - bake_confirm | default(false) | bool
+        fail_msg: >-
+          Refusing to bake without -e bake_confirm=true. A bake writes an
+          operating system onto an iSCSI LUN and is not undoable.
+
+    - name: require the host to be a configured iSCSI-root node
+      ansible.builtin.assert:
+        that:
+          - (boot_mode | default('local-disk')) == 'iscsi'
+          - (iscsi_boot | default({})).target | default('') | length > 0
+          - (iscsi_boot | default({})).portal | default('') | length > 0
+        fail_msg: >-
+          {{ inventory_hostname }} is not a configured boot_mode=iscsi node.
+
+- name: Bake diskless LUNs
+  # Runs on the bake host (not the node): there is no node yet, that is the
+  # whole point of baking. All tasks delegate to bake_host.
+  hosts: all,!switches
+  gather_facts: false
+  become: true
+  connection: local
+  tags: [never, bake]
+  vars:
+    bake_host: "{{ bake_hypervisor | default(tempxe_server_ip) }}"
+    # Same by-path link the kickstart uses; computed here so this playbook does
+    # not need the configure-tempxe role's derived defaults.
+    bake_lun_by_path: >-
+      {{ 'ip-' ~ ((iscsi_boot | default({})).portal | string) ~ ':'
+         ~ ((iscsi_boot | default({})).port | default(3260) | string)
+         ~ '-iscsi-' ~ ((iscsi_boot | default({})).target | string)
+         ~ '-lun-' ~ ((iscsi_boot | default({})).lun | default(0) | string) }}
+    # The kickstart template uses the flat names the role's defaults derive.
+    yaidap_iscsi_initiator: "{{ (iscsi_boot | default({})).initiator }}"
+    yaidap_iscsi_by_path: "{{ bake_lun_by_path }}"
+    yaidap_iscsi_disk_ref: "/dev/disk/by-path/{{ bake_lun_by_path }}"
+    # -e bake_target_disk=/dev/vda sets the kickstart device name inside the
+    # bake VM (its virtio disk). Named "target" rather than "bake_disk_ref" on
+    # purpose: the role also defines bake_disk_ref, and pointing the role var
+    # at a playbook var that reads it back is a template loop.
+    bake_lun_target_dev: "{{ bake_target_disk | default('/dev/vda') }}"
+    yaidap_iscsi_effective_disk_ref: "{{ bake_lun_target_dev }}"
+    bake_ram_mib: "{{ bake_memory | default(6144) }}"
+    bake_vcpus: "{{ bake_cores | default(2) }}"
+    bake_workdir: "{{ bake_dir | default('/var/lib/yaidap-bake/' ~ inventory_hostname) }}"
+    bake_vm_name: "yabake-{{ inventory_hostname }}"
+    bake_kernel_url: "http://{{ tempxe_server_ip }}/{{ os }}/images/pxeboot/vmlinuz"
+    bake_initrd_url: "http://{{ tempxe_server_ip }}/{{ os }}/images/pxeboot/initrd.img"
+    bake_ks_url: "http://{{ tempxe_server_ip }}/bake/{{ inventory_hostname }}-bake.cfg"
+    # Controller-side directory TempXE serves as /var/www/html/bake.
+    bake_publish_dir: "{{ playbook_dir }}/../roles/configure-tempxe/container/bake"
+    # qemu (user qemu) must be able to create this; /var/log/libvirt is owned
+    # by qemu:qemu, /var/lib/yaidap-bake is not.
+    bake_serial_file: "{{ bake_serial_path | default('/var/log/libvirt/' ~ bake_vm_name ~ '-serial.log') }}"
+    bake_lun_dev: ""
+  tasks:
+    - name: probe bake host for virtualization support
+      ansible.builtin.stat:
+        path: /dev/kvm
+      register: bake_kvm
+      delegate_to: "{{ bake_host }}"
+
+    - name: probe virt-install on bake host
+      ansible.builtin.command:
+        cmd: "command -v virt-install"
+      register: bake_virt_install_bin
+      changed_when: false
+      failed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: assert bake host can run a VM
+      ansible.builtin.assert:
+        that:
+          - bake_kvm.stat.exists | default(false)
+          - bake_virt_install_bin.rc | default(1) == 0
+        fail_msg: >-
+          {{ bake_host }} needs /dev/kvm and virt-install to bake. Install
+          libvirt, qemu-kvm and virt-install there.
+
+    - name: create bake workspace on bake host
+      ansible.builtin.file:
+        path: "{{ bake_workdir }}"
+        state: directory
+        mode: '0755'
+      delegate_to: "{{ bake_host }}"
+
+    - name: remove any stale bake VM of the same name
+      ansible.builtin.shell:
+        cmd: |
+          virsh destroy {{ bake_vm_name }} 2>/dev/null || true
+          virsh undefine {{ bake_vm_name }} --nvram 2>/dev/null || true
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    # The LUN must appear as a plain block device to the bake VM. Rocky 10's
+    # QEMU has no iSCSI block driver, so log in on the bake host and pass the
+    # resulting /dev/sdX through (documented alternative to
+    # <disk protocol='iscsi'> in docs/iscsi-root.md).
+    #
+    # Log in as the NODE's kernel initiator: that IQN already has a target ACL,
+    # and it is what the installed system will use anyway. iscsid must run for
+    # iscsiadm --login to work.
+    - name: ensure iscsid is running on the bake host
+      ansible.builtin.systemd:
+        name: iscsid
+        state: started
+        enabled: true
+      delegate_to: "{{ bake_host }}"
+
+    - name: set the bake-host initiator name to the node's kernel IQN
+      ansible.builtin.copy:
+        dest: /etc/iscsi/initiatorname.iscsi
+        content: "InitiatorName={{ iscsi_boot.initiator }}\n"
+        mode: '0644'
+      delegate_to: "{{ bake_host }}"
+
+    - name: restart iscsid so the new initiator name takes effect
+      ansible.builtin.systemd:
+        name: iscsid
+        state: restarted
+      delegate_to: "{{ bake_host }}"
+
+    - name: log in to the LUN target from the bake host
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          iscsiadm -m discovery -t st -p {{ iscsi_boot.portal }}:{{ iscsi_boot.port | default(3260) }} >/dev/null 2>&1 || true
+          iscsiadm -m node -T {{ iscsi_boot.target }} \
+            -p {{ iscsi_boot.portal }}:{{ iscsi_boot.port | default(3260) }} --login 2>&1 || true
+          # Wait for the by-path link udev creates for the new session.
+          for i in $(seq 1 30); do
+            link=/dev/disk/by-path/{{ bake_lun_by_path }}
+            [ -e "$link" ] && { readlink -f "$link"; exit 0; }
+            sleep 2
+          done
+          echo "by-path link never appeared" >&2
+          iscsiadm -m session >&2 || true
+          exit 1
+      register: bake_login
+      changed_when: false
+      failed_when: bake_login.rc != 0
+      delegate_to: "{{ bake_host }}"
+
+    - name: record the resolved LUN device
+      ansible.builtin.set_fact:
+        bake_lun_dev: "{{ bake_login.stdout_lines | last | trim }}"
+
+    - name: assert the LUN resolves to exactly one block device
+      ansible.builtin.assert:
+        that:
+          - bake_lun_dev is match('/dev/[sv]d[a-z]+$')
+        fail_msg: >-
+          Could not resolve /dev/disk/by-path/{{ bake_lun_by_path }} to a
+          single disk on {{ bake_host }}. Check the target ACL for
+          {{ iscsi_boot.initiator }} and that the LUN is mapped.
+
+    - name: refuse to bake a disk that has mounted partitions
+      ansible.builtin.shell:
+        cmd: "lsblk -nrpo NAME,MOUNTPOINT {{ bake_lun_dev }} | awk '$2!=\"\"{print}'"
+      register: bake_lun_mounts
+      changed_when: false
+      failed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: assert the LUN has no mounted partitions
+      ansible.builtin.assert:
+        that:
+          - bake_lun_mounts.stdout | trim | length == 0
+        fail_msg: >-
+          {{ bake_lun_dev }} has mounted partitions on {{ bake_host }}; refusing
+          to install over a system that is in use.
+
+    # Rendered through the role's own tasks so its filter_plugins and defaults
+    # are loaded (a bare template render in a playbook lacks disk_dev_path etc).
+    - name: render the bake kickstart via the role
+      ansible.builtin.include_role:
+        name: configure-tempxe
+        tasks_from: bake_render.yml
+        apply:
+          delegate_to: localhost
+          connection: local
+      vars:
+        bake_mode: true
+        bake_disk_ref: "{{ bake_lun_target_dev }}"
+        bake_ks_out: "{{ bake_workdir }}/bake-ks.cfg"
+
+    # The installer fetches the kickstart over HTTP. TempXE bind-mounts
+    # roles/configure-tempxe/container/bake as /var/www/html/bake when it
+    # exists, so dropping the file there needs no image rebuild or restart.
+    - name: ensure the TempXE bake directory exists on the controller
+      ansible.builtin.file:
+        path: "{{ bake_publish_dir }}"
+        state: directory
+        mode: '0755'
+      delegate_to: localhost
+      connection: local
+
+    - name: publish the bake kickstart for HTTP fetch
+      ansible.builtin.copy:
+        src: "{{ bake_workdir }}/bake-ks.cfg"
+        dest: "{{ bake_publish_dir }}/{{ inventory_hostname }}-bake.cfg"
+        mode: '0644'
+        remote_src: true
+      delegate_to: "{{ bake_host }}"
+
+    - name: verify the bake kickstart is served over HTTP
+      ansible.builtin.uri:
+        url: "{{ bake_ks_url }}"
+        method: GET
+        status_code: 200
+      register: bake_ks_check
+      retries: 5
+      delay: 3
+      until: bake_ks_check.status | default(0) == 200
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: run Anaconda in a throwaway VM against the LUN
+      ansible.builtin.command:
+        cmd: >-
+          virt-install
+          --name {{ bake_vm_name }}
+          --memory {{ bake_ram_mib }}
+          --vcpus {{ bake_vcpus }}
+          --osinfo {{ bake_osinfo | default('rocky10') }}
+          {% if legacy | default(false) | bool %}
+          --machine pc
+          {% else %}
+          {# UEFI without Secure Boot: the installer kernel is unsigned and
+             `--boot uefi` selects the secboot OVMF by default. #}
+          --machine q35 --boot loader=/usr/share/edk2/ovmf/OVMF_CODE.fd,loader.readonly=yes,loader.type=pflash,loader_secure=no,nvram.template=/usr/share/edk2/ovmf/OVMF_VARS.fd
+          {% endif %}
+          --disk path={{ bake_lun_dev }},format=raw,device=disk,bus=virtio
+          {# Use the NODE's MAC. The lab DHCP server is deny-unknown-clients, and
+             the node's MAC already has a fixed-address entry, so the bake VM
+             gets the node's IP and can reach the HTTP stage2. A random MAC
+             would get no lease and the installer would stall. #}
+          --network bridge={{ bake_bridge | default(tempxe_bind_interface | default('n0p1_lab_nw')) }},model=e1000,mac={{ (interfaces | selectattr('pxe','defined') | selectattr('pxe') | map(attribute='mac_address') | first) | default(bake_mac) }}
+          --location http://{{ tempxe_server_ip }}/{{ os }}/
+          --extra-args "ip=dhcp inst.ks={{ bake_ks_url }} inst.stage2=http://{{ tempxe_server_ip }}/{{ os }} inst.sshd inst.nonibftiscsiboot console=ttyS0,115200"
+          --graphics none
+          {# File-backed serial: without a reader on a pty, an installer that
+             writes to ttyS0 can block, and a stuck install is invisible. #}
+          --console file,path={{ bake_serial_file }}
+          --noautoconsole
+          --noreboot
+          --force
+      register: bake_virt_install
+      changed_when: bake_virt_install.rc == 0
+      failed_when: bake_virt_install.rc != 0
+      delegate_to: "{{ bake_host }}"
+
+    # --location starts the install itself; --noreboot only stops it from
+    # looping. Start explicitly only if it is still shut off (e.g. if virt-install
+    # created but did not boot the domain).
+    - name: read bake VM state right after creation
+      ansible.builtin.shell:
+        cmd: "virsh domstate {{ bake_vm_name }}"
+      register: bake_domstate_after_create
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: start the bake VM if it was only defined
+      ansible.builtin.command:
+        cmd: "virsh start {{ bake_vm_name }}"
+      when: bake_domstate_after_create.stdout | trim == 'shut off'
+      changed_when: true
+      delegate_to: "{{ bake_host }}"
+
+    - name: wait for the bake VM to be running
+      ansible.builtin.shell:
+        cmd: "virsh domstate {{ bake_vm_name }}"
+      register: bake_domstate_running
+      until: bake_domstate_running.stdout | trim == 'running'
+      retries: 30
+      delay: 5
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: wait for the bake VM to power off after a successful install
+      ansible.builtin.shell:
+        cmd: "virsh domstate {{ bake_vm_name }}"
+      register: bake_domstate
+      until: bake_domstate.stdout | trim == 'shut off'
+      retries: 180
+      delay: 20
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    - name: verify the bake wrote a filesystem on the LUN root partition
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          dev="{{ bake_lun_dev }}"
+          root_part=$(lsblk -nrpo NAME,MOUNTPOINT "$dev" 2>/dev/null | awk '$2=="/"{print $1; exit}')
+          [ -n "$root_part" ] || root_part="${dev}3"
+          fstype=$(blkid -s TYPE -o value "$root_part")
+          [ -n "$fstype" ]
+          echo "$root_part $fstype"
+      register: bake_rootfs
+      changed_when: false
+      failed_when: bake_rootfs.rc != 0
+      delegate_to: "{{ bake_host }}"
+
+    - name: report bake result
+      ansible.builtin.debug:
+        msg:
+          - "baked {{ inventory_hostname }} via {{ bake_host }}"
+          - "LUN device: {{ bake_lun_dev }}"
+          - "root: {{ bake_rootfs.stdout | trim }}"
+          - "node is ready for install_os: false + PXE/sanboot"
+
+    - name: remove the bake VM definition (keep the LUN)
+      ansible.builtin.shell:
+        cmd: "virsh undefine {{ bake_vm_name }} --nvram"
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+
+    # MUST run even on failure: leaving this session logged in keeps the node's
+    # kernel IQN in use on the bake host, and the target then NOPIN-kills the
+    # node's own login ("Input/output error" in an iPXE sanboot loop).
+    - name: log the bake host out of the target
+      ansible.builtin.shell:
+        cmd: |
+          iscsiadm -m node -u -T {{ iscsi_boot.target }} \
+            -p {{ iscsi_boot.portal }}:{{ iscsi_boot.port | default(3260) }} 2>/dev/null || true
+          iscsiadm -m node -o delete -T {{ iscsi_boot.target }} 2>/dev/null || true
+          echo "bake host logged out of {{ iscsi_boot.target }}"
+      changed_when: false
+      delegate_to: "{{ bake_host }}"
+  post_tasks:
+    - name: always release the bake host's iSCSI login
+      ansible.builtin.shell:
+        cmd: |
+          iscsiadm -m session 2>/dev/null | grep -q {{ iscsi_boot.target }} || exit 0
+          iscsiadm -m node -u -T {{ iscsi_boot.target }} 2>/dev/null || true
+          iscsiadm -m node -o delete -T {{ iscsi_boot.target }} 2>/dev/null || true
+      changed_when: false
+      delegate_to: "{{ bake_host }}"

@@ -5,6 +5,7 @@
 {% set is_discovery = discovery.enabled | default(false) %}
 {% set is_openwrt_ztp = openwrt_ztp.enabled | default(false) %}
 {% set is_proxmox_ai = ((pve.enabled | default(false)) or ((os | default('') | lower).startswith('proxmox'))) and (not is_discovery) and (not is_openwrt_ztp) %}
+{% set is_iscsi_root = (boot_mode | default('local-disk')) == 'iscsi' %}
 {% set pxe_iface = interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | first | default(interfaces[0]) %}
 {% set pxe_boot_ip = tempxe_boot_ip | default(pxe_iface.ip | default(ansible_host, true), true) %}
 {% set primary_mac = pxe_iface.mac_address | default(interfaces[0]['mac_address']) %}
@@ -29,7 +30,25 @@ host {{ inventory_hostname }}{% if not loop.first %}-nic{{ loop.index0 }}{% endi
     option host-name {{ inventory_hostname }};
     option domain-name "{{ domain }}";
     next-server {{ pxe_server_ip }};
-{% if is_proxmox_ai and (install_os | default(false) | bool) %}
+{% if is_iscsi_root %}
+{# iSCSI-root: always hand off to iPXE, even with a local-disk option ROM.
+   The BIOS ROM cannot speak iSCSI, so it must chainload to ours. UEFI clients
+   get the EFI binary; BIOS clients get the UNDI one. #}
+    if exists user-class and option user-class = "iPXE" {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+    } elsif exists ipxe-encap-opts {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+    } elsif substring (option vendor-class-identifier, 0, 4) = "iPXE" {
+        filename "boot-{{ inventory_hostname }}.ipxe";
+{% if legacy | default(false) | bool %}
+    } else {
+        filename "undionly.kpxe";
+{% else %}
+    } else {
+        filename "ipxe.efi";
+{% endif %}
+    }
+{% elif is_proxmox_ai and (install_os | default(false) | bool) %}
 {% if legacy | default(false) | bool %}
     # BIOS: native iPXE ROM (qemu e1000) and UNDI both need next-server.
     # Option 175 / user-class iPXE → host script; otherwise chain undionly.

@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# YAIDAP dracut module for iSCSI-root ("diskless") nodes.
+#
+# Why this exists instead of using dracut's stock `iscsi` + `network` modules:
+#   * On Rocky/RHEL 10 the `40network` dispatcher depends on `network-legacy`,
+#     which is not packaged. `network-manager` is the only backend, and its
+#     initrd unit `nm-wait-online-initrd.service` never settles for an
+#     iSCSI-root boot, so the boot hangs before `pre-pivot` is reached.
+#   * `95iscsi` needs a writable /var/lib/iscsi node database; in the initramfs
+#     it is read-only, so iscsiadm fails with "encountered iSCSI database
+#     failure". `iscsistart` needs no database.
+#   * `instmods iscsi_tcp` silently drops the module when the module tree is
+#     not resolvable; without it iscsid dies with
+#     "can not create NETLINK_ISCSI socket [Protocol not supported]".
+#
+# So this module owns the whole boot: bring the NIC up statically, load the
+# iSCSI netlink transport by path, start iscsid, log in with iscsistart, wait
+# for the LUN, and mount root on /sysroot.
+
+check() {
+    return 0
+}
+
+depends() {
+    echo base
+    return 0
+}
+
+install() {
+    # seq is used by the hook's retry loops. iscsistart/iscsid/iscsiadm come
+    # from iscsi-initiator-utils; the stock `iscsi` dracut module normally pulls
+    # them in, but this module omits (and replaces) that module. In a baked
+    # image iscsi-initiator-utils may not be installed at all, so require it
+    # loudly rather than silently producing a disk that cannot boot.
+    for _b in iscsistart iscsid iscsiadm; do
+        if ! type -P "$_b" >/dev/null 2>&1; then
+            derror "yaidap-iscsiboot: '$_b' not found (install iscsi-initiator-utils)"
+            return 1
+        fi
+    done
+    inst_multiple ip sleep basename mkdir iscsistart iscsid iscsiadm \
+        seq lsblk awk mount modprobe kmod lsmod insmod xz udevadm blkid \
+        findmnt ln head sed
+    inst_simple /usr/lib/systemd/system/iscsid.service
+    inst_simple /usr/lib/systemd/system/iscsid.socket
+    inst_simple /etc/iscsi/iscsid.conf
+
+    # Resolve the iSCSI kernel modules to real files. instmods is not
+    # reliable here, and the boot fails hard without them.
+    local _m _f
+    for _m in scsi_transport_iscsi libiscsi libiscsi_tcp iscsi_tcp iscsi_ibft \
+              sd_mod scsi_mod crc32c; do
+        _f=$(find "/lib/modules/$kernel" -name "${_m}.ko.xz" -o -name "${_m}.ko" 2>/dev/null | head -1)
+        [ -n "$_f" ] && inst_simple "$_f"
+    done
+
+    inst_hook initqueue 05 "$moddir/yaidap-iscsi-root.sh"
+}

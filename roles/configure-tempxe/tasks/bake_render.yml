@@ -1,0 +1,66 @@
+---
+# Render a bake kickstart for one host.
+#
+# Called by playbooks/bake-diskless.yml via include_role, so the role's
+# filter_plugins (disk_dev_path, disk_kickstart_ref) and defaults are available.
+#
+# Inputs (set by the caller):
+#   bake_mode      true
+#   bake_disk_ref  kickstart device name of the LUN inside the bake VM (/dev/vda)
+#   bake_ks_out    absolute path of the rendered kickstart on the controller
+#
+# Only used by bake-diskless.yml; the normal PXE install renders ks.cfg.j2
+# through configure_tempxe.yml with bake_mode false.
+
+- name: validate bake render inputs
+  ansible.builtin.assert:
+    that:
+      - bake_disk_ref | default('') | string | trim | length > 0
+      - bake_ks_out | default('') | string | trim | length > 0
+    fail_msg: "bake_render.yml needs bake_disk_ref and bake_ks_out."
+
+# The kickstart needs the ISO catalog for repo/stage2 URLs, and the derived
+# `interfaces` list. configure_tempxe.yml builds both; a bare include_role does
+# not, so replicate the minimum here rather than duplicating the logic.
+- name: load the ISO catalog
+  ansible.builtin.include_vars: "{{ role_path }}/defaults/isos.yaml"
+
+- name: normalize host interfaces from uplinks when provided
+  ansible.builtin.set_fact:
+    interfaces: >-
+      {%- set normalized = [] -%}
+      {%- if (uplinks | default([]) | length) > 0 -%}
+      {%- for uplink in (uplinks | default([])) -%}
+      {%- for nw in (uplink.networks | default([])) -%}
+      {%- set _ = normalized.append({
+        'physical_network': (nw.physical_network | default(uplink.physical_network | default(''))),
+        'zone': (nw.zone | default(uplink.zone | default('external'))),
+        'model': (nw.model | default(uplink.model | default('virtio'))),
+        'cloudinit': (nw.cloudinit | default(false)),
+        'pxe': (nw.pxe | default(false)),
+        'mac_address': (nw.mac_address | default(uplink.mac_address | default(none))),
+        'network_name': (nw.network_name | default('')),
+        'uplink': (uplink.name | default('')),
+        'bridge_name': (nw.bridge_name | default(none)),
+        'vm_network': (nw.vm_network | default(false)),
+        'ip': (nw.ip | default(none)),
+        'tcp_open': (nw.tcp_open | default([])),
+        'udp_open': (nw.udp_open | default([])),
+        'services_open': (nw.services_open | default([])),
+        'default_route': (nw.default_route if (nw.default_route is defined) else none)
+      }) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {{ normalized }}
+      {%- else -%}
+      {{ interfaces | default([]) }}
+      {%- endif -%}
+  when: interfaces is not defined
+
+- name: render bake kickstart
+  ansible.builtin.template:
+    src: ks.cfg.j2
+    dest: "{{ bake_ks_out }}"
+    mode: '0644'
+  vars:
+    bake_mode: true

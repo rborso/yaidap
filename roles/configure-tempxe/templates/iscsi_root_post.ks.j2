@@ -1,0 +1,210 @@
+# --- YAIDAP iSCSI-root (diskless) post-install --------------------------------
+# Applied only when boot mode for this host is iSCSI-root. Everything here is
+# required for the node to boot with no local disk; each item fixes a specific
+# failure observed on real hardware (see docs/iscsi-root.md).
+{% if boot_mode | default('local-disk') == 'iscsi' %}
+set -x
+
+# 1. dracut module. The stock iscsi/network pair cannot do this on RHEL 10,
+#    so YAIDAP ships its own that owns the whole boot.
+#    The two files are fetched over HTTP rather than inlined as heredocs:
+#    Anaconda's %post parser mangles heredoc payloads, which produced 0-byte
+#    files and an unbootable node.
+install -d -m 0755 /usr/lib/dracut/modules.d/91yaidap-iscsiboot
+curl -fsS "http://{{ tempxe_server_ip }}/discovery-helper/yaidap-module-setup-{{ inventory_hostname }}.sh" \
+  -o /usr/lib/dracut/modules.d/91yaidap-iscsiboot/module-setup.sh || exit 1
+curl -fsS "http://{{ tempxe_server_ip }}/discovery-helper/yaidap-iscsi-root-{{ inventory_hostname }}.sh" \
+  -o /usr/lib/dracut/modules.d/91yaidap-iscsiboot/yaidap-iscsi-root.sh || exit 1
+[ -s /usr/lib/dracut/modules.d/91yaidap-iscsiboot/module-setup.sh ] || {
+  echo "YAIDAP: module-setup.sh is empty" >&2; exit 1; }
+[ -s /usr/lib/dracut/modules.d/91yaidap-iscsiboot/yaidap-iscsi-root.sh ] || {
+  echo "YAIDAP: hook is empty" >&2; exit 1; }
+chmod 0755 /usr/lib/dracut/modules.d/91yaidap-iscsiboot/*.sh
+
+{% if bake_mode | default(false) | bool %}
+# BAKED IMAGE: the installer does not pull in iscsi-initiator-utils unless the
+# stock `iscsi` dracut module runs (this module omits it), and the LUN here is
+# a plain virtio disk, so nothing else pulls it in. Without iscsistart/iscsid
+# the installed node cannot log in at boot. Install and verify it.
+dnf -y install iscsi-initiator-utils >/dev/null 2>&1 || { echo "YAIDAP: cannot install iscsi-initiator-utils" >&2; exit 1; }
+for _b in iscsistart iscsid iscsiadm; do
+  command -v "$_b" >/dev/null 2>&1 || { echo "YAIDAP: '$_b' missing after install" >&2; exit 1; }
+done
+{% endif %}
+
+# 2. dracut config: enable ours, disable the ones that cannot work here.
+install -d -m 0755 /etc/dracut.conf.d
+cat > /etc/dracut.conf.d/99-yaidap-iscsi.conf <<'YAIDAP_DRACUT'
+omit_dracutmodules+=" network-manager network iscsi "
+add_dracutmodules+=" yaidap-iscsiboot "
+YAIDAP_DRACUT
+
+# 3. Kernel cmdline. There is deliberately no iBFT dependency (rd.iscsi.firmware):
+#    the hook logs in itself, which is deterministic across BIOS/UEFI.
+if [ -f /etc/default/grub ]; then
+  sed -i 's|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200 rd.neednet=1"|' /etc/default/grub
+else
+  # grub2-tools-minimal-only installs have no /etc/default/grub. It is only
+  # an intermediate file here: the BLS entries below and grub2-mkconfig are
+  # what actually decide the kernel cmdline. Treat absence as non-fatal.
+  echo "YAIDAP: no /etc/default/grub; BLS entries carry the cmdline" >&2
+fi
+
+
+# 4. /etc/fstab: root must be _netdev and there must be no swap on the LUN.
+sed -i 's|^UUID=.* /  *xfs *defaults[^ ]*|&|' /etc/fstab
+awk 'BEGIN{FS=" "} $0 ~ "^UUID=" && $2=="/" {$0=$1" / xfs defaults,_netdev 0 0"} $2=="swap" || $3=="swap" {next} {print}' \
+    /etc/fstab > /tmp/yaidap-fstab && mv /tmp/yaidap-fstab /etc/fstab
+
+# 5. Root device and UUID. findmnt / inside the install chroot reports the
+#    INSTALLER's root, so derive it from the LUN partition %post targets.
+#    Prefer the by-path link from the kickstart; fall back to transport=iscsi
+#    so this still works if the link is missing at %post time.
+LUNDEV=$(readlink -f "{{ yaidap_iscsi_effective_disk_ref }}" 2>/dev/null)
+if [ -z "$LUNDEV" ] || [ ! -b "$LUNDEV" ]; then
+  LUNDEV=$(lsblk -dnro NAME,TRAN | awk '$2=="iscsi"{print "/dev/"$1; exit}')
+fi
+[ -n "$LUNDEV" ] && [ -b "$LUNDEV" ] || { echo "YAIDAP: no iSCSI LUN found" >&2; exit 1; }
+ROOTPART=$(lsblk -nrpo NAME,MOUNTPOINT "$LUNDEV" 2>/dev/null | awk '$2=="/"{print $1}')
+[ -n "$ROOTPART" ] || ROOTPART="${LUNDEV}3"
+ROOTUUID=$(blkid -s UUID -o value "$ROOTPART")
+[ -n "$ROOTUUID" ] || { echo "YAIDAP: no UUID on $ROOTPART" >&2; exit 1; }
+echo "YAIDAP: LUN=$LUNDEV root=$ROOTPART uuid=$ROOTUUID"
+
+# 5a. Initramfs. The dracut module is written above, so it is present now.
+KERNEL=$(ls /boot/vmlinuz-*.x86_64 2>/dev/null | grep -v rescue | head -1 | sed 's|/boot/vmlinuz-||')
+[ -n "$KERNEL" ] || { echo "YAIDAP: no kernel in /boot" >&2; exit 1; }
+{% if bake_mode | default(false) | bool and (not (bake_hostonly | default(false) | bool)) %}
+# BAKED IMAGE: build a generic initramfs. dracut's hostonly="yes" default
+# packs only the *builder's* hardware, so an image baked on nas01 (e1000e)
+# would boot on a node with a different NIC with no network and no root.
+#
+# NOTE: hostonly="no" alone is NOT "all drivers" - dracut's generic set is a
+# fixed list that does not include common client NICs like r8169/e1000e/
+# virtio_net. So add_module_dep-style forcing is used for the NIC drivers a
+# netboot node can realistically have, plus storage for the local disk.
+echo 'hostonly="no"' > /etc/dracut.conf.d/99-yaidap-bake-generic.conf
+cat >> /etc/dracut.conf.d/99-yaidap-bake-generic.conf <<'YAIDAP_BAKE_NICS'
+force_drivers+=" e1000 e1000e igb ixgbe i40e ice r8169 r8168 8139cp 8139too
+                 virtio_net bnx2 bnx2x tg3 atl1c atl1e alx skge sky2 ne2k_pci
+                 e100 acenic pcnet32 via-rhine tulip tg3 forcedeth natsemi
+                 sis900 fec usbnet cdc_ether rndis_host ax88179_178a
+                 sd_mod ahci nvme libahci virtio_blk virtio_scsi xhci_hcd "
+YAIDAP_BAKE_NICS
+{% endif %}
+dracut -f --add yaidap-iscsiboot "/boot/initramfs-${KERNEL}.img" "$KERNEL"
+{% if bake_mode | default(false) | bool %}
+# BAKED IMAGE: prove the image can actually boot before we call it done. A
+# 0-byte or tool-less initramfs produces a disk that looks installed but hangs
+# in dracut, which is exactly the failure this bake path must not ship.
+lsinitrd "/boot/initramfs-${KERNEL}.img" > /tmp/yaidap-initramfs.list 2>/dev/null || true
+for _need in iscsistart iscsid 05-yaidap-iscsi-root.sh; do
+  grep -q "$_need" /tmp/yaidap-initramfs.list || {
+    echo "YAIDAP: baked initramfs is missing $_need" >&2; exit 1; }
+done
+# virtio_net appears only as an rd.driver.pre hint (not a .ko in the listing),
+# so require a .ko for physical NICs and a mere mention for virtio.
+for _need in e1000e r8169 e1000 igb ixgbe; do
+  grep -q "/${_need}.ko" /tmp/yaidap-initramfs.list || {
+    echo "YAIDAP: baked initramfs is missing NIC driver ${_need}" >&2; exit 1; }
+done
+grep -q "virtio_net" /tmp/yaidap-initramfs.list || {
+  echo "YAIDAP: baked initramfs does not reference virtio_net" >&2; exit 1; }
+echo "YAIDAP: baked initramfs verified ($(wc -l < /tmp/yaidap-initramfs.list) entries)"
+{% endif %}
+
+# 5b. BLS entries are what blscfg actually boots. Fix them BEFORE grub2-mkconfig.
+for e in /boot/loader/entries/*.conf; do
+  [ -f "$e" ] || continue
+  grep -q rescue "$e" && continue
+  sed -i "s|^options .*|options root=UUID=${ROOTUUID} ro console=tty0 console=ttyS0,115200 rd.neednet=1|" "$e"
+done
+
+# 5c. GRUB itself. `bootloader --location=none` in the kickstart, because
+#     Anaconda's bootloader step fails silently on a software-iSCSI disk and
+#     takes the rest of the install with it. Doing it here means a failure
+#     stops the install instead of producing an unbootable disk.
+#
+#     BIOS and UEFI differ in where GRUB can live:
+#       * BIOS: GRUB embeds in the 1 MiB BIOS Boot Partition (no blocklists).
+#       * UEFI: the ESP is a plain FAT partition with no firmware NVRAM entry,
+#         because iPXE boots \EFI\BOOT\BOOTX64.EFI straight off the LUN.
+#         --removable writes exactly that path, so the firmware's default
+#         removable-media lookup finds it without a Boot#### variable.
+if [ -d /sys/firmware/efi ]; then
+  # Anaconda mounts the ESP at /boot/efi, but a cmdline install on a
+  # software-iSCSI LUN can leave it unmounted in %post. Mount it ourselves.
+  ESP=$(lsblk -nrpo NAME,MOUNTPOINT "$LUNDEV" 2>/dev/null | awk '$2=="/boot/efi"{print $1; exit}')
+  if [ -z "$ESP" ]; then
+    ESP=$(lsblk -nrpo NAME,FSTYPE "$LUNDEV" 2>/dev/null | awk '$2=="vfat"{print $1; exit}')
+  fi
+  [ -n "$ESP" ] || { echo "YAIDAP: no EFI System Partition on $LUNDEV" >&2; exit 1; }
+  mkdir -p /boot/efi
+  mountpoint -q /boot/efi || mount "$ESP" /boot/efi || {
+    echo "YAIDAP: could not mount ESP $ESP on /boot/efi" >&2; exit 1; }
+  # --force is required because Rocky's grub2-install refuses to run on EFI
+  # without it (it assumes Secure Boot, which we deliberately do not use here:
+  # iPXE chainloads the unsigned GRUB from the LUN directly).
+  grub2-install --target=x86_64-efi --efi-directory=/boot/efi \
+    --boot-directory=/boot --removable --no-nvram --force || {
+    echo "YAIDAP: grub2-install (UEFI) failed" >&2; exit 1; }
+  # Verify the removable-media boot path the firmware will actually look for.
+  [ -s /boot/efi/EFI/BOOT/BOOTX64.EFI ] || {
+    echo "YAIDAP: /boot/efi/EFI/BOOT/BOOTX64.EFI is missing after grub2-install" >&2; exit 1; }
+else
+  grub2-install --target=i386-pc --no-floppy --boot-directory=/boot "$LUNDEV" || {
+    echo "YAIDAP: grub2-install failed" >&2; exit 1; }
+  # Verify the MBR actually received boot code; a zeroed first sector means the
+  # disk installs but cannot boot itself.
+  dd if="$LUNDEV" bs=446 count=1 2>/dev/null | tr -d '\0' | grep -q . || {
+    echo "YAIDAP: MBR on $LUNDEV is empty after grub2-install" >&2; exit 1; }
+fi
+grub2-mkconfig -o /boot/grub2/grub.cfg
+grep -q "root=UUID=${ROOTUUID}" /boot/grub2/grub.cfg || {
+  echo "YAIDAP: grub.cfg does not reference ${ROOTUUID}" >&2; exit 1; }
+
+# 6. No swap on a network disk; use zram.
+dnf -y install zram-generator >/dev/null 2>&1 || true
+cat > /etc/systemd/zram-generator.conf <<'YAIDAP_ZRAM'
+[zram0]
+zram-size = ram / 2
+YAIDAP_ZRAM
+{% if bake_mode | default(false) | bool and (bake_mac_bound_nm | default(false) | bool) %}
+# 6b. BAKED IMAGE: bind the static NetworkManager profile to the NODE's MAC.
+# Anaconda writes the profile keyed by the *bake VM's* interface name
+# (interface-name=ens1...), which does not exist on the real node, so the
+# node would come up with no network. The node's MAC is stable, so match on
+# that instead. Requires `network --device=<mac>` in the kickstart (we pass it).
+if systemctl is-enabled NetworkManager >/dev/null 2>&1; then
+  for p in /etc/NetworkManager/system-connections/*.nmconnection; do
+    [ -f "$p" ] || continue
+    grep -q '^\[ethernet\]' "$p" || printf '\n[ethernet]\n' >> "$p"
+    grep -q '^mac-address=' "$p" || sed -i "/^\[ethernet\]/a mac-address={{ install_interfaces[0].mac_address | lower }}" "$p"
+    # Drop the name binding so the MAC match is what selects the interface.
+    sed -i '/^interface-name=/d' "$p"
+  done
+  chmod 600 /etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
+  systemctl enable NetworkManager >/dev/null 2>&1 || true
+fi
+{% endif %}
+
+# 7. The target connection must exist at runtime too (post-switch_root).
+iscsiadm -m discovery -t st -p {{ iscsi_boot.portal | default(yaidap_iscsi_portal) }}:{{ iscsi_boot.port | default(3260) }} >/dev/null 2>&1 || true
+iscsiadm -m node -T {{ iscsi_boot.target | default(yaidap_iscsi_target) }} \
+  -p {{ iscsi_boot.portal | default(yaidap_iscsi_portal) }}:{{ iscsi_boot.port | default(3260) }} \
+  -o update -n node.startup -v automatic >/dev/null 2>&1 || true
+systemctl enable iscsid >/dev/null 2>&1 || true
+echo YAIDAP_ISCSI_POST_DONE > /root/yaidap-iscsi-post-done
+{% if bake_mode | default(false) | bool %}
+# BAKED IMAGE: record enough to verify the bake without booting the node, and
+# leave a machine-readable report for playbooks/bake-diskless.yml.
+{
+  echo "hostname=$(cat /etc/hostname)"
+  echo "root_uuid=$ROOTUUID"
+  echo "lun=$LUNDEV"
+  echo "rootpart=$ROOTPART"
+  echo "legacy={{ legacy | default(false) | bool | lower }}"
+  echo "baked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+} > /root/yaidap-bake-report.txt
+{% endif %}
+{% endif %}

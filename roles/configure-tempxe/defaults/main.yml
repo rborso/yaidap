@@ -1,6 +1,73 @@
 ---
 tempxe_server_ip: "{{ ansible_default_ipv4.address | default('127.0.0.1') }}"
 tempxe_api_port: 18080
+# Kickstart partitioning: single disk by default; set true in inventory for RAID1.
+raid: false
+# How the installed node boots.
+#   local-disk (default): install and boot from disks[0], as before.
+#   iscsi: install/boot with no local disk, root on a remote iSCSI LUN.
+#          Requires the iscsi_boot block in host_vars and a target ACL for
+#          yaidap_iscsi_initiator. See docs/iscsi-root.md.
+boot_mode: local-disk
+# Defaults used when boot_mode=iscsi and iscsi_boot[] does not override them.
+# These derive from each host's iscsi_boot{} block; the templates use these
+# flat names so the dracut module and the kickstart %post stay simple.
+yaidap_iscsi_portal: "{{ (iscsi_boot | default({})).portal | default('') }}"
+yaidap_iscsi_port: "{{ (iscsi_boot | default({})).port | default(3260) }}"
+yaidap_iscsi_target: "{{ (iscsi_boot | default({})).target | default('') }}"
+yaidap_iscsi_tpgt: "{{ (iscsi_boot | default({})).tpgt | default(1) }}"
+yaidap_iscsi_initiator: "{{ (iscsi_boot | default({})).initiator | default('') }}"
+yaidap_iscsi_node_ip: "{{ (iscsi_boot | default({})).node_ip | default('') }}"
+yaidap_iscsi_gateway: "{{ (iscsi_boot | default({})).gateway | default('') }}"
+yaidap_iscsi_prefix: "{{ (iscsi_boot | default({})).prefix | default(24) }}"
+yaidap_iscsi_ifname: "{{ (iscsi_boot | default({})).ifname | default('eth0') }}"
+yaidap_iscsi_root_part: "{{ (iscsi_boot | default({})).root_part | default(3) }}"
+# Stable device path for the LUN, used for EVERY iSCSI partitioning directive
+# (ignoredisk/clearpart/part --ondisk). A kernel sdX name is NOT safe here:
+# with a local disk present (e.g. an OSD disk) the LUN can enumerate as sdb,
+# and a hardcoded sda would then install onto and wipe the local disk.
+# by-path includes the target, not the initiator, so it is stable at install
+# time and independent of sdX ordering. Accept either the bare suffix
+# (ip-<portal>:<port>-iscsi-<iqn>-lun-<n>) or a full /dev/disk/by-path/ path.
+yaidap_iscsi_by_path: >-
+  {{ (iscsi_boot | default({})).disk_ref
+     | default('ip-' ~ ((iscsi_boot | default({})).portal | default('')) ~ ':'
+               ~ ((iscsi_boot | default({})).port | default(3260) | string)
+               ~ '-iscsi-' ~ ((iscsi_boot | default({})).target | default(''))
+               ~ '-lun-' ~ ((iscsi_boot | default({})).lun | default(0) | string)) }}
+yaidap_iscsi_disk_ref: >-
+  {{ '/dev/disk/by-path/'
+     ~ (yaidap_iscsi_by_path | regex_replace('^/dev/disk/by-path/', '')) }}
+
+# ---- bake mode -------------------------------------------------------------
+# "Bake" = install the LUN ahead of time on the NAS (virt-install against the
+# LUN) instead of PXE-installing on the real node. Off by default: the normal
+# per-host PXE install path is completely unchanged when bake_mode is false.
+#
+# When baking, the LUN is a virtio/vda disk in a throwaway libvirt VM, not an
+# iSCSI by-path device, so the disk selector must be overridden, and the image
+# must boot on DIFFERENT hardware than the one that built it.
+bake_mode: false
+# Kickstart device name of the LUN *inside the bake VM* (the virtio disk).
+# Only used when bake_mode is true; the normal PXE path uses the iSCSI by-path
+# link above. playbooks/bake-diskless.yml sets this from -e bake_target_disk.
+bake_disk_ref: /dev/vda
+# Build a generic initramfs. Without this, dracut's hostonly="yes" default
+# makes an image that only has the *builder's* NIC driver, so a node with a
+# different NIC boots with no network and no root.
+bake_hostonly: false
+# Bind the NetworkManager profile to the node's MAC instead of the interface
+# name, which differs between the bake VM (ens/vda host) and the real node.
+bake_mac_bound_nm: true
+
+# Effective disk selector used by the iSCSI kickstart directives.
+yaidap_iscsi_effective_disk_ref: >-
+  {{ bake_disk_ref if (bake_mode | default(false) | bool) else yaidap_iscsi_disk_ref }}
+
+# Host directory bind-mounted into TempXE as /var/www/html/bake when it exists.
+# playbooks/bake-diskless.yml drops the bake kickstart here; it is served over
+# HTTP so the installer can fetch it without rebuilding the container image.
+tempxe_bake_dir: "{{ role_path }}/container/bake"
 # Empty = Podman system storage (/var/lib/containers). Do not use a path under
 # $HOME: layers stay user_home_t and break under SELinux enforcing.
 tempxe_podman_root: ""
@@ -30,9 +97,13 @@ tempxe_proxy_enable_all_hosts: false
 tempxe_dhcp_deny_unknown_clients: false
 # Host NIC/bridge for ProxyDHCP (e.g. n0p1_lab_nw). Empty = all interfaces.
 # Set this on multi-homed / Calico hosts so answers stay on the PXE L2 segment.
+# When true, tempxe_start fails if a PXE host's uplink is tagged (i.e. its switch
+# port must be trunked for normal operation and flipped before PXE). Reporting is
+# always on; this only turns the report into a hard stop.
+tempxe_require_lab_access_port: false
 tempxe_bind_interface: ""
 # Where PXE discovery tarballs are bind-mounted and collected into drafts.
-check_host_details_output_dir: "{{ playbook_dir }}/../inventory/example/generated"
+check_host_details_output_dir: "{{ (inventory_dir | default(playbook_dir ~ '/../inventory/example')) }}/generated"
 tempxe_discovery_data_dir: "{{ check_host_details_output_dir }}/pxe-discovery"
 # Kickstart user/password come from these. cloudinit_password has no default.
 cloudinit_user: linux"

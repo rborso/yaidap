@@ -25,3 +25,8 @@ __pycache__/
 .vscode/
 *.swp
 .DS_Store
+
+# Personal live inventory (real MACs / IPs / disk serials). Public repo: never
+# commit this tree. The sanitized contract lives in inventory/example/ and the
+# fictional lab in inventory/demo/.
+inventory/homelab/

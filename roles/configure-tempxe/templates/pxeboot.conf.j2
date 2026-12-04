@@ -4,6 +4,13 @@ Alias /answers /var/www/html/answers
     Options Indexes FollowSymLinks
     Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
 </Directory>
+{# Bake mode: playbooks/bake-diskless.yml writes per-host bake kickstarts here
+   (bind-mounted from roles/configure-tempxe/container/bake). #}
+Alias /bake /var/www/html/bake
+<Directory /var/www/html/bake>
+    Options Indexes FollowSymLinks
+    Require ip 127.0.0.1 {{ allowed_cidrs | join(' ') }}
+</Directory>
 {% for iso in tempxe_effective_isos | default(isos) %}
 Alias /{{ iso.name }} /var/pxe/{{ iso.name }}
 <Directory /var/pxe/{{ iso.name }}>

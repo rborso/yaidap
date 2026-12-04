@@ -33,6 +33,56 @@ runs first. Still arm **one host at a time** (`--limit`) and prep UEFI boot orde
 (`efibootmgr`) so the box actually PXEs. See
 [docs/lab-provisioning.md](docs/lab-provisioning.md#appendix--pxe-troubleshooting).
 
+## iSCSI-root (diskless) install
+
+- **GRUB has no iSCSI driver.** iPXE must expose the LUN as a bootable device
+  first: `sanboot --drive 0x80` (BIOS, iBFT/INT13) or `sanboot --filename
+  \\EFI\\BOOT\\BOOTX64.EFI` (UEFI, EFI block device). A node cannot boot its
+  LUN directly from firmware.
+- **`inst.nonibftiscsiboot` is mandatory** on the installer cmdline. Without it
+  Anaconda excludes a non-iBFT software-iSCSI disk from bootable disks and
+  reports "Installation Destination insufficient".
+- **`bootloader --location=none` for iSCSI.** Anaconda's own bootloader step
+  fails silently on a software-iSCSI disk and aborts every later step (no
+  users, no hostname, no `%post`). GRUB is installed in `%post` instead, where
+  a failure stops the install.
+- **BIOS needs an explicit BIOS Boot Partition.** `reqpart` does not create one
+  on this layout, and `grub2-install` then refuses ("will not proceed with
+  blocklists"). The kickstart adds `part biosboot --size=1`.
+- **`%post` payloads are fetched over HTTP, not inlined as heredocs.** Anaconda's
+  `%post` parser wrote 0-byte files for inline heredocs; the dracut module and
+  hook are `curl`-ed from `/discovery-helper/`.
+- **iPXE install profiles need the `#INSTALL_START`/`#INSTALL_END` markers and
+  a `%post` webhook call** (`path=boot-<host>.ipxe`), or the node reinstalls on
+  every reboot.
+- **UEFI guests must use `q35` + Secure Boot off.** Rocky 10 OVMF descriptors
+  target only `pc-q35-*`; `grub2-install --target=x86_64-efi` needs `--force`
+  and `--removable --no-nvram` so iPXE finds `\EFI\BOOT\BOOTX64.EFI` with no
+  Boot#### variable.
+- **LUN must be addressed by `by-path`, never `sda`.** A node may keep local
+  disks (e.g. Ceph OSD). If the LUN enumerates as `sdb`, a hardcoded `sda` would
+  install onto and wipe the local disk. The kickstart uses
+  `ignoredisk --only-use=<by-path>`, `clearpart --drives=<by-path>` and
+  `part --ondisk=<by-path>`; `%pre` resolves the link before wiping.
+- **The dracut hook is rendered per host.** It embeds the target IQN,
+  initiator and node IP. Rendering it once (`run_once`) gives every node the
+  first node's target, and two diskless nodes both mount the same LUN.
+- **Bake mode needs its own NIC/driver guarantees.** A LUN baked on the NAS
+  boots on different hardware. dracut's `hostonly="yes"` and even
+  `hostonly="no"` do not include common client NICs, so the bake `%post`
+  forces an explicit `force_drivers` NIC list and verifies the initramfs
+  contains `iscsistart`/`iscsid`, the iSCSI hook and the physical NIC drivers
+  before it reports success.
+- **Bake must use the node's MAC.** The lab DHCP is `deny-unknown-clients`;
+  a random bake-VM MAC gets no lease and the installer stalls before fetching
+  the kickstart. `bake-diskless.yml` uses the node's inventory MAC.
+- **TempXE prunes DHCP snippets for hosts outside `--limit`.** With `deny
+  unknown-clients` an unseen host gets no lease. Always render with all iSCSI
+  hosts in the limit (e.g. `--limit diskless-vm,diskless-vm-uefi`).
+- **Storage host is a single point of failure.** A diskless node cannot boot
+  when `nas01` or the network is down; keep only non-critical workloads there.
+  There is no multipath.
+
 ## Other
 
 - **16 GiB hosts:** do not embed the ~1.7 GiB ISO in initrd (`ramdisk_size=16G` OOMs). Use HTTP ISO fetch.

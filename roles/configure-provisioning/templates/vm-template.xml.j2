@@ -1,4 +1,5 @@
 {% set has_cloudinit = (interfaces | selectattr('cloudinit', 'defined') | selectattr('cloudinit') | list | length) > 0 %}
+{% set guest_uefi = (not (legacy | default(true) | bool)) %}
 {% set gpu_passthrough_enabled = (gpu_passthrough.enabled | default(false)) | bool %}
 {% set gpu_passthrough_devices = gpu_passthrough_devices_effective | default(gpu_passthrough.pci_devices | default([])) %}
 {% set openwrt_virtualized_mode = (openwrt_ztp_virtualized | default(false)) | bool %}
@@ -9,12 +10,30 @@
   <resource>
     <partition>/machine</partition>
   </resource>
-  <os>
+  <os{% if guest_uefi %} firmware='efi'{% endif %}>
+{% if guest_uefi %}
+    {# The OVMF firmware descriptors on Rocky 10 only target pc-q35-*; an
+       i440fx guest gets "Unable to find 'efi' firmware". #}
+    <type arch='x86_64' machine='q35'>hvm</type>
+{% else %}
     <type>hvm</type>
+{% endif %}
+{% if guest_uefi %}
+    {# Secure Boot must be off: iPXE chainloads the unsigned GRUB straight
+       from the LUN, and the default 'efi' firmware descriptor is secboot. #}
+    <firmware>
+      <feature enabled='no' name='secure-boot'/>
+    </firmware>
+{% endif %}
+{% set has_disks = (disks | default([]) | length) > 0 %}
 {% if (interfaces | selectattr('pxe', 'defined') | selectattr('pxe') | list | length) > 0 and (not openwrt_virtualized_mode) %}
     <boot dev='network'/>
 {% endif %}
+{# Diskless guests (disks: []) boot a remote LUN via iSCSI/iPXE; never fall back
+   to a local HD, because there is no local disk to fall back to. #}
+{% if has_disks %}
     <boot dev='hd'/>
+{% endif %}
   </os>
   <features>
     <acpi/>
@@ -50,6 +69,11 @@
       <address type='drive' controller='0' bus='0' target='0' unit='1'/>
     </disk>
 {% endif %}
+{% if guest_uefi %}
+{# q35 (pcie) rejects the hardcoded i440fx PCI/IDE/USB topology above, and
+   libvirt fills in a valid default layout anyway. Skip the explicit
+   controllers for UEFI guests so the domain defines cleanly. #}
+{% else %}
     <controller type='usb' index='0' model='ich9-ehci1'>
       <alias name='usb'/>
       <address type='pci' domain='0x0000' bus='0x00' slot='0x04' function='0x7'/>
@@ -76,6 +100,7 @@
       <alias name='ide'/>
       <address type='pci' domain='0x0000' bus='0x00' slot='0x01' function='0x1'/>
     </controller>
+{% endif %}
 {% for interface in interfaces %}
 {% if (interface.attach_mode | default('bridge')) == 'direct' %}
     <interface type='direct'>
@@ -94,7 +119,7 @@
       <source bridge='{{ bridge_name }}'/>
       <model type='{{ interface.model | default("virtio") }}'/>
 {% if (interface.pxe | default(false) | bool) and ((interface.model | default('virtio')) | lower) == 'e1000' %}
-      <rom file='{{ pxe_rom_file | default("/usr/share/ipxe/qemu/pxe-e1000.rom") }}'/>
+      <rom file='{{ (pxe_rom_file_efi | default("/usr/share/ipxe/qemu/efi-e1000.rom")) if guest_uefi else (pxe_rom_file | default("/usr/share/ipxe/qemu/pxe-e1000.rom")) }}'/>
 {% endif %}
     </interface>
 {% endif %}

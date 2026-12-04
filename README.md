@@ -18,6 +18,9 @@ Security: [SECURITY.md](SECURITY.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_COND
 | [discovery-to-create.md](docs/discovery-to-create.md) | **Main workflow** — discover → prepare → create |
 | [prepare-safety.md](docs/prepare-safety.md) | When `prepare` / firewalld can strand SSH |
 | [inventory-model.md](docs/inventory-model.md) | `networks` / `uplinks` / `storages` / `disks` |
+| [iscsi-root.md](docs/iscsi-root.md) | **Diskless nodes** — OS on an iSCSI LUN (PXE install or bake); BIOS + UEFI, local-disk coexistence |
+| [switch-sg300.md](docs/switch-sg300.md) | Physical L1 contract for the homelab SG300 (VLAN 1 provider / VLAN 10 lab, port map) |
+| [switch-integration.md](docs/switch-integration.md) | How the L2 switch stays out of host automation; PXE port switching |
 | [integrations/umkim.md](docs/integrations/umkim.md) | Optional hub integration contract (`YAIDAP_RESULT`; standalone YAIDAP unchanged) |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | HTTP-ISO NIC coverage, Proxmox dual-NIC, RAM/OOM |
 
@@ -91,7 +94,7 @@ incomplete automation.
 | **Discovery naming** | PXE discovery menu still requires `install_os: true` (misleading; does not install OS when `tempxe_discovery` is set). Default `reboot_after_discovery: false` keeps the host in the live env until you reboot manually |
 | **OpenWrt ZTP** | Virtualized create bootstraps LAN/WAN, optional WAN VLAN→LAN, LAN DHCP off; PXE/bare-metal templates exist |
 | **OpenWrt router services** | DynDNS + nginx reverse proxy + ACME (`configure-routers.yml`). Lab soak uses Pebble; production LE needs a public hostname |
-| **LACP / real switches** | Bond schema only; `active-backup` validated, LACP not |
+| **LACP / real switches** | Bond schema only; `active-backup` validated, LACP not. Switch-side L1 is documented in [switch-sg300.md](docs/switch-sg300.md) but not automated |
 
 ### Not there or untested
 

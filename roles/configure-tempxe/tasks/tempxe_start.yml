@@ -80,6 +80,7 @@
       -e TEMPXE_DHCP_INTERFACE={{ tempxe_bind_interface | default('') | quote }}
       {% if (tempxe_server_ip | default('') | string | length) > 0 %}-e TEMPXE_BIND_IP={{ tempxe_server_ip | quote }}{% endif %}
       -v {{ (tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery')) | quote }}:/var/www/html/discovery-data:rw,Z
+      {% if (tempxe_bake_dir | default('') | string | length) > 0 and ((tempxe_bake_dir | default('')) is directory) %}-v {{ tempxe_bake_dir | quote }}:/var/www/html/bake:ro,Z{% endif %}
       {{ tempxe_iso_volume_args | default([]) | join(' ') }}
       tempxe:rocky9
   become: true

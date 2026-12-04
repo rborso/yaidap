@@ -1,0 +1,92 @@
+#!ipxe
+# iPXE boot script for an iSCSI-root (diskless) node.
+#
+# Used on BIOS nodes whose firmware lacks iSCSI in its option ROM, which is the
+# case for most cheap notebooks and for QEMU's e1000 ROM. The script is served
+# over TFTP as boot-<hostname>.ipxe, so it needs no embedded ROM rebuild.
+#
+# Two logins exist for two different purposes and MUST use different IQNs:
+#   * this script logs in as the iPXE initiator to reach the bootloader
+#   * the installed kernel logs in as the kernel initiator to mount root
+# Sharing one IQN makes the target NOPIN-kill the first session and the boot hangs.
+{{ ansible_managed | comment }}
+{% set _ib = iscsi_boot | default({}) %}
+{% set _srv = tempxe_server_ip | default(hostvars['localhost'].ansible_default_ipv4.address | default('127.0.0.1'), true) %}
+{% set _tftp = yaidap_iscsi_tftp_base | default('tftp://' ~ _srv) %}
+{% set _kssrv = yaidap_iscsi_ks_server | default(_srv) %}
+set portal     {{ yaidap_iscsi_portal }}
+set port       {{ yaidap_iscsi_port }}
+set target     {{ yaidap_iscsi_target }}
+set lun        {{ (iscsi_boot | default({})).lun | default(0) }}
+set node_ip    {{ yaidap_iscsi_node_ip }}
+set node_mask  {{ (iscsi_boot | default({})).netmask | default('255.255.255.0') }}
+set node_gw    {{ yaidap_iscsi_gateway }}
+set initiator-iqn {{ (iscsi_boot | default({})).iosxe_initiator | default(yaidap_iscsi_initiator) }}
+
+# Static addressing: a netboot-only node must not depend on DHCP succeeding.
+ifopen net0
+set net0/ip ${node_ip}
+set net0/netmask ${node_mask}
+set net0/gateway ${node_gw}
+ifstat net0 || goto retry_net
+
+{% if install_os | default(false) | bool %}
+# INSTALL_START/INSTALL_END is the marker pair the pxeboot_modifier webhook
+# strips after a successful install. Without it iPXE re-runs the installer on
+# every reboot forever, because (unlike PXELinux/GRUB) there is no other
+# reset mechanism for an iPXE script.
+#INSTALL_START
+# ARMED FOR INSTALL: run Anaconda against the kickstart.
+# The %pre logs in to the LUN itself, so Anaconda only sees a normal disk.
+echo YAIDAP diskless INSTALL: installing onto ${target} lun ${lun}
+# ip=dhcp: the installer's NIC naming differs from the installed system, so a
+# static ip= with an explicit ifname silently fails to apply. DHCP works here
+# because the same server that answered PXE also answers DHCP.
+kernel {{ _tftp }}/{{ os }}/vmlinuz \
+    ip=dhcp \
+    rd.iscsi.initiator={{ yaidap_iscsi_initiator }} \
+    netroot=iscsi:{{ yaidap_iscsi_portal }}:tcp:{{ yaidap_iscsi_port }}:{{ (iscsi_boot | default({})).lun | default(0) }}:{{ yaidap_iscsi_target }} \
+    rd.multipath=0 \
+    inst.nonibftiscsiboot \
+    inst.ks=http://{{ _kssrv }}/ks/{{ inventory_hostname }}.cfg \
+    inst.stage2=http://{{ _kssrv }}/{{ os }} \
+    console=tty0 console=ttyS0,115200 ramdisk_size={{ (iscsi_boot | default({})).ramdisk_kb | default(3145728) }}
+initrd {{ _tftp }}/{{ os }}/initrd.img
+boot || goto retry_install
+:retry_install
+echo "installer boot failed; retrying in 10s"
+sleep 10
+goto boot
+#INSTALL_END
+{% endif %}
+
+:boot
+echo YAIDAP diskless: ${portal}:${port} ${target} lun ${lun}
+# A stale SAN session from a previous attempt is detached unless keep-san is set;
+# this keeps retries sane but still publishes a fresh iBFT each time.
+{% if legacy | default(false) | bool %}
+sanboot --drive 0x80 iscsi:${portal}:tcp:${port}:${lun}:${target} || goto retry_sanboot
+{% else %}
+# UEFI: iPXE attaches the LUN as an EFI block device, so there is no BIOS drive
+# 0x80. Point sanboot at the GRUB image written by `grub2-install --removable`
+# in %post. Without --filename iPXE looks for the default \EFI\BOOT\BOOTX64.EFI,
+# which is exactly what --removable creates, but naming it makes the intent
+# explicit and survives a shim/GRUB naming change.
+sanboot --filename \EFI\BOOT\BOOTX64.EFI iscsi:${portal}:tcp:${port}:${lun}:${target} || goto retry_sanboot
+{% endif %}
+goto retry_sanboot
+
+:retry_net
+echo "network did not come up; retrying in 5s"
+sleep 5
+ifopen net0
+set net0/ip ${node_ip}
+set net0/netmask ${node_mask}
+set net0/gateway ${node_gw}
+ifstat net0 || goto retry_net
+goto boot
+
+:retry_sanboot
+echo "sanboot failed; retrying in 10s"
+sleep 10
+goto boot

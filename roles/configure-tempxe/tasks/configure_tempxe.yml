@@ -233,6 +233,32 @@
   delegate_facts: true
   run_once: true
 
+# The iSCSI-root dracut files are fetched over HTTP by the kickstart %post.
+# Inlining them as heredocs silently produced 0-byte files (Anaconda's %post
+# parser mangles heredoc payloads), which yielded a node that installed but
+# could not boot itself.
+#
+# IMPORTANT: these are rendered PER HOST, not run_once. The hook embeds the
+# target IQN / initiator / node IP for that host. A single shared file
+# rendered from the first host in the play would give every other iSCSI node
+# the first node's target - two diskless nodes would then both log into the
+# same LUN (and the second would mount the first one's root filesystem).
+- name: render iSCSI-root dracut module setup for each host
+  ansible.builtin.template:
+    src: yaidap-iscsiboot/module-setup.sh.j2
+    dest: "{{ role_path }}/container/discovery-helper/yaidap-module-setup-{{ inventory_hostname }}.sh"
+    mode: '0755'
+  connection: local
+  when: (boot_mode | default('local-disk')) == 'iscsi'
+
+- name: render iSCSI-root boot hook for each host
+  ansible.builtin.template:
+    src: yaidap-iscsiboot/yaidap-iscsi-root.sh.j2
+    dest: "{{ role_path }}/container/discovery-helper/yaidap-iscsi-root-{{ inventory_hostname }}.sh"
+    mode: '0755'
+  connection: local
+  when: (boot_mode | default('local-disk')) == 'iscsi'
+
 - name: validate mutually exclusive host boot modes
   ansible.builtin.assert:
     that:
@@ -815,6 +841,15 @@
   connection: local
   delegate_facts: true
   when: tempxe_is_discovery
+
+- name: generate iSCSI-root iPXE boot script
+  ansible.builtin.template:
+    src: iscsi-boot.ipxe.j2
+    dest: "{{ role_path }}/container/tftpboot/boot-{{ inventory_hostname }}.ipxe"
+    mode: '0644'
+  connection: local
+  delegate_facts: true
+  when: (boot_mode | default('local-disk')) == 'iscsi'
 
 - name: render per-host dhcp snippet for tempxe container
   ansible.builtin.template:
