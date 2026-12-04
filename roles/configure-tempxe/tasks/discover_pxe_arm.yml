@@ -1,6 +1,32 @@
 ---
 # Build TempXE artifacts and start discovery PXE for the target host.
 
+- name: resolve tempxe discovery output directory
+  ansible.builtin.set_fact:
+    tempxe_discovery_data_dir_effective: "{{ tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery') }}"
+  changed_when: false
+
+# Snapshot what is already there BEFORE arming. Without this, a stale archive
+# from a previous discovery run satisfies the wait immediately and the play
+# reports success without the node ever having booted. Only an archive that
+# appears after this point counts.
+- name: record pre-existing discovery archives for this host
+  ansible.builtin.find:
+    paths: "{{ tempxe_discovery_data_dir_effective }}"
+    patterns: "*{{ inventory_hostname }}*.tgz"
+    recurse: false
+  register: yaidap_discover_pxe_pre_archives
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
+- name: record pre-existing archive names
+  ansible.builtin.set_fact:
+    yaidap_discover_pxe_stale_archives: >-
+      {{ yaidap_discover_pxe_pre_archives.files | default([])
+         | map(attribute='path') | map('basename') | list }}
+  changed_when: false
+
 - name: build tempxe container and boot artifacts for discovery
   ansible.builtin.import_role:
     name: configure-tempxe

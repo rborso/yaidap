@@ -1,5 +1,11 @@
 ---
 # Stop TempXE after PXE discovery attempt (success or failure).
+#
+# BootOrder is no longer modified: discover_pxe_reboot.yml only sets BootNext,
+# which is a one-shot override that the firmware discards after that boot. So
+# there is nothing to restore here. Keeping this task small on purpose: the node
+# is normally in the discovery live image at this point (no SSH, no persistent
+# /etc), so anything needing a later run to undo would never happen.
 
 - name: disarm tempxe after pxe discovery
   ansible.builtin.import_role:
@@ -7,3 +13,13 @@
     tasks_from: tempxe_stop.yml
   connection: local
   become: true
+
+- name: clear any leftover one-shot BootNext when the node is reachable
+  ansible.builtin.command:
+    cmd: efibootmgr -N
+  become: true
+  connection: ssh
+  register: yaidap_discovery_clear_bootnext
+  failed_when: false
+  changed_when: yaidap_discovery_clear_bootnext.rc | default(1) == 0
+  when: allow_reboot | default(false) | bool

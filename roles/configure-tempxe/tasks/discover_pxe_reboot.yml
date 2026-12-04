@@ -6,6 +6,9 @@
 # target host. Guarded by allow_reboot (default false). The efibootmgr table is
 # surfaced and the task FAILS clearly when no network boot entry exists, instead
 # of silently rebooting to local disk (no out-of-band management here).
+#
+# BootOrder is saved BEFORE it is changed and restored at the end of the play
+# (discover_pxe_disarm.yml), so a node is not left PXE-booting forever.
 
 - name: skip discovery pxe reboot when not allowed
   ansible.builtin.debug:
@@ -15,31 +18,26 @@
   when: not (allow_reboot | default(false) | bool)
   changed_when: false
 
-- name: select uefi ipv4 network boot entry for discovery
+- name: read current efi boot state for discovery
   ansible.builtin.shell:
     cmd: |
       set -uo pipefail
       efibootmgr -v 2>/dev/null || true
+      # Prefer an IPv4/Network/PXE entry; fall back to HTTP boot.
       boot_entry="$(efibootmgr 2>/dev/null | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
+      order="$(efibootmgr 2>/dev/null | awk -F': ' '/^BootOrder/{print $2; exit}')"
+      echo "CURRENT_BOOT_ORDER=${order}"
       if [ -z "${boot_entry}" ]; then
         echo "NO_PXE_BOOT_ENTRY"
         exit 0
       fi
       echo "SELECTED_PXE_BOOT_ENTRY=${boot_entry}"
-      # Some firmware ignores BootNext; move the network entry to the front of the
-      # boot order too so the next boot PXE-boots.
-      order="$(efibootmgr 2>/dev/null | awk -F': ' '/^BootOrder/{print $2; exit}')"
-      rest="$(printf '%s' "${order}" | tr ',' '\n' | grep -v "^${boot_entry}$" | paste -sd, -)"
-      efibootmgr -n "${boot_entry}" || true
-      if [ -n "${rest}" ]; then
-        efibootmgr -o "${boot_entry},${rest}" || true
-      fi
     executable: /bin/bash
   become: true
   connection: ssh
-  register: yaidap_discovery_pxe_boot_entry
+  register: yaidap_discovery_pxe_boot_state
   failed_when: false
-  changed_when: "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
+  changed_when: false
   when: allow_reboot | default(false) | bool
 
 - name: fail when no uefi network boot entry was found for discovery
@@ -48,10 +46,35 @@
       No UEFI IPv4/Network/PXE boot entry found on {{ inventory_hostname }}; the
       host would boot local disk instead of PXE discovery. Reboot into the
       onboard PXE entry manually (no out-of-band management). efibootmgr output:
-      {{ yaidap_discovery_pxe_boot_entry.stdout | default('(efibootmgr unavailable)') }}
+      {{ yaidap_discovery_pxe_boot_state.stdout | default('(efibootmgr unavailable)') }}
   when:
     - allow_reboot | default(false) | bool
-    - "'SELECTED_PXE_BOOT_ENTRY' not in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
+    - "'SELECTED_PXE_BOOT_ENTRY' not in (yaidap_discovery_pxe_boot_state.stdout | default(''))"
+
+- name: select the network entry for the next boot only
+  ansible.builtin.shell:
+    cmd: |
+      set -uo pipefail
+      boot_entry="{{ yaidap_discovery_pxe_boot_state.stdout
+                    | regex_findall('SELECTED_PXE_BOOT_ENTRY=([0-9A-Fa-f]+)')
+                    | first | default('') | trim }}"
+      [ -n "${boot_entry}" ] || { echo "NO_ENTRY"; exit 1; }
+      # BootNext is a ONE-SHOT override, so BootOrder is never modified and
+      # needs no restore afterwards. (The earlier version also rewrote
+      # BootOrder; if the node then landed in the discovery live image - which
+      # has no SSH and no persistent /etc - the restore could never run and the
+      # node was left PXE-first forever.)
+      efibootmgr -n "${boot_entry}"
+      echo "ARMED_NETWORK_BOOT=${boot_entry}"
+    executable: /bin/bash
+  become: true
+  connection: ssh
+  register: yaidap_discovery_pxe_armed
+  failed_when: yaidap_discovery_pxe_armed.rc != 0
+  changed_when: true
+  when:
+    - allow_reboot | default(false) | bool
+    - "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_discovery_pxe_boot_state.stdout | default(''))"
 
 - name: reboot target into pxe discovery
   ansible.builtin.command: systemctl reboot
@@ -62,4 +85,4 @@
   failed_when: false
   when:
     - allow_reboot | default(false) | bool
-    - "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_discovery_pxe_boot_entry.stdout | default(''))"
+    - "'ARMED_NETWORK_BOOT' in (yaidap_discovery_pxe_armed.stdout | default(''))"

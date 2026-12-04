@@ -41,13 +41,19 @@ It arms TempXE, waits for a **new** archive under
 
 Notes:
 - `allow_reboot` defaults to **false**: the play only prints a hint and waits.
-  Either pass `-e allow_reboot=true` (the node must have an `efibootmgr`
-  IPv4/Network entry, else it fails loudly) or boot the node into PXE yourself
-  while it is armed.
-- Delete any old `<node>*.tgz` first, or the wait matches the stale archive and
-  reports success without a fresh discovery.
+  With `-e allow_reboot=true` it needs an `efibootmgr` IPv4/Network entry on
+  the node, and it fails loudly instead of rebooting to the local disk.
+- When rebooting, the play sets **BootNext only** (a one-shot override). It
+  never rewrites `BootOrder`, so the node cannot be left PXE-first: the boot
+  after discovery goes back to whatever it booted before. Verified — BootNext
+  drove one PXE boot, and the next boot returned to the local disk.
+- The wait only accepts an archive that appears **after** arming. Pre-existing
+  `<node>*.tgz` are snapshotted and excluded, so a stale archive can no longer
+  produce a false success (it now fails the wait).
 - Discovery installs nothing: with `reboot_after_discovery: false` it blocks in
-  the live image instead of starting a full OS install.
+  the live image instead of starting a full OS install. That live image has no
+  `efibootmgr` and no persistent `/etc`, which is exactly why the reboot path
+  must not rely on a later in-image cleanup.
 
 **Phase 2 - diskless install.** Flip the same file and follow path A:
 

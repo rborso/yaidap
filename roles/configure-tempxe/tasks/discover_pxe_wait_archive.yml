@@ -6,10 +6,10 @@
     tempxe_discovery_data_dir_effective: "{{ tempxe_discovery_data_dir | default(check_host_details_output_dir ~ '/pxe-discovery') }}"
   changed_when: false
 
-- name: poll for pxe discovery archive for target host
+- name: poll for a NEW pxe discovery archive for target host
   ansible.builtin.find:
     paths: "{{ tempxe_discovery_data_dir_effective }}"
-    patterns: "*.tgz"
+    patterns: "*{{ inventory_hostname }}*.tgz"
     recurse: false
   register: yaidap_discover_pxe_archive_find
   delegate_to: localhost
@@ -20,7 +20,7 @@
         yaidap_discover_pxe_archive_find.files | default([])
         | map(attribute='path')
         | map('basename')
-        | select('search', inventory_hostname)
+        | reject('in', yaidap_discover_pxe_stale_archives | default([]))
         | list
         | length
       ) > 0
@@ -28,14 +28,22 @@
   delay: 20
   changed_when: false
 
-- name: record discovered archive paths
+- name: record newly discovered archive paths
   ansible.builtin.set_fact:
     yaidap_discover_pxe_archives: >-
       {{
         yaidap_discover_pxe_archive_find.files | default([])
         | map(attribute='path')
         | map('basename')
-        | select('search', inventory_hostname)
+        | reject('in', yaidap_discover_pxe_stale_archives | default([]))
         | list
       }}
   changed_when: false
+
+- name: warn when no new archive arrived but stale ones existed
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: no NEW discovery archive arrived for {{ inventory_hostname }}.
+      Only pre-existing archives were found ({{ yaidap_discover_pxe_stale_archives | join(', ') }}),
+      so the collected drafts may be stale. Remove them and re-run discovery.
+  when: yaidap_discover_pxe_archives | default([]) | length == 0
