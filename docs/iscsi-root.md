@@ -19,12 +19,56 @@ and all three use the same `host_vars` contract below.
 | **B. Bake on the NAS** | installed in a throwaway VM on the NAS, node never runs the installer | `install_os: false` |
 | **C. Reinstall an existing node** | same as A, but the node already boots so it is armed remotely | `install_os: false` after |
 
-A node can be **discovered over PXE first** and installed diskless afterwards.
-While `tempxe_discovery.enabled: true` the discovery branch wins over the iSCSI
-branch, so one host_vars can run both phases: arm discovery, boot the node,
-collect the archive, then set `tempxe_discovery.enabled: false` (and
-`install_os: true`) and follow path A. "How it boots" / "Preconditions" apply
-unchanged to the install phase.
+### D. Discover first, then install diskless
+
+A brand-new node can be **discovered over PXE** and then installed diskless.
+This is two phases on the same `host_vars`, using the dedicated playbook:
+
+**Phase 1 - discovery.** `tempxe_discovery.enabled: true` makes the discovery
+profile win over the iSCSI branch (otherwise an iSCSI node is always handed the
+sanboot script and discovery never runs). The local disk must be
+`bootdisk: true` so it is seeded from the base image: the playbook reboots the
+node over SSH, which needs a running OS and a `Boot####` IPv4/Network entry.
+
+```bash
+ansible-playbook -i inventory/homelab playbooks/discover-pxe.yml \
+  --limit <node> --tags discover_pxe -e tempxe_confirm=true
+```
+
+It arms TempXE, waits for a **new** archive under
+`inventory/<inv>/generated/pxe-discovery/`, collects the drafts into
+`generated/host_vars/<node>.yml` + `.notes.json`, and disarms TempXE.
+
+Notes:
+- `allow_reboot` defaults to **false**: the play only prints a hint and waits.
+  Either pass `-e allow_reboot=true` (the node must have an `efibootmgr`
+  IPv4/Network entry, else it fails loudly) or boot the node into PXE yourself
+  while it is armed.
+- Delete any old `<node>*.tgz` first, or the wait matches the stale archive and
+  reports success without a fresh discovery.
+- Discovery installs nothing: with `reboot_after_discovery: false` it blocks in
+  the live image instead of starting a full OS install.
+
+**Phase 2 - diskless install.** Flip the same file and follow path A:
+
+```yaml
+tempxe_discovery:
+  enabled: false          # iSCSI branch takes over
+install_os: true
+boot_mode: iscsi          # + the iscsi_boot block
+disks:
+  - name: localdisk
+    disk: vda
+    bootdisk: false       # validate rejects bootdisk: true in iscsi mode
+```
+
+```bash
+ansible-playbook -i inventory/homelab playbooks/configure-tempxe.yml \
+  --limit <node> -e tempxe_confirm=true -e cloudinit_password=...
+```
+
+The OS is installed onto the LUN; the seeded local disk is left exactly as it
+was (verified: all partitions and filesystem UUIDs unchanged after the install).
 
 Everything below assumes the repo defaults:
 
