@@ -1,0 +1,14 @@
+---
+# Vaulted switch credentials (never commit the real vault.yml).
+#
+# Copy to vault.yml and encrypt, keeping the vault password outside this clone:
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt inventory/homelab/group_vars/all/vault.yml
+#   export ANSIBLE_VAULT_PASSWORD_FILE=~/.config/yaidap/.vault-pw
+#
+# Consumed by scripts/apply-sg300.py (via ansible-inventory), not by any role.
+# A managed switch is not a provisionable host: see docs/switch-integration.md.
+vault_switch_username: "labadmin"
+vault_switch_password: "change-me"
+# Optional; defaults to ansible_host of the switch host (host_vars/sg300.yml).
+# vault_switch_host: "192.168.1.254"
