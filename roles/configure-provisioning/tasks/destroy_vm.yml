@@ -2,7 +2,7 @@
 
 - name: delete cloudinit iso
   ansible.builtin.file:
-    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
+    path: "{{ (storage_by_name[disks[0].storage | lower].path if (disks | default([]) | length) > 0 else libvirt_dir) }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img"
     state: absent
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
@@ -56,7 +56,7 @@
 
 - name: undefine vm when defined
   ansible.builtin.command:
-    cmd: "virsh undefine {{ inventory_hostname }}"
+    cmd: "virsh undefine {{ inventory_hostname }} --snapshots-metadata"
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when: destroy_vm_dominfo.rc == 0

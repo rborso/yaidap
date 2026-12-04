@@ -120,16 +120,29 @@
       play (provision-vms.yml --tags create) or set an explicit hypervisor hostname.
   tags: [ never, create ]
 
+- name: resolve vm storage directory for guest workspace and domain xml
+  ansible.builtin.set_fact:
+    vm_storage_dir: >-
+      {{
+        (storage_by_name[disks[0].storage | lower].path
+         if (disks | default([]) | length) > 0
+         else (storage_by_name[default_vm_storage | lower].path
+               if ((default_vm_storage | default('') | string | lower) in storage_by_name)
+               else libvirt_dir))
+      }}
+  changed_when: false
+  tags: [ never, create, destroy ]
+
 - name: ensure guest workspace directory exists on hypervisor
   ansible.builtin.file:
-    path: "{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}"
+    path: "{{ vm_storage_dir }}/{{ inventory_hostname }}"
     state: directory
     mode: '0755'
   delegate_to: "{{ hostvars[vm_location]['ansible_host'] }}"
   delegate_facts: true
   when:
     - provisioning_provider_effective == 'libvirt'
-    - disks | default([]) | length > 0
+    - (vm_storage_dir | default('') | string | trim | length) > 0
   tags: [ never, create ]
 
 - name: destroy virtual machine on libvirt

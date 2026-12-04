@@ -1,6 +1,10 @@
 ---
 provisioning_provider: libvirt
 
+# Where a guest's domain XML lives when disks[] names no storages[] path.
+# Diskless guests (boot from network/iSCSI) use this instead of disks[0].storage.
+default_vm_storage: ""
+
 # VM placement (Rocky libvirt). Use a concrete inventory hostname to pin.
 # vm_location: least-utilized
 vm_location_schedule: true
@@ -45,28 +49,31 @@ networks:
     dns: 8.8.8.8
     domain: example.lab
     tag: ""
-disks:
-  - name: bootdisk
-    disk: vda
-    bootdisk: True
-    device: 0
-    format: qcow2
-    size: 15
-    storage: local_ssd
-    os: redhat-9
-interfaces:
-  - zone: external
-    interface: ens18
-    model: e1000
-    nic: 0
-    ip: "{{ ansible_host }}"
-    bridge: vmbr1
-    gw: "{{ default_network.gw }}"
-    tag: ""
-    tcp_open:
-      - 22
-    udp_open:
-      - 53
+# No default. A guest with no `disks:` key is a diskless/netboot guest: the
+# domain gets no <disk> and no local fallback. Declare disks: [] explicitly
+# (or omit the key) to get that; never inherit an example qcow2.
+disks: []
+interfaces: []
+# Example shape (declare in host_vars, not here):
+# disks:
+#   - name: bootdisk
+#     disk: vda
+#     bootdisk: true
+#     device: 0
+#     format: qcow2
+#     size: 15
+#     storage: local
+# interfaces:
+#   - zone: external
+#     interface: ens18
+#     model: e1000
+#     nic: 0
+#     ip: "{{ ansible_host }}"
+#     bridge: vmbr1
+#     gw: "{{ default_network.gw }}"
+#     tag: ""
+#     tcp_open: [22]
+#     udp_open: [53]
 
 gpu_passthrough:
   enabled: false

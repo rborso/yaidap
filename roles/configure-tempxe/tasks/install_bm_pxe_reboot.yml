@@ -1,5 +1,9 @@
 ---
 # Select a UEFI IPv4 network boot entry and reboot the target host.
+#
+# This surfaces the efibootmgr table and FAILS clearly when no network boot entry
+# exists, instead of silently rebooting to local disk (there is no out-of-band
+# management, so a missing entry means a manual PXE boot is required).
 
 - name: skip automated pxe reboot when disabled
   ansible.builtin.debug:
@@ -8,19 +12,50 @@
       Reboot manually to the onboard IPv4/PXE entry when ready.
   when: not (yaidap_pxe_reboot | default(true) | bool)
 
-- name: select uefi ipv4 network boot entry and reboot
+- name: select uefi ipv4 network boot entry
   ansible.builtin.shell:
     cmd: |
-      set -euo pipefail
-      boot_entry="$(efibootmgr | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
+      set -uo pipefail
+      efibootmgr -v 2>/dev/null || true
+      boot_entry="$(efibootmgr 2>/dev/null | awk '/Boot[0-9A-F]+.*(IPv4|Network|PXE|HTTP)/ {gsub(/\*/,"",$1); print substr($1,5); exit}')"
       if [ -z "${boot_entry}" ]; then
-        efibootmgr -v
-        exit 1
+        echo "NO_PXE_BOOT_ENTRY"
+        exit 0
       fi
-      efibootmgr -n "${boot_entry}"
-      systemctl reboot
+      echo "SELECTED_PXE_BOOT_ENTRY=${boot_entry}"
+      # Some firmware ignores BootNext; move the network entry to the front of the
+      # boot order too so the next boot PXE-boots (falls through to local disk when
+      # no PXE server is present).
+      order="$(efibootmgr 2>/dev/null | awk -F': ' '/^BootOrder/{print $2; exit}')"
+      rest="$(printf '%s' "${order}" | tr ',' '\n' | grep -v "^${boot_entry}$" | paste -sd, -)"
+      efibootmgr -n "${boot_entry}" || true
+      if [ -n "${rest}" ]; then
+        efibootmgr -o "${boot_entry},${rest}" || true
+      fi
     executable: /bin/bash
+  become: true
+  register: yaidap_pxe_boot_entry
+  failed_when: false
+  changed_when: "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_pxe_boot_entry.stdout | default(''))"
+  when: yaidap_pxe_reboot | default(true) | bool
+
+- name: fail when no uefi network boot entry was found
+  ansible.builtin.fail:
+    msg: >-
+      No UEFI IPv4/Network/PXE boot entry found on {{ inventory_hostname }}; the
+      host would boot local disk instead of PXE. Reboot into the onboard PXE
+      entry manually (no out-of-band management). efibootmgr output:
+      {{ yaidap_pxe_boot_entry.stdout | default('(efibootmgr unavailable)') }}
+  when:
+    - yaidap_pxe_reboot | default(true) | bool
+    - "'SELECTED_PXE_BOOT_ENTRY' not in (yaidap_pxe_boot_entry.stdout | default(''))"
+
+- name: reboot target into pxe install
+  ansible.builtin.command: systemctl reboot
   become: true
   async: 1
   poll: 0
-  when: yaidap_pxe_reboot | default(true) | bool
+  failed_when: false
+  when:
+    - yaidap_pxe_reboot | default(true) | bool
+    - "'SELECTED_PXE_BOOT_ENTRY' in (yaidap_pxe_boot_entry.stdout | default(''))"

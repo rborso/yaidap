@@ -81,3 +81,8 @@ disks:
     size: 10
     storage: local_ssd
 interfaces: []
+
+# prepare deletes NetworkManager bridge profiles that are no longer in inventory,
+# EXCEPT any still referenced by a libvirt domain (deleting those orphans the tap
+# and silently disconnects the VM). See docs/prepare-safety.md.
+hypervisor_prune_stale_bridges: true

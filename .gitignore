@@ -30,3 +30,6 @@ __pycache__/
 # commit this tree. The sanitized contract lives in inventory/example/ and the
 # fictional lab in inventory/demo/.
 inventory/homelab/
+
+# Editor/backup artifacts
+*.bak-*

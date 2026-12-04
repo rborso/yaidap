@@ -2,9 +2,38 @@
 # YAIDAP common host path: normalize inventory uplinks, validate, prepare host,
 # and optionally configure firewalld from the interface schema.
 
+- name: refuse to run Linux host tasks against a network switch
+  ansible.builtin.include_tasks:
+    file: "{{ role_path }}/tasks/validate_switch_guard.yml"
+    apply:
+      tags: [always]
+  tags: [always]
+
 - name: validate common role inputs
   import_tasks: validate.yml
   tags: [never, validate]
+
+- name: remove cached ssh host keys for target before connecting
+  ansible.builtin.shell:
+    cmd: |
+      set -u
+      for h in {{ ssh_host_key_names | join(' ') }}; do
+        ssh-keygen -R "$h" >/dev/null 2>&1 || true
+        ssh-keygen -R "[$h]:22" >/dev/null 2>&1 || true
+      done
+      echo done
+  vars:
+    ssh_host_key_names: "{{ ([ansible_host] + (hypervisor_host_addresses | default([]))) | unique }}"
+  # A rebuilt host (or a moved address) presents a new key; a stale entry would
+  # otherwise abort the run before any task can run. Never fails, never reports
+  # changed, so idempotency checks stay clean.
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  tags: [never, destroy, configure, prepare, configure_firewalld, check_host_details]
+  delegate_to: 127.0.0.1
+  become: false
+  throttle: 1
 
 - name: wait for target ssh connection
   ansible.builtin.wait_for_connection:
@@ -91,17 +120,6 @@
   import_tasks: validate_inventory.yml
   tags: [never, validate, prepare, configure, configure_firewalld, destroy, check_host_details]
 
-- name: remove cached ssh host key for target
-  ansible.builtin.known_hosts:
-    name: "{{ ansible_host }}"
-    state: absent
-    path: "{{ lookup('env', 'HOME') }}/.ssh/known_hosts"
-  # Intentional hygiene before reconnect; do not fail idempotency checks.
-  changed_when: false
-  tags: [never, destroy, configure, prepare, configure_firewalld]
-  delegate_to: 127.0.0.1
-  become: false
-  throttle: 1
 
 - name: list physical NICs with MAC addresses
   ansible.builtin.script:

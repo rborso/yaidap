@@ -151,6 +151,30 @@
   when: (uplinks | default([]) | length) > 0
   tags: [ always ]
 
+- name: validate uplink switch port references
+  ansible.builtin.assert:
+    that:
+      - (item.switch_port | default('') | string | trim | length) == 0 or (item.switch | default('') | string | trim | length) > 0
+    fail_msg: >-
+      Uplink '{{ item.name | default('?') }}' on {{ inventory_hostname }} sets
+      switch_port without switch. Add `switch: <inventory hostname>` so the port
+      reference resolves to one device.
+  loop: "{{ uplinks | default([]) }}"
+  tags: [ always ]
+
+- name: validate uplink switch references an inventoried switch
+  ansible.builtin.assert:
+    that:
+      - (item.switch | default('') | string) in (groups['switches'] | default([]))
+    fail_msg: >-
+      Uplink '{{ item.name | default('?') }}' on {{ inventory_hostname }} points at
+      switch '{{ item.switch }}', which is not in the 'switches' group
+      (known: {{ groups['switches'] | default([]) | join(', ') | default('none') }}).
+      L2 switches belong in their own group, never hypervisors/guests/controllers.
+  loop: "{{ uplinks | default([]) }}"
+  when: (item.switch | default('') | string | trim | length) > 0
+  tags: [ always ]
+
 - name: validate storages catalog is a list of unique names
   ansible.builtin.assert:
     that:

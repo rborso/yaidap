@@ -1,6 +1,6 @@
 ---
 - name: Prepare inventory hosts with common configuration
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: true
   roles:

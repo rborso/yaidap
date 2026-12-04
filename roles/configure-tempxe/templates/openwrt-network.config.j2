@@ -1,1 +1,80 @@
-../../configure-provisioning/templates/openwrt-network.config.j2
+{% set owrt = tempxe_openwrt_ztp | default({}) %}
+{% set owrt_lan = owrt.lan | default({}) %}
+{% set owrt_wan = owrt.wan | default({}) %}
+{% set lan_if = openwrt_lan_if | default('eth0') %}
+{% set wan_if = openwrt_wan_if | default('eth1') %}
+{% set lab_vlan = owrt_wan.lab_vlan | default('') | string %}
+{% set pppoe_vlan = owrt_wan.pppoe_vlan | default('') | string %}
+{% set wan_proto = owrt_wan.proto | default('dhcp') %}
+{% set wan_dev = (wan_if ~ '.' ~ pppoe_vlan) if (wan_proto == 'pppoe' and (pppoe_vlan | length) > 0) else wan_if %}
+config interface 'loopback'
+	option device 'lo'
+	option proto 'static'
+	option ipaddr '127.0.0.1'
+	option netmask '255.0.0.0'
+
+config globals 'globals'
+	option ula_prefix '{{ openwrt_ula_prefix | default('fdc7:3b03:492b::/48') }}'
+
+config device
+	option name 'br-lan'
+	option type 'bridge'
+	list ports '{{ lan_if }}'
+{% if lab_vlan | length > 0 %}
+	list ports '{{ wan_if }}.{{ lab_vlan }}'
+{% endif %}
+
+config interface 'lan'
+	option device 'br-lan'
+	option proto '{{ owrt_lan.proto | default("static") }}'
+	option ipaddr '{{ owrt_lan.ipaddr | default(ansible_host) }}'
+	option netmask '{{ owrt_lan.netmask | default("255.255.255.0") }}'
+{% if owrt_lan.gateway is defined and owrt_lan.gateway %}
+	option gateway '{{ owrt_lan.gateway }}'
+{% endif %}
+{% if owrt_lan.dns is defined and owrt_lan.dns %}
+	list dns '{{ owrt_lan.dns }}'
+{% endif %}
+	option ip6assign '60'
+
+config interface 'wan'
+	option device '{{ wan_dev }}'
+	option proto '{{ wan_proto }}'
+{% if wan_proto == "static" %}
+	option ipaddr '{{ owrt_wan.ipaddr | default("") }}'
+	option netmask '{{ owrt_wan.netmask | default("255.255.255.0") }}'
+{% if owrt_wan.gateway is defined and owrt_wan.gateway %}
+	option gateway '{{ owrt_wan.gateway }}'
+{% endif %}
+{% if owrt_wan.dns is defined and owrt_wan.dns %}
+	list dns '{{ owrt_wan.dns }}'
+{% endif %}
+{% elif wan_proto == "pppoe" %}
+	option username '{{ vault_openwrt_pppoe_username | default(owrt_wan.pppoe_username | default("")) }}'
+	option password '{{ vault_openwrt_pppoe_password | default(owrt_wan.pppoe_password | default("")) }}'
+	option ipv6 'auto'
+{% endif %}
+
+config interface 'wan6'
+{% if wan_proto == "pppoe" %}
+	option device '@wan'
+{% else %}
+	option device '{{ wan_if }}'
+{% endif %}
+	option proto 'dhcpv6'
+{% if lab_vlan | length > 0 %}
+
+config device 'wan_vlan{{ lab_vlan }}'
+	option type '8021q'
+	option ifname '{{ wan_if }}'
+	option vid '{{ lab_vlan }}'
+	option name '{{ wan_if }}.{{ lab_vlan }}'
+{% endif %}
+{% if wan_proto == "pppoe" and (pppoe_vlan | length) > 0 and pppoe_vlan != lab_vlan %}
+
+config device 'wan_pppoe_vlan{{ pppoe_vlan }}'
+	option type '8021q'
+	option ifname '{{ wan_if }}'
+	option vid '{{ pppoe_vlan }}'
+	option name '{{ wan_if }}.{{ pppoe_vlan }}'
+{% endif %}

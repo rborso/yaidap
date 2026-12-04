@@ -1,5 +1,15 @@
 ---
 
+- name: refuse to run Linux host tasks against a network switch
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname not in (groups['switches'] | default([]))
+    fail_msg: >-
+      Refusing to treat {{ inventory_hostname }} as a Linux host: it is in group
+      'switches'. See docs/switch-integration.md.
+    quiet: true
+  tags: [always]
+
 - name: validate provisioning provider
   ansible.builtin.assert:
     that:

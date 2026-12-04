@@ -8,6 +8,42 @@
   changed_when: false
   failed_when: false
 
+- name: collect libvirt domain interface sources (guards stale-bridge pruning)
+  ansible.builtin.shell:
+    cmd: |
+      set -uo pipefail
+      if ! command -v virsh >/dev/null 2>&1; then
+        echo ""
+        exit 0
+      fi
+      # every bridge/network referenced by a defined or running domain
+      for dom in $(virsh list --all --name 2>/dev/null); do
+        [ -n "${dom}" ] || continue
+        virsh domiflist "${dom}" 2>/dev/null | awk 'NR>2 && $2=="bridge" {print $3}'
+      done | sort -u
+  register: hypervisor_libvirt_bridge_sources
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: set bridges referenced by libvirt domains
+  ansible.builtin.set_fact:
+    hypervisor_libvirt_bridges: >-
+      {{ hypervisor_libvirt_bridge_sources.stdout_lines | default([])
+         | map('trim') | reject('equalto', '') | unique | sort }}
+  changed_when: false
+
+- name: report bridges still referenced by libvirt domains
+  ansible.builtin.debug:
+    msg:
+      - "VMs currently reference these bridges: {{ hypervisor_libvirt_bridges | join(', ') }}"
+      - "prepare will NOT delete a bridge profile that a domain still uses."
+      - >-
+        If a bridge is meant to disappear, detach/re-attach the VM interfaces to
+        the surviving bridge FIRST (virsh detach-interface/attach-interface);
+        deleting an in-use bridge orphans the tap and the VM loses connectivity.
+  changed_when: false
+
 - name: initialize hypervisor network validation facts
   ansible.builtin.set_fact:
     hypervisor_vm_network_names: >-
@@ -330,6 +366,114 @@
       }}
   when: item.vm_network | default(false) | bool
   changed_when: false
+
+- name: discover vm bridge profiles that are no longer in inventory
+  ansible.builtin.shell:
+    cmd: |
+      set -uo pipefail
+      for name in $(nmcli -t -f NAME,TYPE connection show \
+                      | awk -F: '$2=="bridge" {print $1}'); do
+        case "${name}" in
+          bridge-*) echo "${name#bridge-}" ;;
+        esac
+      done | sort -u
+  register: hypervisor_existing_vm_bridges
+  changed_when: false
+  check_mode: false
+
+- name: set desired vm bridge names
+  ansible.builtin.set_fact:
+    hypervisor_desired_vm_bridges: >-
+      {{ interfaces_dynamic | default([])
+         | selectattr('vm_network', 'defined') | selectattr('vm_network')
+         | map(attribute='bridge_name')
+         | reject('none') | reject('equalto', '')
+         | map('string') | unique | sort }}
+  changed_when: false
+
+- name: set stale vm bridges (in NM but not inventory)
+  ansible.builtin.set_fact:
+    hypervisor_stale_vm_bridges: >-
+      {{ [] if not (hypervisor_prune_stale_bridges | default(true) | bool)
+         else (
+           (hypervisor_existing_vm_bridges.stdout_lines | default([]) | map('trim')
+            | reject('equalto', '') | list)
+           | difference(hypervisor_desired_vm_bridges | default([]))
+         ) }}
+  changed_when: false
+
+- name: keep stale vm bridges that libvirt domains still reference (do not orphan VMs)
+  ansible.builtin.set_fact:
+    hypervisor_prunable_vm_bridges: >-
+      {{ hypervisor_stale_vm_bridges | default([])
+         | difference(hypervisor_libvirt_bridges | default([])) }}
+  changed_when: false
+
+- name: warn about stale vm bridges still in use by a domain
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Stale bridge(s) kept because libvirt domains still reference them:
+        {{ (hypervisor_stale_vm_bridges | default([])) | intersect(hypervisor_libvirt_bridges | default([])) | join(', ') }}
+      - >-
+        Detach/re-attach those VM interfaces to the surviving bridge
+        (virsh detach-interface / attach-interface), then re-run prepare.
+        Deleting an in-use bridge orphans the tap and the VM loses connectivity.
+  when:
+    - (hypervisor_stale_vm_bridges | default([]) | intersect(hypervisor_libvirt_bridges | default([])) | length) > 0
+
+- name: delete stale vm bridge profiles not used by any domain
+  ansible.builtin.command:
+    argv: ["nmcli", "connection", "delete", "bridge-{{ bridge_name }}"]
+  loop: "{{ hypervisor_prunable_vm_bridges | default([]) }}"
+  loop_control:
+    loop_var: bridge_name
+  register: hypervisor_prune_result
+  changed_when: hypervisor_prune_result.rc == 0
+  failed_when: false
+  when: (hypervisor_prunable_vm_bridges | default([]) | length) > 0
+
+- name: report pruned vm bridge profiles
+  ansible.builtin.debug:
+    msg: "deleted stale bridge profile: {{ item.item }}"
+  loop: "{{ hypervisor_prune_result.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item | default('') }}"
+  when:
+    - item is not skipped
+    - item.rc | default(1) == 0
+
+- name: verify libvirt domain taps are still attached to their bridges
+  ansible.builtin.shell:
+    cmd: |
+      set -uo pipefail
+      rc=0
+      if ! command -v virsh >/dev/null 2>&1; then exit 0; fi
+      for dom in $(virsh list --name 2>/dev/null); do
+        [ -n "${dom}" ] || continue
+        virsh domiflist "${dom}" 2>/dev/null | awk 'NR>2 && $2=="bridge" {print $1"|"$3}' |
+        while IFS='|' read -r iface br; do
+          [ -n "${iface}" ] || continue
+          # tap present in the kernel but missing from the bridge port list
+          if [ -e "/sys/class/net/${iface}" ] && [ -d "/sys/class/net/${br}" ]; then
+            if ! ls "/sys/class/net/${br}/brif" 2>/dev/null | grep -qx "${iface}"; then
+              echo "ORPHAN ${dom} ${iface} ${br}"
+              ip link set "${iface}" master "${br}" 2>/dev/null && echo "REATTACHED ${dom} ${iface} ${br}" || echo "FAILED ${dom} ${iface} ${br}"
+              rc=1
+            fi
+          fi
+        done
+      done
+      exit ${rc}
+  register: hypervisor_tap_check
+  changed_when: "'REATTACHED' in hypervisor_tap_check.stdout"
+  failed_when: false
+  check_mode: false
+
+- name: report orphaned libvirt domain taps
+  ansible.builtin.debug:
+    msg: "{{ hypervisor_tap_check.stdout_lines }}"
+  when: hypervisor_tap_check.stdout | default('') | length > 0
 
 - name: install libvirt packages
   ansible.builtin.package:

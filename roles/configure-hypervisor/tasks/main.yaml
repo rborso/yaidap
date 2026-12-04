@@ -1,4 +1,11 @@
 ---
+- name: refuse to run Linux host tasks against a network switch
+  ansible.builtin.include_tasks:
+    file: "{{ role_path }}/tasks/validate_switch_guard.yml"
+    apply:
+      tags: [always]
+  tags: [always]
+
 - name: validate hypervisor role inputs
   import_tasks: validate.yml
   tags: [ never, validate ]

@@ -7,7 +7,7 @@
 #   ansible-playbook -i inventory/demo playbooks/discover-hosts.yml --tags check_host_details --limit virt02
 #   ansible-playbook -i inventory/example playbooks/discover-hosts.yml --tags check_host_details --limit hv01
 - name: Discover hardware details on Linux hosts
-  hosts: all
+  hosts: all,!switches
   gather_facts: true
   become: true
   roles:

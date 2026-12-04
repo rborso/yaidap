@@ -256,7 +256,6 @@
   ansible.builtin.set_fact:
     generated_interfaces: "{{ generated_interfaces + [ {
       'zone': 'external',
-      'model': 'virtio',
       'cloudinit': false,
       'pxe': false,
       'vm_network': false,
@@ -326,10 +325,10 @@
 - name: build generated disk values
   ansible.builtin.set_fact:
     generated_disks: "{{ generated_disks + [ {
-      'name': ('bootdisk' if disk_index == 0 else 'disk' ~ disk_index),
+      'name': ('bootdisk' if (generated_disks | length) == 0 else 'disk' ~ (generated_disks | length)),
       'disk': (disk_inventory_id | default(item.name)),
-      'bootdisk': (disk_index == 0),
-      'device': disk_index,
+      'bootdisk': ((generated_disks | length) == 0),
+      'device': (generated_disks | length),
       'size': (((item.size | int) / 1073741824) | round(0, 'ceil') | int),
       'use_full_disk': true,
       'discovered_path': (item.path | default('')),
@@ -340,7 +339,6 @@
     } ] }}"
   changed_when: false
   vars:
-    disk_index: "{{ generated_disks | length }}"
     disk_pick: "{{ (check_disk_by_id_pick.results | default([]) | selectattr('item.name', 'equalto', item.name) | map(attribute='stdout') | map('trim') | reject('equalto', '') | list | first) | default('', true) }}"
     disk_inventory_id: "{{ disk_pick if (disk_pick | length) > 0 else item.name }}"
   loop: "{{ check_lsblk.blockdevices | default([]) }}"

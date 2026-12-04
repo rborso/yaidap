@@ -7,6 +7,7 @@
   register: yaidap_install_bm_boot_id_old
   changed_when: false
   failed_when: false
+  ignore_unreachable: true
 
 - name: record pre-install boot id fact
   ansible.builtin.set_fact:

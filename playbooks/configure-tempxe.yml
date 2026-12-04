@@ -1,10 +1,19 @@
 ---
+# Port switching note: an install/discovery boot needs untagged VLAN 10. If a
+# PXE host's switch port is a trunk, flip it to access VLAN 10 (or move the cable
+# to the staging port) before tempxe_start. See docs/switch-integration.md.
 - name: Build temporary PXE / ZTP workflows (start/stop via dedicated tags)
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: false
   roles:
     - configure-tempxe
+  tasks:
+    - name: validate switch port reachability for PXE hosts
+      ansible.builtin.import_role:
+        name: configure-tempxe
+        tasks_from: switch_port_plan.yml
+      tags: [never, tempxe_start]
   post_tasks:
     - name: prepare collect_discovery integration result facts
       ansible.builtin.set_fact:

@@ -9,7 +9,7 @@
 #     --tags install_bm --limit virt03 \
 #     -e tempxe_confirm=true -e install_os=true
 - name: Validate bare-metal install prerequisites
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: false
   tags: [never, install_bm]
@@ -24,7 +24,7 @@
         tasks_from: install_bm_validate.yml
 
 - name: Capture pre-install boot id on target
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: true
   tags: [never, install_bm]
@@ -35,7 +35,7 @@
         tasks_from: install_bm_capture_boot_id.yml
 
 - name: Arm and start TempXE on controller
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: true
   connection: local
@@ -50,7 +50,7 @@
         tasks_from: install_bm_arm_tempxe.yml
 
 - name: Reboot target into PXE install
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: true
   tags: [never, install_bm]
@@ -61,7 +61,7 @@
         tasks_from: install_bm_pxe_reboot.yml
 
 - name: Wait for kickstart install, handoff, and disarm TempXE
-  hosts: all
+  hosts: all,!switches
   gather_facts: false
   become: true
   tags: [never, install_bm]
