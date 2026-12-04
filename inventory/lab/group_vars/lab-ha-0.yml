@@ -1,0 +1,5 @@
+topology: ha_3_node
+autoApply: true
+controlPlaneVip: 172.16.10.100
+mode: enroll
+ingressId: edge-rp

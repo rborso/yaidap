@@ -164,6 +164,8 @@ uplinks:
   - name: n0p0
     physical_network: default_l2
     mac_address: "00:11:22:33:44:55"
+    switch: sg300              # optional: which switch this NIC is patched to
+    switch_port: gi25          # optional: vendor port id on that switch
     networks:
       - zone: external
         network_name: mgmt_nw
@@ -179,12 +181,27 @@ uplinks:
         tcp_open: [22]
 ```
 
+`switch` / `switch_port` are **physical L1 wiring** (which port is this cable in).
+They are optional, never touched by `prepare`, and not used for addressing — no
+role derives an IP, bridge, or VLAN from them. What they buy:
+
+- `tempxe_start` names the exact port to flip for a PXE boot instead of telling you
+  to go find it;
+- the switch operator has the port map in the inventory, next to the MAC that the
+  switch's MAC table will show;
+- a port conflict (two hosts claiming one port) is visible in review.
+
+Validate refuses `switch_port` without `switch`, and refuses a `switch` that is not
+in the `switches` group.
+
 Important fields:
 
 | Field | Meaning |
 |---|---|
 | `uplinks[].name` | Uplink id; default bridge names derive from it |
 | `uplinks[].physical_network` | Fabric name for this NIC (used when attachment omits override) |
+| `uplinks[].switch` | Optional: inventory hostname of the L2 switch this NIC is patched to (group `switches`) |
+| `uplinks[].switch_port` | Optional: vendor port id on that switch (`gi13`, `Te1/1`) |
 | `mac_address` | Required on physical HV uplinks (and bond members). Kernel ifname is resolved from this MAC on the live host. |
 | `ifname` / `interface` | Optional discovery-time hint only. `prepare` / firewalld / bonds ignore it when a MAC is set. |
 | `networks[].network_name` | Must exist in `networks` |
@@ -250,6 +267,10 @@ reverse proxy, and ACME are `playbooks/configure-routers.yml` (`configure-router
 
 Concrete inventory copies live under `inventory/example/` (`hv-dual-l1`,
 `vm-lab-trunk`, `vm-lab-access`; also classic trunk `hv01` and bond `hv-bond`).
+
+When the trunk is a managed switch port instead of a second NIC, the untagged
+(native) VLAN carries provider/`mgmt_nw` and the tagged VLAN carries `lab_nw` —
+see [switch-sg300.md](switch-sg300.md) for the port map and migration order.
 
 ## VM placement
 

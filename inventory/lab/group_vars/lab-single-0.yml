@@ -1,0 +1,5 @@
+---
+topology: single_node
+autoApply: true
+mode: enroll
+ingressId: homelab-pf

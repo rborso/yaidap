@@ -1,4 +1,5 @@
 ---
+# Ansible / TempXE controller. Run playbooks from this host (never prepare).
 controllers:
   hosts:
     bck:

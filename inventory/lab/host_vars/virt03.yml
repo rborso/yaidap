@@ -1,13 +1,14 @@
 ---
-# Rocky 10 install. Full wipe of Toshiba 256G SATA SSD.
+# Rocky 10 hypervisor. Discovery-enriched; network fields aligned with lab inventory.
 os: rocky-10
 legacy: false
 install_os: false
 configure_firewalld: false
+configure_cockpit: false
 allow_management_nic_rewire: true
 
 tempxe_discovery:
-  enabled: false
+  enabled: true
 
 disks:
   - name: bootdisk
@@ -57,3 +58,9 @@ uplinks:
           - 22
         udp_open: []
         services_open: []
+
+notes:
+  collector: yaidap_discover
+  collected_at: "2026-09-10T06:56:56Z"
+  distribution: Rocky 10.2
+  kernel: 6.12.0-211.16.1.el10_2.0.1.x86_64

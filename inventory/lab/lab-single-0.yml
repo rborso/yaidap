@@ -1,0 +1,4 @@
+---
+lab-single-0:
+  hosts:
+    virt03:
