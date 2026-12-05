@@ -95,3 +95,12 @@ runs first. Still arm **one host at a time** (`--limit`) and prep UEFI boot orde
 - **Rocky cloud GPU guests:** GenericCloud images often lack `kernel-modules` (only `kernel-modules-core`). Nouveau will not bind until you install that package and reboot. That is the GPU PT pass bar used in [docs/gpu-passthrough.md](docs/gpu-passthrough.md); `nvidia-smi` is optional.
 - **Proxmox cloud-init SSH keys:** `create` writes `qm --sshkeys` from `ssh_pubkey` only. Extra keys in `ssh_pubkeys` are used for kickstart/%post and PVE `answer.toml`, not for PVE cloud-init guests. Add keys with `qm set --sshkeys` + `qm cloudinit update` (instance-id changes) or inject them another way.
 - **One GPU guest:** VFIO bind is exclusive. Destroy the libvirt GPU VM before reinstalling the HV as Proxmox or creating a second `hostpci` guest.
+- **Single-node k3s dies on a heavy image build/import.** YAIDAP does not install or manage k3s (the umkim-thin installer does), so this is not fixed by this repo. On a single-node cluster, k3s treats a lost controller-manager leader lease as fatal; a large containerd burst in the guest (Kaniko build, `ctr images import`) can stall etcd past the 5 s renewal deadline and the whole cluster exits (`leaderelection lost/stopped`, `Main process exited, code=exited, status=1/FAILURE`). Two things prevent it on the guest, both set by hand because the installer owns k3s:
+  1. **Guest disk cache** — the libvirt guest disk defaults to `cache=none` (O_DIRECT), which turns every fsync into a slow-path write on a consumer SATA SSD. Set `cache: writeback` on the guest `disks[]` entry (the template renders `cache=` when the field is present; see `roles/configure-provisioning/templates/vm-template.xml.j2`).
+  2. **Disable leader election** (meaningless with one node) in `/etc/rancher/k3s/config.yaml` on the guest, then restart k3s:
+     ```yaml
+     kube-controller-manager-arg: ["leader-elect=false"]
+     kube-cloud-controller-manager-arg: ["leader-elect=false"]
+     kube-scheduler-arg: ["leader-elect=false"]
+     ```
+  The umkim-thin servarr stack also needs **≥12 GiB** RAM (its bootstrap image build alone peaks well above 8 GiB), so size the guest accordingly.

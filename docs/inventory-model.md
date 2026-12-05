@@ -144,7 +144,24 @@ Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 | `size` | Size in GiB (planning / VM create) |
 | `storage` | `storages[].name` (VM guests; parent HV pool) |
 | `format` | VM disk format (`qcow2`, `raw`) |
+| `cache` | Optional libvirt QEMU cache mode for VM disks (`writeback`, `none`, …). Omitted → libvirt default (`none`, i.e. O_DIRECT) |
 | `mountpoint` | Optional post-install mount (bare metal) |
+
+**`cache` on VM disks:** a guest whose own workload does heavy fsync/import
+(container image builds, etc.) benefits from `cache: writeback` on a consumer
+SATA SSD; the default `none` makes every fsync a slow-path write. It is a
+per-disk field, off by default:
+
+```yaml
+disks:
+  - name: bootdisk
+    disk: vda
+    bootdisk: true
+    format: qcow2
+    storage: local
+    size: 40
+    cache: writeback       # optional; see KNOWN_LIMITATIONS.md (single-node k3s)
+```
 
 **`disk` accepts three forms:**
 

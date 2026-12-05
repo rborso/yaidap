@@ -15,6 +15,11 @@ disks:
     format: qcow2
     size: 20
     storage: local
+    # Optional libvirt QEMU cache mode. Omitted = libvirt default (none /
+    # O_DIRECT). Use "writeback" on a guest that does heavy fsync/import work
+    # (e.g. a single-node k3s that builds container images); see
+    # KNOWN_LIMITATIONS.md.
+    # cache: writeback
 
 uplinks:
   - name: n0p0
