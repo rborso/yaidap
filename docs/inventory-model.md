@@ -101,6 +101,37 @@ Optional keys: `path` (dir/nfs mount, default `/mnt/<name>`), `vg_name`,
 Changing `type` on a disk that already has a filesystem of a different kind is
 refused.
 
+### `nfs_exports` (NFS server side)
+
+Exporting a share *from* a hypervisor is a host-level key, separate from guest
+`storages[]`. `prepare` installs `nfs-utils`, renders
+`/etc/exports.d/yaidap.exports`, applies it, and opens the `nfs` / `rpc-bind` /
+`mountd` firewalld services when firewalld is running (and
+`configure_firewalld` is false).
+
+```yaml
+nfs_exports:
+  - path: /mnt/nas01_hdd2/umkim-thin   # directory to export (make it 0777 for shared media)
+    clients:
+      - 192.168.1.151                  # client address, CIDR, or hostname
+      - 10.244.0.0/16                  # pod CIDR, WG subnet, ...
+    options: rw,sync,no_subtree_check,no_root_squash
+    mode: "0777"                       # optional directory mode (default 0755)
+    firewalld_zone: external           # optional: zone fronting the client net
+```
+
+| Field | Meaning |
+|---|---|
+| `path` | Directory exported (`mode` controls its permissions) |
+| `clients` | List of NFS clients (bare IP → `/32`); CIDR entries pass through |
+| `options` | Export options (default `rw,sync,no_subtree_check,no_root_squash`) |
+| `firewalld_zone` | Optional zone to open `nfs`/`rpc-bind`/`mountd` in. When omitted, the role picks the zone of the host interface whose subnet contains each single-IP client, and falls back to the default zone |
+| `mode` | Directory mode, e.g. `0777` for world-writable shared media |
+
+Do not export a path that is itself a shipped `storages[]` mount unless that
+storage exists first; back the export with a `dir`/`nfs` storage or an existing
+directory. Set `skip_firewalld_nfs_ports: true` to manage the ports yourself.
+
 ### `disks`
 
 Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).

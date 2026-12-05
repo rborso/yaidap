@@ -65,6 +65,9 @@ libvirt_images_dir: "/var/kvm/images"
 
 # Optional NFS server exports (libvirt hypervisors only).
 nfs_exports: []
+# When nfs_exports is set and this host manages firewalld (configure_firewalld
+# false), open nfs/rpc-bind/mountd automatically. Set true to manage manually.
+skip_firewalld_nfs_ports: false
 images:
   - name: rocky-9
     url: https://download.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud.latest.x86_64.qcow2

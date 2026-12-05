@@ -9,7 +9,7 @@
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    mode: "0755"
+    mode: "{{ item.mode | default('0755') }}"
   loop: "{{ nfs_exports | default([]) }}"
 
 - name: render nfs exports
@@ -32,3 +32,78 @@
     cmd: exportfs -ra
   when: nfs_exports_rendered is changed
   changed_when: true
+
+# NFS needs TCP/2049 (nfs) plus rpc-bind (111) and mountd (20048) open on the
+# interface clients actually reach. firewalld opens those in a *zone*; the
+# provider bridge on nas01 is in `external`, not the default zone. Zone per
+# client: export.firewalld_zone if set, else the zone of the host interface
+# whose subnet contains a single-IP client, else '' (default zone).
+- name: build nfs firewalld zones from clients
+  ansible.builtin.set_fact:
+    nfs_firewalld_zones: >-
+      {%- set zones = [] -%}
+      {%- set ifaces = interfaces_dynamic | default([]) -%}
+      {%- for export in (nfs_exports | default([])) -%}
+        {%- if export.firewalld_zone is defined -%}
+          {%- set _ = zones.append(export.firewalld_zone) -%}
+        {%- else -%}
+          {%- for client in (export.clients | default([])) -%}
+            {%- set cip = client | string | trim -%}
+            {%- set matched = namespace(zone='') -%}
+            {%- for iface in ifaces -%}
+              {%- set cidr = networks | default([]) | selectattr('network_name', 'equalto', iface.network_name | default('')) | map(attribute='cidr') | list | first | default('') -%}
+              {%- if cidr | length > 0 and ('/' not in cip) and (cip | ansible.utils.ipaddr(cidr)) -%}
+                {%- set matched.zone = iface.zone | default('') -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- set _ = zones.append(matched.zone) -%}
+          {%- endfor -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ zones | unique }}
+  changed_when: false
+  when:
+    - not (configure_firewalld | default(false) | bool)
+    - not (skip_firewalld_nfs_ports | default(false) | bool)
+
+- name: check firewalld state before opening nfs services
+  ansible.builtin.command:
+    cmd: firewall-cmd --state
+  register: nfs_firewalld_state
+  changed_when: false
+  failed_when: false
+  when:
+    - not (configure_firewalld | default(false) | bool)
+    - not (skip_firewalld_nfs_ports | default(false) | bool)
+    - not (skip_dnf_packages | default(false) | bool)
+
+- name: open nfs services in derived firewalld zones
+  ansible.posix.firewalld:
+    service: "{{ item.1 }}"
+    zone: "{{ item.0 }}"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop: "{{ nfs_firewalld_zones | default([]) | reject('equalto', '') | product(['nfs', 'rpc-bind', 'mountd']) | list }}"
+  when:
+    - not (configure_firewalld | default(false) | bool)
+    - not (skip_firewalld_nfs_ports | default(false) | bool)
+    - not (skip_dnf_packages | default(false) | bool)
+    - nfs_firewalld_state.rc | default(1) == 0
+
+- name: open nfs services in the default firewalld zone
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    state: enabled
+    permanent: true
+    immediate: true
+  loop:
+    - nfs
+    - rpc-bind
+    - mountd
+  when:
+    - not (configure_firewalld | default(false) | bool)
+    - not (skip_firewalld_nfs_ports | default(false) | bool)
+    - not (skip_dnf_packages | default(false) | bool)
+    - nfs_firewalld_state.rc | default(1) == 0
+    - (nfs_firewalld_zones | default([]) | reject('equalto', '') | length) == 0

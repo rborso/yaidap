@@ -46,7 +46,8 @@ Every host uses the **same last octet** on both networks (except bck, kept at
 | virt04 | `.6` | `.6` |
 | nas01 | `.7` | `.7` |
 | dual-homed-0 | `.77` | `.77` |
-| thin-single-0 | `.151` | — |
+| thin-single-0 | `.151` (old, keep stopped) | — |
+| umkim-thin-prod | `.151` (active on nas01) | — |
 | thin-ha-0/1/2 | — | `.104/.105/.106` |
 | sg300 | `.254` | — |
 
