@@ -59,6 +59,16 @@
     </disk>
 {% endfor %}
 {% if has_cloudinit %}
+{% if guest_uefi %}
+{# q35 has no IDE controller; the cloud-init seed must be SATA (or virtio). #}
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img'/>
+      <backingStore/>
+      <target dev='sdb' bus='sata'/>
+      <readonly/>
+    </disk>
+{% else %}
     <disk type='file' device='cdrom'>
       <driver name='qemu' type='raw'/>
       <source file='{{ storage_by_name[disks[0].storage | lower].path }}/{{ inventory_hostname }}/cidata-{{ inventory_hostname }}.img'/>
@@ -68,6 +78,7 @@
       <alias name='ide0-0-1'/>
       <address type='drive' controller='0' bus='0' target='0' unit='1'/>
     </disk>
+{% endif %}
 {% endif %}
 {% if guest_uefi %}
 {# q35 (pcie) rejects the hardcoded i440fx PCI/IDE/USB topology above, and
