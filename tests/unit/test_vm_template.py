@@ -60,3 +60,25 @@ def test_bios_guest_keeps_ide_cloudinit_cdrom():
     xml = _render(legacy=True)
     assert "machine='q35'" not in xml
     assert "bus='ide'" in xml
+
+
+def test_disk_cache_attribute_is_rendered_when_set():
+    template = _render(legacy=True)
+    assert "cache='writeback'" not in template
+
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATE.parent)))
+    env.filters["ipaddr"] = lambda value, *args: value
+    env.filters["ipmath"] = lambda value, amount=0: value
+    env.filters["bool"] = lambda value: str(value).lower() in ("1", "true", "yes", "on")
+    xml = env.get_template(TEMPLATE.name).render(
+        inventory_hostname="guest",
+        memory=4096,
+        cores=2,
+        legacy=True,
+        disks=[{"format": "qcow2", "storage": "local", "cache": "writeback"}],
+        interfaces=[],
+        storage_by_name={"local": {"path": "/opt/local"}},
+        alphabet="abcdefghijklmnopqrstuvwxyz",
+        gpu_passthrough={"enabled": False},
+    )
+    assert "cache='writeback'" in xml
