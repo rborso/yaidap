@@ -52,8 +52,9 @@
   <devices>
     <emulator>{{ qemu_emulator_path | default('/usr/libexec/qemu-kvm') }}</emulator>
 {% for disk in disks %}
+{% set _cache = (disk.cache | default(vm_default_disk_cache, true)) %}
     <disk type='file' device='disk'>
-      <driver name='qemu' type='{{ disk.format }}'{% if disk.cache is defined %} cache='{{ disk.cache }}'{% endif %}/>
+      <driver name='qemu' type='{{ disk.format }}'{% if (_cache | string | trim | length) > 0 %} cache='{{ _cache }}'{% endif %}/>
       <source file='{{ storage_by_name[disk.storage | lower].path }}/{{ inventory_hostname }}/{{ inventory_hostname }}_disk{{ loop.index0 }}.{{ disk.format }}'/>
       <target dev='vd{{ alphabet[loop.index0] }}' bus='virtio'/>
     </disk>

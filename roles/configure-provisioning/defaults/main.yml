@@ -5,6 +5,20 @@ provisioning_provider: libvirt
 # Diskless guests (boot from network/iSCSI) use this instead of disks[0].storage.
 default_vm_storage: ""
 
+# Default libvirt QEMU cache mode for guest disks (overridable per disk via
+# disks[].cache). Set to 'none' so guest writes are really on disk: QEMU opens
+# the image with O_DIRECT and flushes are honoured, so a sudden power loss
+# cannot lose writes that sit in the host page cache.
+#
+# Measured on the lab stack (Rocky 10 / libvirt 12.5 / QEMU 10.1, XFS on a
+# consumer SATA SSD, qcow2):
+#   cache=none        151 MB/s sequential write, 26.9 fsync-ops/s
+#   cache=writeback   230 MB/s sequential write, 28.6 fsync-ops/s  (default if unset)
+# That is ~34% less sequential throughput and ~6% fewer fsyncs for real
+# durability. Set '' (empty) or use disks[].cache: writeback on a host where
+# throughput matters more than power-loss durability (throwaway guests).
+vm_default_disk_cache: none
+
 # VM placement (Rocky libvirt). Use a concrete inventory hostname to pin.
 # vm_location: least-utilized
 vm_location_schedule: true

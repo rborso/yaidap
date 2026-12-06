@@ -144,27 +144,36 @@ Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 | `size` | Size in GiB (planning / VM create) |
 | `storage` | `storages[].name` (VM guests; parent HV pool) |
 | `format` | VM disk format (`qcow2`, `raw`) |
-| `cache` | Optional libvirt QEMU cache mode for VM disks (`writeback`, `none`, `unsafe`, `directsync`). Omitted → QEMU/libvirt default: **buffered, no O_DIRECT**, i.e. writeback-equivalent (measured, see below) |
+| `cache` | libvirt QEMU cache mode for VM disks (`writeback`, `none`, `unsafe`, `directsync`). Defaults to **`none`** (`vm_default_disk_cache`) so writes are really on disk. Override per disk, or set `vm_default_disk_cache: ''` to fall back to QEMU's buffered default |
 | `mountpoint` | Optional post-install mount (bare metal) |
 
-**`cache` on VM disks:** a per-disk field, omitted by default. What the default
-actually is (measured on Rocky 10 / libvirt 12.5 / QEMU 10.1, from QMP
-`query-block`):
+**`cache` on VM disks.** YAIDAP renders `cache='none'` by default
+(`vm_default_disk_cache: none` in `roles/configure-provisioning/defaults`), so
+guest writes really reach the disk: QEMU opens the image with O_DIRECT and
+honours flushes. Measured on this stack (Rocky 10 / libvirt 12.5 / QEMU 10.1,
+XFS on a consumer SATA SSD, qcow2), from QMP `query-block`:
 
-| disk `cache:` | QEMU cache object |
-|---|---|
-| *(omitted)* | `direct=false, no-flush=false, writeback=false` |
-| `writeback` | `direct=false, no-flush=false, writeback=false` *(same as omitted)* |
-| `none` | direct I/O (`direct=true`) |
-| `unsafe` | flushes ignored |
-| `directsync` | direct I/O, flushes honoured |
+| disk `cache:` | QEMU cache object | meaning |
+|---|---|---|
+| `none` **(default)** | `direct=true, no-flush=false` | O_DIRECT, flushes honoured |
+| `directsync` | `direct=true`, flushes honoured | same family |
+| `writeback` | `direct=false, no-flush=false` | buffered in host page cache |
+| *(omitted via `vm_default_disk_cache: ''`)* | `direct=false, no-flush=false` | QEMU's buffered default |
+| `unsafe` | `no-flush=true` | flushes dropped — not power-off safe |
 
-So omitting `cache` is **not** O_DIRECT: both the default and explicit
-`writeback` are buffered with flush-on-fsync. The guest-visible difference
-appears only when the host page cache is bypassed (`none`/`directsync`) or
-flushes are dropped (`unsafe`). Set `cache: none` for a workload where host
-page-cache loss on power failure matters, and `cache: unsafe` only for
-throwaway guests.
+The durability choice is `none` vs `writeback`: with `writeback`, writes the
+guest has not flushed live in the host page cache and are lost on a power cut
+(consistent-but-stale); with `none` they are on disk. Cost measured on the same
+image:
+
+| mode | sequential write | 4k write+flush |
+|---|---|---|
+| `none` | **151 MB/s** | 26.9 ops/s |
+| `writeback` | 230 MB/s | 28.6 ops/s |
+
+~34% less sequential throughput for durability. Use
+`disks[].cache: writeback` on throwaway guests, or
+`vm_default_disk_cache: ''` to restore the old buffered default globally.
 
 ```yaml
 disks:
