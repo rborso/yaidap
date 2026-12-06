@@ -144,13 +144,27 @@ Boot/data disks for bare metal or VMs (`size`, `format`, `storage`, …).
 | `size` | Size in GiB (planning / VM create) |
 | `storage` | `storages[].name` (VM guests; parent HV pool) |
 | `format` | VM disk format (`qcow2`, `raw`) |
-| `cache` | Optional libvirt QEMU cache mode for VM disks (`writeback`, `none`, …). Omitted → libvirt default (`none`, i.e. O_DIRECT) |
+| `cache` | Optional libvirt QEMU cache mode for VM disks (`writeback`, `none`, `unsafe`, `directsync`). Omitted → QEMU/libvirt default: **buffered, no O_DIRECT**, i.e. writeback-equivalent (measured, see below) |
 | `mountpoint` | Optional post-install mount (bare metal) |
 
-**`cache` on VM disks:** a guest whose own workload does heavy fsync/import
-(container image builds, etc.) benefits from `cache: writeback` on a consumer
-SATA SSD; the default `none` makes every fsync a slow-path write. It is a
-per-disk field, off by default:
+**`cache` on VM disks:** a per-disk field, omitted by default. What the default
+actually is (measured on Rocky 10 / libvirt 12.5 / QEMU 10.1, from QMP
+`query-block`):
+
+| disk `cache:` | QEMU cache object |
+|---|---|
+| *(omitted)* | `direct=false, no-flush=false, writeback=false` |
+| `writeback` | `direct=false, no-flush=false, writeback=false` *(same as omitted)* |
+| `none` | direct I/O (`direct=true`) |
+| `unsafe` | flushes ignored |
+| `directsync` | direct I/O, flushes honoured |
+
+So omitting `cache` is **not** O_DIRECT: both the default and explicit
+`writeback` are buffered with flush-on-fsync. The guest-visible difference
+appears only when the host page cache is bypassed (`none`/`directsync`) or
+flushes are dropped (`unsafe`). Set `cache: none` for a workload where host
+page-cache loss on power failure matters, and `cache: unsafe` only for
+throwaway guests.
 
 ```yaml
 disks:
